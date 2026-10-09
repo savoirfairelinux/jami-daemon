@@ -8,7 +8,7 @@
     "git.addAICoAuthor": "off",
     "github.copilot.chat.commitMessageGeneration.instructions": [
         {
-            "text": "At the bottom of the commit message, add 'Co-authored-by: <model_name>'"
+            "text": "At the bottom of the commit message, add 'Co-authored-by: model_name <noreply@jami.net>' (no harness name, just your model name and version)"
         }
     ],
     "editor.rulers": [
