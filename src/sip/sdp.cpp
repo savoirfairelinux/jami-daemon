@@ -108,17 +108,16 @@ isOfferedPayloadType(const pjmedia_sdp_media* media, unsigned payloadType)
 }
 
 Sdp::Sdp(const std::string& id)
-    : memPool_(nullptr, [](pj_pool_t* pool) { pj_pool_release(pool); })
+    : cachingPool_(Manager::instance().sipVoIPLink().getSharedCachingPool())
+    , memPool_(nullptr, [](pj_pool_t* pool) { pj_pool_release(pool); })
     , publishedIpAddr_()
     , publishedIpAddrType_()
     , telephoneEventPayload_(101) // same as asterisk
     , sessionName_("Call ID " + id)
 {
-    memPool_.reset(pj_pool_create(&Manager::instance().sipVoIPLink().getCachingPool()->factory,
-                                  id.c_str(),
-                                  POOL_INITIAL_SIZE,
-                                  POOL_INCREMENT_SIZE,
-                                  NULL));
+    if (not cachingPool_)
+        throw std::runtime_error("SIP caching pool unavailable");
+    memPool_.reset(pj_pool_create(&cachingPool_->factory, id.c_str(), POOL_INITIAL_SIZE, POOL_INCREMENT_SIZE, NULL));
     if (not memPool_)
         throw std::runtime_error("pj_pool_create() failed");
 }
