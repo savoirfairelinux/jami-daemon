@@ -39,12 +39,14 @@
 #include <cppunit/extensions/HelperMacros.h>
 
 #include <condition_variable>
+#include <algorithm>
 #include <array>
 #include <string>
 #include <fstream>
 #include <streambuf>
 #include <filesystem>
 #include <thread>
+#include <tuple>
 
 using namespace std::string_literals;
 using namespace std::literals::chrono_literals;
@@ -123,12 +125,21 @@ private:
     void testStepDown();
     void testDemoteLastAdminRejected();
     void testApprovalChange();
+    void testApprovalResolutionWriteFailure();
+    void testApprovalResolutionCommitFailure();
+    void testApprovalResolutionStagingFailure();
+    void testRoleResolutionCommitFailure();
+    void testStepDownCommitFailure();
+    void testPendingVoteListing();
+    void testRevoteResolvesPendingVote();
+    void testRoleRetryAfterResolution();
     void testStoredThresholdApplies();
     void testUnanimousThreshold();
     void testInvalidStoredThresholdRejectsVotes();
     void testBannedWinsOverAdmin();
     void testBannedWinsOverMember();
     void testMergeApprovalWithConflict();
+    void testConcurrentRoleResolutionsMerge();
     bool validBanResolution(std::size_t voterCount, bool dropSecondAdminFromWorkdir);
     // A conversation whose history is written by hand, with commits validated one at a time
     struct HandBuiltSwarm
@@ -153,6 +164,8 @@ private:
     // goes to a side branch and the index and the working directory return to main
     bool commitValidates(HandBuiltSwarm& swarm, const CommitMessage& message, bool keepOnMain);
     MemberRole roleOf(const HandBuiltSwarm& swarm, const std::string& uri);
+    // The role in the members cache, without rebuilding it from the working directory
+    MemberRole cachedRoleOf(const HandBuiltSwarm& swarm, const std::string& uri);
     std::string addCommit(git_repository* repo,
                           const std::shared_ptr<JamiAccount> account,
                           const std::string& branch,
@@ -211,12 +224,21 @@ private:
     CPPUNIT_TEST(testStepDown);
     CPPUNIT_TEST(testDemoteLastAdminRejected);
     CPPUNIT_TEST(testApprovalChange);
+    CPPUNIT_TEST(testApprovalResolutionWriteFailure);
+    CPPUNIT_TEST(testApprovalResolutionCommitFailure);
+    CPPUNIT_TEST(testApprovalResolutionStagingFailure);
+    CPPUNIT_TEST(testRoleResolutionCommitFailure);
+    CPPUNIT_TEST(testStepDownCommitFailure);
+    CPPUNIT_TEST(testPendingVoteListing);
+    CPPUNIT_TEST(testRevoteResolvesPendingVote);
+    CPPUNIT_TEST(testRoleRetryAfterResolution);
     CPPUNIT_TEST(testStoredThresholdApplies);
     CPPUNIT_TEST(testUnanimousThreshold);
     CPPUNIT_TEST(testInvalidStoredThresholdRejectsVotes);
     CPPUNIT_TEST(testBannedWinsOverAdmin);
     CPPUNIT_TEST(testBannedWinsOverMember);
     CPPUNIT_TEST(testMergeApprovalWithConflict);
+    CPPUNIT_TEST(testConcurrentRoleResolutionsMerge);
     CPPUNIT_TEST_SUITE_END();
 };
 
@@ -2243,6 +2265,12 @@ MemberRole
 ConversationRepositoryTest::roleOf(const HandBuiltSwarm& swarm, const std::string& uri)
 {
     swarm.repository->refreshMembers();
+    return cachedRoleOf(swarm, uri);
+}
+
+MemberRole
+ConversationRepositoryTest::cachedRoleOf(const HandBuiltSwarm& swarm, const std::string& uri)
+{
     for (const auto& member : swarm.repository->members()) {
         if (member.uri == uri)
             return member.role;
@@ -2595,6 +2623,222 @@ ConversationRepositoryTest::testApprovalChange()
 }
 
 void
+ConversationRepositoryTest::testApprovalResolutionWriteFailure()
+{
+    auto swarm = handBuiltSwarm({}, {});
+    CPPUNIT_ASSERT(!swarm.repository->voteApprovalThreshold("percent/1").empty());
+    auto head = swarm.repository->getHead();
+    auto pending = swarm.repository->votes();
+    CPPUNIT_ASSERT_EQUAL(std::size_t(1), pending.size());
+    auto policy = swarm.path / "policy";
+    std::filesystem::create_directories(policy / "approval");
+    auto resolution = swarm.repository->resolveApprovalThreshold("percent/1");
+    std::filesystem::remove(policy / "approval");
+    CPPUNIT_ASSERT(resolution.empty());
+    CPPUNIT_ASSERT_EQUAL(head, swarm.repository->getHead());
+    CPPUNIT_ASSERT(pending == swarm.repository->votes());
+    CPPUNIT_ASSERT(!std::filesystem::exists(policy / "approval"));
+    CPPUNIT_ASSERT(!swarm.repository->resolveApprovalThreshold("percent/1").empty());
+    CPPUNIT_ASSERT(swarm.repository->votes().empty());
+    CPPUNIT_ASSERT_EQUAL(std::string("percent/1"), swarm.repository->approvalThreshold()->toString());
+}
+
+void
+ConversationRepositoryTest::testApprovalResolutionCommitFailure()
+{
+    auto swarm = handBuiltSwarm({}, {});
+    auto lockPath = std::filesystem::path(git_repository_path(swarm.repo.get())) / "refs/heads/main.lock";
+    for (const auto& token : {"percent/1", "percent/66"}) {
+        auto policy = swarm.path / "policy/approval";
+        auto hadPolicy = std::filesystem::exists(policy);
+        auto original = hadPolicy ? fileContent(swarm, "policy/approval") : std::string();
+        CPPUNIT_ASSERT(!swarm.repository->voteApprovalThreshold(token).empty());
+        auto head = swarm.repository->getHead();
+        auto pending = swarm.repository->votes();
+        CPPUNIT_ASSERT_EQUAL(std::size_t(1), pending.size());
+        std::ofstream(lockPath).close();
+        auto resolution = swarm.repository->resolveApprovalThreshold(token);
+        std::filesystem::remove(lockPath);
+        CPPUNIT_ASSERT(resolution.empty());
+        CPPUNIT_ASSERT_EQUAL(head, swarm.repository->getHead());
+        CPPUNIT_ASSERT(pending == swarm.repository->votes());
+        CPPUNIT_ASSERT_EQUAL(hadPolicy, std::filesystem::exists(policy));
+        if (hadPolicy)
+            CPPUNIT_ASSERT_EQUAL(original, fileContent(swarm, "policy/approval"));
+        CPPUNIT_ASSERT(!swarm.repository->resolveApprovalThreshold(token).empty());
+        CPPUNIT_ASSERT(swarm.repository->votes().empty());
+        CPPUNIT_ASSERT_EQUAL(std::string(token), swarm.repository->approvalThreshold()->toString());
+    }
+}
+
+void
+ConversationRepositoryTest::testApprovalResolutionStagingFailure()
+{
+    auto swarm = handBuiltSwarm({}, {});
+    auto lockPath = std::filesystem::path(git_repository_path(swarm.repo.get())) / "index.lock";
+    for (const auto& token : {"percent/1", "percent/66"}) {
+        auto policy = swarm.path / "policy/approval";
+        auto hadPolicy = std::filesystem::exists(policy);
+        auto original = hadPolicy ? fileContent(swarm, "policy/approval") : std::string();
+        CPPUNIT_ASSERT(!swarm.repository->voteApprovalThreshold(token).empty());
+        auto head = swarm.repository->getHead();
+        auto pending = swarm.repository->votes();
+        std::ofstream(lockPath).close();
+        auto resolution = swarm.repository->resolveApprovalThreshold(token);
+        std::filesystem::remove(lockPath);
+        CPPUNIT_ASSERT(resolution.empty());
+        CPPUNIT_ASSERT_EQUAL(head, swarm.repository->getHead());
+        CPPUNIT_ASSERT(pending == swarm.repository->votes());
+        CPPUNIT_ASSERT_EQUAL(hadPolicy, std::filesystem::exists(policy));
+        if (hadPolicy)
+            CPPUNIT_ASSERT_EQUAL(original, fileContent(swarm, "policy/approval"));
+        CPPUNIT_ASSERT(!swarm.repository->resolveApprovalThreshold(token).empty());
+        CPPUNIT_ASSERT(swarm.repository->votes().empty());
+    }
+}
+
+void
+ConversationRepositoryTest::testRoleResolutionCommitFailure()
+{
+    const std::string carlUri(40, 'c');
+    auto swarm = handBuiltSwarm({}, {carlUri});
+    swarm.repository->refreshMembers();
+    auto memberFile = swarm.path / fmt::format("members/{}.crt", carlUri);
+    auto adminFile = swarm.path / fmt::format("admins/{}.crt", carlUri);
+    auto lockPath = std::filesystem::path(git_repository_path(swarm.repo.get())) / "refs/heads/main.lock";
+    CPPUNIT_ASSERT(!swarm.repository->voteRoleChange(carlUri, CommitAction::PROMOTE).empty());
+    auto head = swarm.repository->getHead();
+    auto pending = swarm.repository->votes();
+
+    std::ofstream(lockPath).close();
+    auto resolution = swarm.repository->resolveVote(carlUri, "members", std::string(CommitAction::PROMOTE));
+    std::filesystem::remove(lockPath);
+    CPPUNIT_ASSERT(resolution.empty());
+    CPPUNIT_ASSERT_EQUAL(head, swarm.repository->getHead());
+    // The members follow the commit, which failed
+    CPPUNIT_ASSERT(cachedRoleOf(swarm, carlUri) == MemberRole::MEMBER);
+    CPPUNIT_ASSERT(pending == swarm.repository->votes());
+    CPPUNIT_ASSERT(std::filesystem::exists(memberFile));
+    CPPUNIT_ASSERT(!std::filesystem::exists(adminFile));
+
+    CPPUNIT_ASSERT(!swarm.repository->resolveVote(carlUri, "members", std::string(CommitAction::PROMOTE)).empty());
+    CPPUNIT_ASSERT(cachedRoleOf(swarm, carlUri) == MemberRole::ADMIN);
+    CPPUNIT_ASSERT(roleOf(swarm, carlUri) == MemberRole::ADMIN);
+}
+
+void
+ConversationRepositoryTest::testStepDownCommitFailure()
+{
+    auto aliceUri = Manager::instance().getAccount<JamiAccount>(aliceId)->getUsername();
+    auto swarm = handBuiltSwarm({std::string(40, 'b')}, {});
+    swarm.repository->refreshMembers();
+    auto adminFile = swarm.path / fmt::format("admins/{}.crt", aliceUri);
+    auto memberFile = swarm.path / fmt::format("members/{}.crt", aliceUri);
+    auto lockPath = std::filesystem::path(git_repository_path(swarm.repo.get())) / "refs/heads/main.lock";
+    auto head = swarm.repository->getHead();
+
+    std::ofstream(lockPath).close();
+    auto demotion = swarm.repository->stepDown();
+    std::filesystem::remove(lockPath);
+    CPPUNIT_ASSERT(demotion.empty());
+    CPPUNIT_ASSERT_EQUAL(head, swarm.repository->getHead());
+    CPPUNIT_ASSERT(cachedRoleOf(swarm, aliceUri) == MemberRole::ADMIN);
+    CPPUNIT_ASSERT(std::filesystem::exists(adminFile));
+    CPPUNIT_ASSERT(!std::filesystem::exists(memberFile));
+
+    CPPUNIT_ASSERT(!swarm.repository->stepDown().empty());
+    CPPUNIT_ASSERT(cachedRoleOf(swarm, aliceUri) == MemberRole::MEMBER);
+    CPPUNIT_ASSERT(roleOf(swarm, aliceUri) == MemberRole::MEMBER);
+}
+
+void
+ConversationRepositoryTest::testPendingVoteListing()
+{
+    auto alice = Manager::instance().getAccount<JamiAccount>(aliceId)->getUsername();
+    const std::string bob(40, 'b');
+    const std::string member(40, 'c');
+    const std::string invited(40, 'd');
+    const std::string banned(40, 'e');
+    const std::string formerAdmin(40, 'f');
+    auto swarm = handBuiltSwarm({bob}, {member});
+    writeFile(swarm, "invited/" + invited);
+    writeFile(swarm, "banned/members/" + banned + ".crt", fileContent(swarm, "members/" + member + ".crt"));
+    const std::vector<std::tuple<std::string, std::string, std::string>> targets {{"ban", "members", member},
+                                                                                  {"ban", "invited", invited},
+                                                                                  {"unban", "members", banned},
+                                                                                  {"promote", "members", member},
+                                                                                  {"demote", "admins", bob},
+                                                                                  {"approval", "", "percent/1"}};
+    for (const auto& [action, type, target] : targets) {
+        auto path = action == "approval" ? "votes/approval/" + target : "votes/" + action + "/" + type + "/" + target;
+        writeFile(swarm, path + "/" + alice);
+        writeFile(swarm, path + "/" + formerAdmin);
+    }
+    writeFile(swarm, "votes/promote/members/" + member + "/" + bob);
+    writeFile(swarm, "votes/ban/members/" + formerAdmin + "/" + alice);
+    writeFile(swarm, "votes/approval/percent/0/" + alice);
+    commitRaw(swarm, CommitMessage::text("pending votes"));
+    auto pending = swarm.repository->votes();
+    CPPUNIT_ASSERT_EQUAL(targets.size(), pending.size());
+    for (const auto& [action, type, target] : targets) {
+        auto vote = std::find_if(pending.begin(), pending.end(), [&](const auto& entry) {
+            return entry.at("action") == action && entry.at("type") == type && entry.at("target") == target;
+        });
+        CPPUNIT_ASSERT(vote != pending.end());
+        auto voters = action == "promote" ? std::min(alice, bob) + "," + std::max(alice, bob) : alice;
+        CPPUNIT_ASSERT_EQUAL(voters, vote->at("voters"));
+        CPPUNIT_ASSERT_EQUAL(std::string("2"), vote->at("required"));
+    }
+}
+
+void
+ConversationRepositoryTest::testRevoteResolvesPendingVote()
+{
+    const std::string carlUri(40, 'c');
+    auto swarm = handBuiltSwarm({}, {carlUri});
+    // The device stops after the vote, before the resolution
+    auto vote = swarm.repository->voteRoleChange(carlUri, CommitAction::PROMOTE);
+    CPPUNIT_ASSERT(!vote.empty());
+    CPPUNIT_ASSERT(roleOf(swarm, carlUri) == MemberRole::MEMBER);
+
+    // Repeating the action votes again, and the resolution follows
+    auto repeated = swarm.repository->voteRoleChange(carlUri, CommitAction::PROMOTE);
+    CPPUNIT_ASSERT(!repeated.empty());
+    auto resolution = swarm.repository->resolveVote(carlUri, "members", std::string(CommitAction::PROMOTE));
+    CPPUNIT_ASSERT(!resolution.empty());
+    CPPUNIT_ASSERT(roleOf(swarm, carlUri) == MemberRole::ADMIN);
+
+    for (const auto& commitId : {vote, repeated, resolution}) {
+        auto commit = swarm.repository->getCommit(commitId);
+        CPPUNIT_ASSERT(commit.has_value());
+        CPPUNIT_ASSERT(swarm.repository->validCommits({*commit}));
+    }
+}
+
+void
+ConversationRepositoryTest::testRoleRetryAfterResolution()
+{
+    const std::string carlUri(40, 'c');
+    auto swarm = handBuiltSwarm({}, {carlUri});
+
+    // A repeated call after a resolution finds no votes and creates nothing
+    CPPUNIT_ASSERT(!swarm.repository->voteApprovalThreshold("percent/1").empty());
+    CPPUNIT_ASSERT(!swarm.repository->resolveApprovalThreshold("percent/1").empty());
+    auto head = swarm.repository->getHead();
+    CPPUNIT_ASSERT(swarm.repository->resolveApprovalThreshold("percent/1").empty());
+    CPPUNIT_ASSERT(swarm.repository->voteApprovalThreshold("percent/1").empty());
+    CPPUNIT_ASSERT_EQUAL(head, swarm.repository->getHead());
+
+    CPPUNIT_ASSERT(!swarm.repository->voteRoleChange(carlUri, CommitAction::PROMOTE).empty());
+    CPPUNIT_ASSERT(!swarm.repository->resolveVote(carlUri, "members", std::string(CommitAction::PROMOTE)).empty());
+    head = swarm.repository->getHead();
+    CPPUNIT_ASSERT(swarm.repository->resolveVote(carlUri, "members", std::string(CommitAction::PROMOTE)).empty());
+    CPPUNIT_ASSERT(swarm.repository->voteRoleChange(carlUri, CommitAction::PROMOTE).empty());
+    CPPUNIT_ASSERT_EQUAL(head, swarm.repository->getHead());
+    CPPUNIT_ASSERT(roleOf(swarm, carlUri) == MemberRole::ADMIN);
+}
+
+void
 ConversationRepositoryTest::testStoredThresholdApplies()
 {
     auto aliceUri = Manager::instance().getAccount<JamiAccount>(aliceId)->getUsername();
@@ -2740,6 +2984,64 @@ ConversationRepositoryTest::testMergeApprovalWithConflict()
     CPPUNIT_ASSERT(swarm.repository->merge(branchId).first);
     CPPUNIT_ASSERT_EQUAL(branchId > mainId ? std::string("percent/66") : std::string("percent/1"),
                          fileContent(swarm, policyFile));
+}
+
+void
+ConversationRepositoryTest::testConcurrentRoleResolutionsMerge()
+{
+    auto aliceAccount = Manager::instance().getAccount<JamiAccount>(aliceId);
+    auto aliceUri = aliceAccount->getUsername();
+    const std::string carlUri(40, 'c');
+    auto swarm = handBuiltSwarm({}, {carlUri});
+    auto memberFile = fmt::format("members/{}.crt", carlUri);
+    auto adminFile = fmt::format("admins/{}.crt", carlUri);
+    CPPUNIT_ASSERT(!swarm.repository->voteRoleChange(carlUri, CommitAction::PROMOTE).empty());
+    git_object* basePtr = nullptr;
+    CPPUNIT_ASSERT_EQUAL(0, git_revparse_single(&basePtr, swarm.repo.get(), "refs/heads/main"));
+    GitObject base {basePtr};
+
+    // Two devices resolve the same vote on diverged branches
+    auto mainId = swarm.repository->resolveVote(carlUri, "members", std::string(CommitAction::PROMOTE));
+    CPPUNIT_ASSERT(!mainId.empty());
+
+    git_reference* branchPtr = nullptr;
+    CPPUNIT_ASSERT_EQUAL(0,
+                         git_branch_create(&branchPtr,
+                                           swarm.repo.get(),
+                                           "to_merge",
+                                           reinterpret_cast<git_commit*>(base.get()),
+                                           false));
+    git_reference_free(branchPtr);
+    CPPUNIT_ASSERT_EQUAL(0, git_repository_set_head(swarm.repo.get(), "refs/heads/to_merge"));
+    CPPUNIT_ASSERT_EQUAL(0, git_reset(swarm.repo.get(), base.get(), GIT_RESET_HARD, nullptr));
+    moveFile(swarm, memberFile, adminFile);
+    removeFile(swarm, fmt::format("votes/promote/members/{}/{}", carlUri, aliceUri));
+    // The same second, parent, tree and message would give the same commit
+    std::this_thread::sleep_for(1s);
+    auto branchId = addCommit(swarm.repo.get(),
+                              aliceAccount,
+                              "to_merge",
+                              CommitMessage::member(CommitAction::PROMOTE, carlUri).toString());
+    CPPUNIT_ASSERT(!branchId.empty());
+    CPPUNIT_ASSERT(branchId != mainId);
+    auto branchCommit = swarm.repository->getCommit(branchId);
+    CPPUNIT_ASSERT(branchCommit.has_value());
+    CPPUNIT_ASSERT(swarm.repository->validCommits({*branchCommit}));
+
+    git_object* mainPtr = nullptr;
+    CPPUNIT_ASSERT_EQUAL(0, git_repository_set_head(swarm.repo.get(), "refs/heads/main"));
+    CPPUNIT_ASSERT_EQUAL(0, git_revparse_single(&mainPtr, swarm.repo.get(), "refs/heads/main"));
+    GitObject mainCommit {mainPtr};
+    CPPUNIT_ASSERT_EQUAL(0, git_reset(swarm.repo.get(), mainCommit.get(), GIT_RESET_HARD, nullptr));
+
+    // Both made the same move, so the merge holds one promotion and no votes
+    CPPUNIT_ASSERT(swarm.repository->merge(branchId).first);
+    CPPUNIT_ASSERT(std::filesystem::exists(swarm.path / adminFile));
+    CPPUNIT_ASSERT(!std::filesystem::exists(swarm.path / memberFile));
+    CPPUNIT_ASSERT(swarm.repository->votes().empty());
+    // votes() lists only votes whose target is still a member, so check the consumed vote itself
+    CPPUNIT_ASSERT(!std::filesystem::exists(swarm.path / fmt::format("votes/promote/members/{}/{}", carlUri, aliceUri)));
+    CPPUNIT_ASSERT(roleOf(swarm, carlUri) == MemberRole::ADMIN);
 }
 
 } // namespace test
