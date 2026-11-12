@@ -2821,7 +2821,7 @@
             </arg>
             <arg type="i" name="event">
                 <tp:docstring>
-                   event: 0 = add, 1 = joins, 2 = leave, 3 = banned
+                   event: 0 = add, 1 = joins, 2 = leave, 3 = banned, 4 = unbanned, 5 = promoted, 6 = demoted
                 </tp:docstring>
             </arg>
         </signal>
