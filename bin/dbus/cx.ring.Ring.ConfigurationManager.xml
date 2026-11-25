@@ -2222,7 +2222,9 @@
         <method name="conversationInfos" tp:name-for-bindings="conversationInfos">
             <tp:added version="10.0.0"/>
             <tp:docstring>
-               Get conversation's infos (mode, title, description, avatar)
+               Get conversation's infos (mode, title, description, avatar).
+               For listed conversations without a repository or cached invitation
+               metadata, returns the known mode and "syncing" set to "true".
             </tp:docstring>
             <annotation name="org.qtproject.QtDBus.QtTypeName.Out0" value="MapStringString"/>
             <arg type="a{ss}" name="infos" direction="out"/>
@@ -2730,6 +2732,16 @@
                    Conversation id
                 </tp:docstring>
             </arg>
+        </signal>
+
+        <signal name="conversationAdded" tp:name-for-bindings="conversationAdded">
+            <tp:added version="17.0.0"/>
+            <tp:docstring>
+               A conversation entered the conversation list and any matching invitation
+               was cleared. Its repository may not yet be ready.
+            </tp:docstring>
+            <arg type="s" name="account_id"/>
+            <arg type="s" name="conversation_id"/>
         </signal>
 
         <signal name="conversationReady" tp:name-for-bindings="conversationReady">

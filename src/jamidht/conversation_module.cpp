@@ -384,11 +384,23 @@ public:
         return conv->info.mode == ConversationMode::ONE_TO_ONE || !conv->info.isRemoved();
     }
 
-    void addConvInfo(const ConvInfo& info)
+    static bool isListedConversation(const ConvInfo& info)
+    {
+        // Collaborative documents are listed through the collaborative-editing API.
+        return !info.isRemoved() && info.mode != ConversationMode::DOCUMENT;
+    }
+
+    bool addConvInfo(const ConvInfo& info, bool updateExisting = true)
     {
         std::lock_guard lk(convInfosMtx_);
+        const auto it = convInfos_.find(info.id);
+        const bool added = isListedConversation(info)
+                           && (it == convInfos_.end() || !isListedConversation(it->second));
+        if (!added && !updateExisting)
+            return false;
         convInfos_[info.id] = info;
         saveConvInfos();
+        return added;
     }
 
     std::string getOneToOneConversation(const std::string& uri) const noexcept;
@@ -527,6 +539,16 @@ public:
         saveConvRequests();
     }
 
+    void notifyConversationAdded(const std::string& id)
+    {
+        {
+            std::lock_guard lk(conversationsRequestsMtx_);
+            if (conversationsRequests_.contains(id))
+                rmConversationRequest(id);
+        }
+        emitSignal<libjami::ConversationSignal::ConversationAdded>(accountId_, id);
+    }
+
     std::weak_ptr<JamiAccount> account_;
     std::shared_ptr<AccountManager> accountManager_;
     const std::string accountId_ {};
@@ -539,7 +561,7 @@ public:
     std::string deviceId_ {};
     std::string username_ {};
 
-    // Requests
+    // Take the requests lock before locking an individual conversation.
     mutable std::mutex conversationsRequestsMtx_;
     std::map<std::string, ConversationRequest> conversationsRequests_;
 
@@ -548,7 +570,8 @@ public:
     std::map<std::string, std::shared_ptr<SyncedConversation>, std::less<>> conversations_;
 
     // The following information are stored on the disk
-    mutable std::mutex convInfosMtx_; // Note, should be locked after conversationsMtx_ if needed
+    // Take this after conversationsMtx_ or an individual conversation's lock if needed.
+    mutable std::mutex convInfosMtx_;
     std::map<std::string, ConvInfo> convInfos_;
 
     // When sending a new message, we need to send the notification to some peers of the
@@ -757,7 +780,9 @@ ConversationModule::Impl::fetchNewCommits(const std::string& peer,
 {
     auto conv = getConversation(conversationId);
     {
-        bool needReclone = false;
+        std::unique_lock<std::mutex> lkSynced;
+        if (conv)
+            lkSynced = std::unique_lock(conv->mtx);
         std::unique_lock lkInfos(convInfosMtx_);
 
         auto itConvInfo = convInfos_.find(conversationId);
@@ -772,27 +797,23 @@ ConversationModule::Impl::fetchNewCommits(const std::string& peer,
                                      && contactInfo->conversationId != conversationId;
 
             if (shouldReadd) {
-                if (conv) {
-                    std::unique_lock lkSynced(conv->mtx);
+                if (conv->conversation)
+                    return;
 
-                    if (!conv->conversation) {
-                        conv->info.created = nowMs();
-                        conv->info.erased = TimePoint {};
-                        convInfos_[conversationId] = conv->info;
-                        saveConvInfos();
-                        needReclone = true;
-                    }
-                }
-
+                conv->info.created = nowMs();
+                conv->info.erased = TimePoint {};
+                itConvInfo->second = conv->info;
+                saveConvInfos();
+                const bool added = isListedConversation(conv->info);
                 lkInfos.unlock();
+                lkSynced.unlock();
 
-                if (needReclone && conv) {
-                    {
-                        std::unique_lock lkSynced(conv->mtx);
-                        cloneConversation(deviceId, peer, conv);
-                    }
-                }
+                if (added)
+                    notifyConversationAdded(conversationId);
 
+                lkSynced.lock();
+                if (!added || !conv->info.isRemoved())
+                    cloneConversation(deviceId, peer, conv);
                 return;
             }
 
@@ -1131,8 +1152,11 @@ ConversationModule::Impl::handlePendingConversation(const std::string& conversat
             conversation->updatePreferences(preferences);
         if (!status.empty())
             conversation->updateMessageStatus(status);
-        syncingMetadatas_.erase(conversationId);
-        saveMetadata();
+        {
+            std::lock_guard lkRequests(conversationsRequestsMtx_);
+            syncingMetadatas_.erase(conversationId);
+            saveMetadata();
+        }
 
         if (conversation->mode() == ConversationMode::DOCUMENT) {
             // A document is not a conversation to the clients and is never
@@ -1883,10 +1907,11 @@ ConversationModule::Impl::bootstrap(const std::string& convId)
     if (convId.empty()) {
         std::vector<std::shared_ptr<SyncedConversation>> convs;
         {
-            std::lock_guard lk(convInfosMtx_);
+            std::lock_guard lk(conversationsMtx_);
+            std::lock_guard lkInfos(convInfosMtx_);
             for (const auto& [conversationId, convInfo] : convInfos_) {
-                if (auto conv = getConversation(conversationId))
-                    convs.emplace_back(std::move(conv));
+                if (auto it = conversations_.find(conversationId); it != conversations_.end() && it->second)
+                    convs.emplace_back(it->second);
             }
         }
         for (auto& conv : convs) {
@@ -1946,6 +1971,7 @@ ConversationModule::Impl::cloneConversationFrom(const ConversationRequest& reque
     auto conv = startConversation(request.conversationId);
     std::unique_lock lk(conv->mtx);
     std::string commitId;
+    bool added = false;
     // Explicit (or auto-accepted) request: the peer just told us to clone, don't sit on a
     // backoff armed by earlier failures.
     conv->resetCloneRetry();
@@ -1955,7 +1981,7 @@ ConversationModule::Impl::cloneConversationFrom(const ConversationRequest& reque
         conv->info.members.emplace(username_);
         conv->info.members.emplace(request.from);
         conv->info.mode = request.mode();
-        addConvInfo(conv->info);
+        added = addConvInfo(conv->info);
     } else if (conv->info.mode != ConversationMode::ONE_TO_ONE && conv->info.isRemoved()) {
         if (conv->info.mode == ConversationMode::FEED && conv->conversation && conv->conversation->isRemoving()) {
             // Reuse the repository so the leave commit still reaches peers.
@@ -1972,12 +1998,14 @@ ConversationModule::Impl::cloneConversationFrom(const ConversationRequest& reque
         conv->info.created = conv->info.mode == ConversationMode::FEED ? std::max(nowMs(), conv->info.removed + 1ms)
                                                                        : nowMs();
         conv->info.erased = TimePoint {};
-        addConvInfo(conv->info);
+        added = addConvInfo(conv->info);
     }
     if (!commitId.empty())
         sendMessageNotification(*conv->conversation, false, commitId);
     lk.unlock();
-    if (request.mode() == ConversationMode::FEED) {
+    if (added) {
+        notifyConversationAdded(request.conversationId);
+    } else if (request.mode() == ConversationMode::FEED) {
         std::lock_guard lkRequests(conversationsRequestsMtx_);
         rmConversationRequest(request.conversationId);
     }
@@ -2435,13 +2463,8 @@ ConversationModule::getConversations() const
     std::lock_guard lk(pimpl_->convInfosMtx_);
     result.reserve(pimpl_->convInfos_.size());
     for (const auto& [key, conv] : pimpl_->convInfos_) {
-        if (conv.isRemoved())
-            continue;
-        // Collaborative documents are swarms, not conversations: the clients
-        // list them per conversation through the collaborative-editing API.
-        if (conv.mode == ConversationMode::DOCUMENT)
-            continue;
-        result.emplace_back(key);
+        if (Impl::isListedConversation(conv))
+            result.emplace_back(key);
     }
     return result;
 }
@@ -2731,9 +2754,11 @@ ConversationModule::startConversation(ConversationMode mode,
     if (otherMember)
         conv->info.members.emplace(otherMember.toString());
     conv->conversation = conversation;
-    addConvInfo(conv->info);
+    const bool added = pimpl_->addConvInfo(conv->info);
     lk.unlock();
 
+    if (added)
+        pimpl_->notifyConversationAdded(convId);
     pimpl_->needsSyncingCb_({});
     emitSignal<libjami::ConversationSignal::ConversationReady>(pimpl_->accountId_, convId);
     if (mode == ConversationMode::FEED && inviteAllContacts)
@@ -3206,6 +3231,7 @@ ConversationModule::onSyncData(const SyncMsg& msg, const std::string& peerId, co
                 }
                 JAMI_DEBUG("Re-add previously removed conversation {:s}", convId);
             }
+            bool updateInfo = false;
             if (convInfo.mode == ConversationMode::FEED) {
                 // Other publisher devices may have invited different contacts,
                 // or sent their snapshot before this device's last invitation.
@@ -3222,10 +3248,8 @@ ConversationModule::onSyncData(const SyncMsg& msg, const std::string& peerId, co
                 conv->info = convInfo;
                 conv->info.invited = std::move(invites);
                 conv->info.inviteAllContacts = inviteAllContacts;
-                if (newAudience || receivedInvite) {
-                    pimpl_->addConvInfo(conv->info);
-                    listChanged = true;
-                }
+                updateInfo = newAudience || receivedInvite;
+                listChanged |= updateInfo;
                 if (newAudience && conv->conversation)
                     feedsToInvite.push_back(conv);
             } else {
@@ -3233,6 +3257,15 @@ ConversationModule::onSyncData(const SyncMsg& msg, const std::string& peerId, co
             }
             if (convInfo.mode == ConversationMode::FEED && conv->conversation && conv->conversation->isRemoving())
                 pimpl_->removeRepositoryImpl(*conv, false, true);
+            // Publish new list entries before starting a clone, even if it is deferred.
+            if (pimpl_->addConvInfo(conv->info, updateInfo || (!conv->conversation && deviceId.empty()))) {
+                listChanged = true;
+                lk.unlock();
+                pimpl_->notifyConversationAdded(convId);
+                lk.lock();
+                if (conv->info.isRemoved())
+                    continue;
+            }
             if (!conv->conversation) {
                 if (isNewConv)
                     listChanged = true;
@@ -3242,7 +3275,6 @@ ConversationModule::onSyncData(const SyncMsg& msg, const std::string& peerId, co
                     // In this case, information is from JAMS
                     // JAMS does not store the conversation itself, so we
                     // must use information to clone the conversation
-                    addConvInfo(conv->info);
                     toClone.emplace_back(convId);
                 }
             } else if (conv->info.mode == ConversationMode::ONE_TO_ONE) {
@@ -3637,45 +3669,47 @@ ConversationModule::updateConversationInfos(const std::string& conversationId,
 std::map<std::string, std::string>
 ConversationModule::conversationInfos(const std::string& conversationId) const
 {
-    {
-        std::lock_guard lk(pimpl_->conversationsRequestsMtx_);
-        auto itReq = pimpl_->conversationsRequests_.find(conversationId);
-        if (itReq != pimpl_->conversationsRequests_.end())
-            return itReq->second.metadatas;
-    }
+    std::unique_lock lkRequests(pimpl_->conversationsRequestsMtx_);
+    auto itReq = pimpl_->conversationsRequests_.find(conversationId);
+    if (itReq != pimpl_->conversationsRequests_.end())
+        return itReq->second.metadatas;
+
     if (auto conv = pimpl_->getConversation(conversationId)) {
         std::lock_guard lk(conv->mtx);
-        std::map<std::string, std::string> md;
-        {
-            std::lock_guard lk(pimpl_->conversationsRequestsMtx_);
-            auto syncingMetadatasIt = pimpl_->syncingMetadatas_.find(conversationId);
-            if (syncingMetadatasIt != pimpl_->syncingMetadatas_.end()) {
-                if (conv->conversation) {
-                    pimpl_->syncingMetadatas_.erase(syncingMetadatasIt);
-                    pimpl_->saveMetadata();
-                } else {
-                    md = syncingMetadatasIt->second;
-                }
-            }
+        auto syncingMetadatasIt = pimpl_->syncingMetadatas_.find(conversationId);
+        if (!conv->conversation) {
+            if (syncingMetadatasIt != pimpl_->syncingMetadatas_.end())
+                return syncingMetadatasIt->second;
+            lkRequests.unlock();
+
+            std::lock_guard lkInfos(pimpl_->convInfosMtx_);
+            const auto it = pimpl_->convInfos_.find(conversationId);
+            if (it == pimpl_->convInfos_.end() || !Impl::isListedConversation(it->second))
+                return {};
+            return {{ConversationMapKeys::MODE, std::to_string(static_cast<int>(it->second.mode))}, {"syncing", "true"}};
         }
-        if (conv->conversation) {
-            auto infos = conv->conversation->infos();
-            // Expose the locally-tracked conversation timestamps so that clients can
-            // display when the conversation was created/accepted (joined) and, when
-            // applicable, removed. Legacy keys carry seconds; *Ms keys carry
-            // milliseconds. Unknown keys are ignored by older devices.
-            if (conv->info.created != TimePoint {}) {
-                infos[ConversationMapKeys::CREATED] = std::to_string(toSecondsSinceEpoch(conv->info.created));
-                infos[ConversationMapKeys::CREATED_MS] = std::to_string(toMillisecondsSinceEpoch(conv->info.created));
-            }
-            if (conv->info.removed != TimePoint {}) {
-                infos[ConversationMapKeys::REMOVED] = std::to_string(toSecondsSinceEpoch(conv->info.removed));
-                infos[ConversationMapKeys::REMOVED_MS] = std::to_string(toMillisecondsSinceEpoch(conv->info.removed));
-            }
-            return infos;
-        } else
-            return md;
+        if (syncingMetadatasIt != pimpl_->syncingMetadatas_.end()) {
+            pimpl_->syncingMetadatas_.erase(syncingMetadatasIt);
+            pimpl_->saveMetadata();
+        }
+        lkRequests.unlock();
+
+        auto infos = conv->conversation->infos();
+        // Expose the locally-tracked conversation timestamps so that clients can
+        // display when the conversation was created/accepted (joined) and, when
+        // applicable, removed. Legacy keys carry seconds; *Ms keys carry
+        // milliseconds. Unknown keys are ignored by older devices.
+        if (conv->info.created != TimePoint {}) {
+            infos[ConversationMapKeys::CREATED] = std::to_string(toSecondsSinceEpoch(conv->info.created));
+            infos[ConversationMapKeys::CREATED_MS] = std::to_string(toMillisecondsSinceEpoch(conv->info.created));
+        }
+        if (conv->info.removed != TimePoint {}) {
+            infos[ConversationMapKeys::REMOVED] = std::to_string(toSecondsSinceEpoch(conv->info.removed));
+            infos[ConversationMapKeys::REMOVED_MS] = std::to_string(toMillisecondsSinceEpoch(conv->info.removed));
+        }
+        return infos;
     }
+    lkRequests.unlock();
     JAMI_ERROR("Conversation {:s} does not exist", conversationId);
     return {};
 }
