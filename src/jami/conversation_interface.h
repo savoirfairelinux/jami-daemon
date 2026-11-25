@@ -81,6 +81,8 @@ LIBJAMI_PUBLIC std::vector<std::map<std::string, std::string>> getActiveCalls(co
 LIBJAMI_PUBLIC void updateConversationInfos(const std::string& accountId,
                                             const std::string& conversationId,
                                             const std::map<std::string, std::string>& infos);
+// For listed conversations without a repository or cached invitation metadata,
+// returns the known mode and "syncing" set to "true".
 LIBJAMI_PUBLIC std::map<std::string, std::string> conversationInfos(const std::string& accountId,
                                                                     const std::string& conversationId);
 LIBJAMI_PUBLIC void setConversationPreferences(const std::string& accountId,
@@ -485,6 +487,13 @@ struct LIBJAMI_PUBLIC ConversationSignal
     {
         constexpr static const char* name = "ConversationRequestDeclined";
         using cb_type = void(const std::string& /*accountId*/, const std::string& /* conversationId */);
+    };
+    // The conversation entered getConversations() and any matching request is gone.
+    // The repository may not be usable until ConversationReady.
+    struct LIBJAMI_PUBLIC ConversationAdded
+    {
+        constexpr static const char* name = "ConversationAdded";
+        using cb_type = void(const std::string& /*accountId*/, const std::string& /*conversationId*/);
     };
     struct LIBJAMI_PUBLIC ConversationReady
     {

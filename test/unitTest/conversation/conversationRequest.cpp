@@ -20,6 +20,7 @@
 #include <cppunit/extensions/HelperMacros.h>
 
 #include <condition_variable>
+#include <future>
 #include <string>
 #include <fstream>
 #include <streambuf>
@@ -80,6 +81,7 @@ public:
     void testSyncDeclinedRequestTwiceDoesNotRetrigger();
     void testSyncDeclinedRequestPreservesNewerTrustRequest();
     void testSyncLeftFeedInvitation();
+    void testSyncConversationInfosBeforeClone();
     void testAddContact();
     void testIncomingTrustRequestArgumentOrder();
     void testDeclineConversationRequestRemoveTrustRequest();
@@ -127,6 +129,7 @@ private:
     CPPUNIT_TEST(testSyncDeclinedRequestTwiceDoesNotRetrigger);
     CPPUNIT_TEST(testSyncDeclinedRequestPreservesNewerTrustRequest);
     CPPUNIT_TEST(testSyncLeftFeedInvitation);
+    CPPUNIT_TEST(testSyncConversationInfosBeforeClone);
     CPPUNIT_TEST(testAddContact);
     CPPUNIT_TEST(testIncomingTrustRequestArgumentOrder);
     CPPUNIT_TEST(testDeclineConversationRequestRemoveTrustRequest);
@@ -601,8 +604,16 @@ ConversationRequestTest::testSyncLeftFeedInvitation()
     msg.c[left.id] = left;
     msg.cr[left.id] = invitation;
 
+    const auto additions = std::make_shared<std::atomic_int>(0);
+    libjami::registerSignalHandlers(
+        {libjami::exportable_callback<libjami::ConversationSignal::ConversationAdded>(
+            [additions, bobId = bobId, convId = left.id](const std::string& accountId, const std::string& id) {
+                if (accountId == bobId && id == convId)
+                    ++*additions;
+            })});
     module->onSyncData(msg, bobUri, "");
     CPPUNIT_ASSERT_EQUAL(size_t {1}, libjami::getConversationRequests(bobId).size());
+    CPPUNIT_ASSERT_EQUAL(0, additions->load());
     module->onSyncData(msg, bobUri, "");
     CPPUNIT_ASSERT_EQUAL(size_t {1}, libjami::getConversationRequests(bobId).size());
     auto stale = msg;
@@ -624,8 +635,45 @@ ConversationRequestTest::testSyncLeftFeedInvitation()
     SyncMsg accepted;
     accepted.c[left.id] = active;
     module->onSyncData(accepted, bobUri, "");
+    CPPUNIT_ASSERT_EQUAL(1, additions->load());
+    module->onSyncData(accepted, bobUri, "");
     module->onSyncData(msg, bobUri, "");
+    CPPUNIT_ASSERT_EQUAL(1, additions->load());
     CPPUNIT_ASSERT(libjami::getConversationRequests(bobId).empty());
+}
+
+void
+ConversationRequestTest::testSyncConversationInfosBeforeClone()
+{
+    auto bobAccount = Manager::instance().getAccount<JamiAccount>(bobId);
+    auto module = bobAccount->convModule();
+    const auto bobUri = bobAccount->getUsername();
+    const auto deviceId = "7e7c131d49795db3c9e8b864029826bc8e5fbf9d36082093999bdc5741e2898e"s;
+    ConvInfo info("1111111111111111111111111111111111111111"s);
+    info.created = nowMs();
+    info.mode = ConversationMode::FEED;
+    info.members = {bobUri};
+
+    auto metadataOnAdd = std::make_shared<std::promise<std::map<std::string, std::string>>>();
+    auto added = metadataOnAdd->get_future();
+    libjami::registerSignalHandlers({libjami::exportable_callback<libjami::ConversationSignal::ConversationAdded>(
+        [metadataOnAdd, bobId = bobId, convId = info.id](const std::string& accountId, const std::string& id) {
+            if (accountId == bobId && id == convId)
+                metadataOnAdd->set_value(libjami::conversationInfos(accountId, id));
+        })});
+    SyncMsg msg;
+    msg.c[info.id] = info;
+    module->onSyncData(msg, bobUri, deviceId);
+
+    CPPUNIT_ASSERT(added.wait_for(0s) == std::future_status::ready);
+    CPPUNIT_ASSERT(!module->getConversation(info.id));
+    const auto infos = added.get();
+    CPPUNIT_ASSERT_EQUAL(std::to_string(static_cast<int>(info.mode)), infos.at(ConversationMapKeys::MODE));
+    CPPUNIT_ASSERT_EQUAL("true"s, infos.at("syncing"));
+
+    msg.c[info.id].removed = info.created + 1ms;
+    module->onSyncData(msg, bobUri, deviceId);
+    CPPUNIT_ASSERT(libjami::conversationInfos(bobId, info.id).empty());
 }
 
 void
