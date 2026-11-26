@@ -1289,7 +1289,7 @@ JamiAccount::setupAccountCallbacks()
 {
     return AccountManager::OnChangeCallback {
         [this](const std::string& uri, bool confirmed) { onContactAdded(uri, confirmed); },
-        [this](const std::string& uri, bool banned) { onContactRemoved(uri, banned); },
+        [this](const std::string& uri, bool banned, TimePoint until) { onContactRemoved(uri, banned, until); },
         [this](const std::string& uri,
                const std::string& conversationId,
                const std::vector<uint8_t>& payload,
@@ -1300,10 +1300,10 @@ JamiAccount::setupAccountCallbacks()
             onConversationRequestAccepted(conversationId, deviceId);
         },
         [this](const std::string& uri, const std::string& convFromReq) { onContactConfirmed(uri, convFromReq); },
-        [this](const dht::InfoHash& uri, const Metadata& metadata) {
+        [this](const dht::InfoHash& uri, const Contact& contact) {
             auto msg = std::make_shared<SyncMsg>();
             msg->ds.date = AccountManager::clock::now().time_since_epoch().count();
-            msg->ds.contact_metadata.emplace(uri, metadata);
+            msg->ds.peers.emplace(uri, contact);
             conversationNeedsSyncing(std::move(msg));
         }};
 }
@@ -1331,15 +1331,15 @@ JamiAccount::onContactAdded(const std::string& uri, bool confirmed)
 }
 
 void
-JamiAccount::onContactRemoved(const std::string& uri, bool banned)
+JamiAccount::onContactRemoved(const std::string& uri, bool banned, TimePoint requestsUntil)
 {
     if (!id_.first)
         return;
-    dht::ThreadPool::io().run([w = weak(), uri, banned] {
+    dht::ThreadPool::io().run([w = weak(), uri, banned, requestsUntil] {
         if (auto shared = w.lock()) {
             // Erase linked conversation's requests
             if (auto* convModule = shared->convModule(true))
-                convModule->removeContact(uri, banned);
+                convModule->removeContact(uri, banned, requestsUntil);
             // Remove current connections with contact
             // Note: if contact is ourself, we don't close the connection
             // because it's used for syncing other conversations.

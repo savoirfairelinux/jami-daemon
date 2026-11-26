@@ -679,7 +679,7 @@ private:
     AccountManager::OnChangeCallback setupAccountCallbacks();
 
     void onContactAdded(const std::string& uri, bool confirmed);
-    void onContactRemoved(const std::string& uri, bool banned);
+    void onContactRemoved(const std::string& uri, bool banned, TimePoint requestsUntil);
     void hangupCallsWith(const std::string& uri);
     void onIncomingTrustRequest(const std::string& uri,
                                 const std::string& conversationId,

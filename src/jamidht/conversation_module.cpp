@@ -394,8 +394,7 @@ public:
     {
         std::lock_guard lk(convInfosMtx_);
         const auto it = convInfos_.find(info.id);
-        const bool added = isListedConversation(info)
-                           && (it == convInfos_.end() || !isListedConversation(it->second));
+        const bool added = isListedConversation(info) && (it == convInfos_.end() || !isListedConversation(it->second));
         if (!added && !updateExisting)
             return false;
         convInfos_[info.id] = info;
@@ -4013,14 +4012,14 @@ ConversationModule::authorizeLazyPeer(const std::string& convId,
 }
 
 void
-ConversationModule::removeContact(const std::string& uri, bool banned)
+ConversationModule::removeContact(const std::string& uri, bool banned, TimePoint requestsUntil)
 {
     // Remove linked conversation's requests
     {
         std::lock_guard lk(pimpl_->conversationsRequestsMtx_);
         auto update = false;
         for (auto it = pimpl_->conversationsRequests_.begin(); it != pimpl_->conversationsRequests_.end(); ++it) {
-            if (it->second.from == uri && it->second.declined == TimePoint {}) {
+            if (it->second.from == uri && it->second.declined == TimePoint {} && it->second.received <= requestsUntil) {
                 JAMI_DEBUG("Declining conversation request {:s} from {:s}", it->first, uri);
                 pimpl_->syncingMetadatas_.erase(it->first);
                 pimpl_->saveMetadata();
