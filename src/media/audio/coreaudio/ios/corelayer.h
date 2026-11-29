@@ -93,6 +93,7 @@ public:
 
     void destroyAudioLayer();
     void disposeAudioUnit();
+    void handleRouteChange();
 
     /**
      * Stop the playback and capture streams.
