@@ -34,6 +34,7 @@ CallServicesManager::CallServicesManager(PluginManager& pluginManager)
 
 CallServicesManager::~CallServicesManager()
 {
+    std::lock_guard lk(mtx_);
     callMediaHandlers_.clear();
     callAVsubjects_.clear();
     mediaHandlerToggled_.clear();
@@ -42,7 +43,7 @@ CallServicesManager::~CallServicesManager()
 void
 CallServicesManager::createAVSubject(const StreamData& data, AVSubjectSPtr subject)
 {
-    std::lock_guard lk(avSubjectsMtx_);
+    std::lock_guard lk(mtx_);
     auto predicate = [&data](const std::pair<const StreamData, AVSubjectSPtr>& item) {
         return data.id == item.first.id && data.direction == item.first.direction && data.type == item.first.type;
     };
@@ -84,7 +85,7 @@ CallServicesManager::createAVSubject(const StreamData& data, AVSubjectSPtr subje
 void
 CallServicesManager::clearAVSubject(const std::string& callId)
 {
-    std::lock_guard lk(avSubjectsMtx_);
+    std::lock_guard lk(mtx_);
     callAVsubjects_.erase(callId);
 }
 
@@ -94,6 +95,7 @@ CallServicesManager::registerComponentsLifeCycleManagers(PluginManager& pluginMa
     // registerMediaHandler may be called by the PluginManager upon loading a plugin.
     auto registerMediaHandler = [this](void* data, std::mutex& pmMtx_) {
         std::lock_guard lk(pmMtx_);
+        std::lock_guard lock(mtx_);
         CallMediaHandlerPtr ptr {(static_cast<CallMediaHandler*>(data))};
 
         if (!ptr)
@@ -109,6 +111,9 @@ CallServicesManager::registerComponentsLifeCycleManagers(PluginManager& pluginMa
     // unregisterMediaHandler may be called by the PluginManager while unloading.
     auto unregisterMediaHandler = [this](void* data, std::mutex& pmMtx_) {
         std::lock_guard lk(pmMtx_);
+        // Held for the whole unregistration so no other thread can use the
+        // handler (and the plugin code behind it) while it is detached/destroyed.
+        std::lock_guard lock(mtx_);
         auto handlerIt = std::find_if(callMediaHandlers_.begin(),
                                       callMediaHandlers_.end(),
                                       [data](CallMediaHandlerPtr& handler) { return (handler.get() == data); });
@@ -137,6 +142,7 @@ CallServicesManager::registerComponentsLifeCycleManagers(PluginManager& pluginMa
 std::vector<std::string>
 CallServicesManager::getCallMediaHandlers()
 {
+    std::lock_guard lk(mtx_);
     std::vector<std::string> res;
     res.reserve(callMediaHandlers_.size());
     for (const auto& mediaHandler : callMediaHandlers_) {
@@ -161,6 +167,7 @@ std::map<std::string, std::string>
 CallServicesManager::getCallMediaHandlerDetails(const std::string& mediaHandlerIdStr)
 {
     auto mediaHandlerId = std::stoull(mediaHandlerIdStr);
+    std::lock_guard lk(mtx_);
     for (auto& mediaHandler : callMediaHandlers_) {
         if ((uintptr_t) mediaHandler.get() == mediaHandlerId) {
             return mediaHandler->getCallMediaHandlerDetails();
@@ -202,6 +209,7 @@ CallServicesManager::isAttached(const CallMediaHandlerPtr& mediaHandler)
 std::vector<std::string>
 CallServicesManager::getCallMediaHandlerStatus(const std::string& callId)
 {
+    std::lock_guard lk(mtx_);
     std::vector<std::string> ret;
     const auto& it = mediaHandlerToggled_.find(callId);
     if (it != mediaHandlerToggled_.end())
@@ -214,6 +222,7 @@ CallServicesManager::getCallMediaHandlerStatus(const std::string& callId)
 bool
 CallServicesManager::setPreference(const std::string& key, const std::string& value, const std::string& rootPath)
 {
+    std::lock_guard lk(mtx_);
     bool status {true};
     for (auto& mediaHandler : callMediaHandlers_) {
         if (mediaHandler->id().find(rootPath) != std::string::npos) {
@@ -229,6 +238,7 @@ CallServicesManager::setPreference(const std::string& key, const std::string& va
 void
 CallServicesManager::clearCallHandlerMaps(const std::string& callId)
 {
+    std::lock_guard lk(mtx_);
     mediaHandlerToggled_.erase(callId);
 }
 
@@ -244,7 +254,7 @@ CallServicesManager::notifyAVSubject(CallMediaHandlerPtr& callMediaHandlerPtr,
 void
 CallServicesManager::toggleCallMediaHandler(const uintptr_t mediaHandlerId, const std::string& callId, const bool toggle)
 {
-    std::lock_guard lk(avSubjectsMtx_);
+    std::lock_guard lk(mtx_);
     auto& handlers = mediaHandlerToggled_[callId];
     bool applyRestart = false;
 
