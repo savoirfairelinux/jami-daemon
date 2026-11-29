@@ -2223,6 +2223,22 @@ Manager::setCallAudioRoute(const std::string& output)
         pimpl_->audiodriver_->setCallAudioRoute(output);
 }
 
+void
+Manager::setCallAudioSessionManaged(bool managed)
+{
+    std::lock_guard lock(pimpl_->audioLayerMutex_);
+    if (pimpl_->audiodriver_)
+        pimpl_->audiodriver_->setCallAudioSessionManaged(managed);
+}
+
+void
+Manager::setCallAudioSessionActive(bool active)
+{
+    std::lock_guard lock(pimpl_->audioLayerMutex_);
+    if (pimpl_->audiodriver_)
+        pimpl_->audiodriver_->setCallAudioSessionActive(active);
+}
+
 /**
  * Get list of supported audio output device
  */

@@ -24,6 +24,7 @@
 #include <atomic>
 #include <memory>
 #include <mutex>
+#include <optional>
 
 #define checkErr(err) \
     if (err) { \
@@ -94,6 +95,7 @@ public:
     void destroyAudioLayer();
     void disposeAudioUnit();
     void handleRouteChange();
+    void startStreamOnQueue(AudioDeviceType stream);
 
     /**
      * Stop the playback and capture streams.
@@ -135,6 +137,8 @@ private:
 
     virtual void updatePreference(AudioPreference& pref, int index, AudioDeviceType type);
     virtual void setCallAudioRoute(const std::string& output);
+    virtual void setCallAudioSessionManaged(bool managed);
+    virtual void setCallAudioSessionActive(bool active);
 
     std::vector<std::string> outputs() const;
     std::string selection() const;
@@ -157,6 +161,12 @@ private:
     mutable std::mutex selectionMutex_;
     std::string selectedOutput_;
     std::vector<std::string> hiddenBluetooth_;
+
+    // Confined to the audio queue: whether the system activates the session for
+    // calls, whether it is active, and the stream waiting for it.
+    bool sessionManaged_ {false};
+    bool sessionActive_ {false};
+    std::optional<AudioDeviceType> pendingStream_;
 
     AudioUnit ioUnit_ {nullptr};
     std::atomic_bool inputEnabled_ {false};
