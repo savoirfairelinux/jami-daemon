@@ -112,6 +112,21 @@ test(
     timeout: 1800,
 )
 
+ut_observer = executable(
+    'ut_observer',
+    sources: files('unitTest/observer/observer.cpp'),
+    include_directories: ut_includedirs,
+    dependencies: ut_dependencies,
+    link_with: ut_library,
+)
+test(
+    'observer',
+    ut_observer,
+    workdir: ut_workdir,
+    is_parallel: false,
+    timeout: 1800,
+)
+
 ut_srtp = executable(
     'ut_srtp',
     sources: files('unitTest/media/test_srtp.cpp'),

@@ -24,6 +24,7 @@
 #include <list>
 #include <mutex>
 #include <functional>
+#include <utility>
 
 #ifndef __DEBUG__ // this is only defined on plugins build for debugging
 #include "logger.h"
@@ -211,17 +212,22 @@ public:
     /**
      * @brief detached
      * Since a MapSubject is only attached to one Observable, when detached
-     * We should detach all of it observers
+     * We should detach all of it observers.
+     * Observers are also forgotten: once told they are detached they may be
+     * destroyed (e.g. a plugin being unloaded) without calling detach(), so
+     * keeping them would lead to calls on dangling observers.
      */
     virtual void detached(Observable<T1>*) override
     {
         std::lock_guard lk(this->mutex_);
-        for (auto& pobs : this->priority_observers_) {
+        auto priorityObservers = std::exchange(this->priority_observers_, {});
+        auto observers = std::exchange(this->observers_, {});
+        for (auto& pobs : priorityObservers) {
             if (auto so = pobs.lock()) {
                 so->detached(this);
             }
         }
-        for (auto& o : this->observers_)
+        for (auto& o : observers)
             o->detached(this);
     }
 
