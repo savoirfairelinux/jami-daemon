@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "c4b1c8cc_a62a7f77",
+        "filename": "src/plugin/callservicesmanager.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 142,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-11-29T14:46:49Z",
+      "side": 1,
+      "message": "[error] Line 142: 🔴 `callMediaHandlers_` is now mutated under `avSubjectsMtx_` (in register/unregister), but this reader still iterates it without the same lock. During concurrent plugin unload, this can race with `erase()` and lead to iterator invalidation/UAF. Take `avSubjectsMtx_` before reading here, and apply the same locking to other unlocked readers (`getCallMediaHandlerDetails`, `setPreference`) so all accesses follow one synchronization rule.",
+      "revId": "298b2098e6bc79172f65c619a60e99170f800f41",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
