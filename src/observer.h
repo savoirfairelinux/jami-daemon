@@ -24,6 +24,7 @@
 #include <list>
 #include <mutex>
 #include <functional>
+#include <type_traits>
 
 #ifndef __DEBUG__ // this is only defined on plugins build for debugging
 #include "logger.h"
@@ -192,7 +193,16 @@ public:
         : map_ {f}
     {}
 
-    void update(Observable<T1>*, const T1& t) override { this->notify(map_(t)); }
+    void update(Observable<T1>*, const T1& t) override
+    {
+        auto mapped = map_(t);
+        // Observers (e.g. plugins) expect valid data; never forward a null pointer.
+        if constexpr (std::is_pointer_v<T2>) {
+            if (!mapped)
+                return;
+        }
+        this->notify(mapped);
+    }
 
     /**
      * @brief attached
