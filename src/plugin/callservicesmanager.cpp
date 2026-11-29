@@ -94,6 +94,7 @@ CallServicesManager::registerComponentsLifeCycleManagers(PluginManager& pluginMa
     // registerMediaHandler may be called by the PluginManager upon loading a plugin.
     auto registerMediaHandler = [this](void* data, std::mutex& pmMtx_) {
         std::lock_guard lk(pmMtx_);
+        std::lock_guard avLk(avSubjectsMtx_);
         CallMediaHandlerPtr ptr {(static_cast<CallMediaHandler*>(data))};
 
         if (!ptr)
@@ -109,6 +110,9 @@ CallServicesManager::registerComponentsLifeCycleManagers(PluginManager& pluginMa
     // unregisterMediaHandler may be called by the PluginManager while unloading.
     auto unregisterMediaHandler = [this](void* data, std::mutex& pmMtx_) {
         std::lock_guard lk(pmMtx_);
+        // Media threads may be toggling this handler; it must not be
+        // destroyed while they use it.
+        std::lock_guard avLk(avSubjectsMtx_);
         auto handlerIt = std::find_if(callMediaHandlers_.begin(),
                                       callMediaHandlers_.end(),
                                       [data](CallMediaHandlerPtr& handler) { return (handler.get() == data); });
@@ -202,6 +206,7 @@ CallServicesManager::isAttached(const CallMediaHandlerPtr& mediaHandler)
 std::vector<std::string>
 CallServicesManager::getCallMediaHandlerStatus(const std::string& callId)
 {
+    std::lock_guard lk(avSubjectsMtx_);
     std::vector<std::string> ret;
     const auto& it = mediaHandlerToggled_.find(callId);
     if (it != mediaHandlerToggled_.end())
@@ -229,6 +234,7 @@ CallServicesManager::setPreference(const std::string& key, const std::string& va
 void
 CallServicesManager::clearCallHandlerMaps(const std::string& callId)
 {
+    std::lock_guard lk(avSubjectsMtx_);
     mediaHandlerToggled_.erase(callId);
 }
 
