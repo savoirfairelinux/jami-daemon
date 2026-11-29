@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "84e35337_f16d25e4",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 2
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1193
+      },
+      "writtenOn": "2026-11-29T14:49:33Z",
+      "side": 1,
+      "message": "Addressed in this patchset.",
+      "revId": "14a0d23b501d98831befd6fb1b9d2ce6784ef1d5",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "946cad5c_552fbd54",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 2
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1193
+      },
+      "writtenOn": "2026-11-29T14:49:33Z",
+      "side": 1,
+      "message": "Addressed in this patchset.",
+      "revId": "14a0d23b501d98831befd6fb1b9d2ce6784ef1d5",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
