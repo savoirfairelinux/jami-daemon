@@ -21,6 +21,10 @@
 #include "audio/audiolayer.h"
 #include <AudioToolbox/AudioToolbox.h>
 
+#include <atomic>
+#include <memory>
+#include <mutex>
+
 #define checkErr(err) \
     if (err) { \
         JAMI_ERROR("CoreAudio Error: {}", static_cast<long>(err)); \
@@ -61,7 +65,7 @@ public:
      * Get the index of the audio card for playback
      * @return int The index of the card used for playback
      */
-    virtual int getIndexPlayback() const { return indexOut_; }
+    virtual int getIndexPlayback() const;
 
     /**
      * Get the index of the audio card for ringtone (could be differnet from playback)
@@ -88,6 +92,7 @@ public:
     virtual void startStream(AudioDeviceType stream);
 
     void destroyAudioLayer();
+    void disposeAudioUnit();
 
     /**
      * Stop the playback and capture streams.
@@ -128,6 +133,13 @@ private:
               AudioBufferList* ioData);
 
     virtual void updatePreference(AudioPreference& pref, int index, AudioDeviceType type);
+    virtual void setCallAudioRoute(const std::string& output);
+
+    std::vector<std::string> outputs() const;
+    std::string selection() const;
+    void clearSelection();
+    bool bluetoothAllowed(const std::string& output);
+    void applySelection();
 
     /**
      * Number of audio cards on which capture stream has been opened
@@ -135,16 +147,22 @@ private:
     int indexIn_;
 
     /**
-     * Number of audio cards on which playback stream has been opened
-     */
-    int indexOut_;
-
-    /**
      * Number of audio cards on which ringtone stream has been opened
      */
     int indexRing_;
 
-    AudioUnit ioUnit_;
+    // The output the client chose for call audio, and the Bluetooth headsets
+    // hidden from iOS to reach the earpiece; they stay listed to switch back.
+    mutable std::mutex selectionMutex_;
+    std::string selectedOutput_;
+    std::vector<std::string> hiddenBluetooth_;
+
+    AudioUnit ioUnit_ {nullptr};
+    std::atomic_bool inputEnabled_ {false};
+    const void* routeChangeObserver_ {nullptr};
+    // Cleared on the audio queue when the layer is destroyed, so a route
+    // change delivered late does not reach it.
+    std::shared_ptr<bool> alive_ {std::make_shared<bool>(true)};
 
     Float64 inSampleRate_;
     UInt32 inChannelsPerFrame_;
