@@ -203,6 +203,13 @@ public:
      */
     virtual void setCallAudioRoute(const std::string& output) { (void) output; }
 
+    /**
+     * Whether the system activates the audio session for calls, and whether it
+     * currently is. Layers without such a session ignore them.
+     */
+    virtual void setCallAudioSessionManaged(bool managed) { (void) managed; }
+    virtual void setCallAudioSessionActive(bool active) { (void) active; }
+
 protected:
     /**
      * Callback to be called by derived classes when the audio output is opened.

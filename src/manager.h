@@ -510,6 +510,16 @@ public:
     void setCallAudioRoute(const std::string& output);
 
     /**
+     * Whether the system activates the audio session for calls
+     */
+    void setCallAudioSessionManaged(bool managed);
+
+    /**
+     * The system activated or deactivated the audio session for calls
+     */
+    void setCallAudioSessionActive(bool active);
+
+    /**
      * Get list of supported audio output device
      * @return std::vector<std::string> A list of the audio devices supporting playback
      */

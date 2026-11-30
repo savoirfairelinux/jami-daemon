@@ -179,6 +179,30 @@ applyOutput(const std::string& output)
         JAMI_ERROR("iOS CoreLayer - unable to route audio to {}: {}", output, error.localizedDescription.UTF8String);
 }
 
+// Sets the session up for call audio or for playback alone. Setting the
+// category, even unchanged, drops the speaker override, so it is set only when
+// it differs.
+bool
+setUpSession(bool callAudio)
+{
+    AVAudioSession* session = [AVAudioSession sharedInstance];
+    AVAudioSessionCategory audioCategory = callAudio ? AVAudioSessionCategoryPlayAndRecord : AVAudioSessionCategoryPlayback;
+    AVAudioSessionMode mode = callAudio ? AVAudioSessionModeVoiceChat : AVAudioSessionModeMoviePlayback;
+    AVAudioSessionCategoryOptions options = callAudio ? AVAudioSessionCategoryOptionAllowBluetooth : AVAudioSessionCategoryOptionMixWithOthers;
+    AVAudioSessionCategoryOptions ownOptions = AVAudioSessionCategoryOptionAllowBluetooth
+                                               | AVAudioSessionCategoryOptionMixWithOthers;
+    if ([session.category isEqualToString:audioCategory] && [session.mode isEqualToString:mode]
+        && (session.categoryOptions & ownOptions) == options)
+        return true;
+    NSError* error = nil;
+    [session setCategory:audioCategory mode:mode options:options error:&error];
+    if (error) {
+        NSLog(@"Initializing audio session failed, %@", [error localizedDescription]);
+        return false;
+    }
+    return true;
+}
+
 } // namespace
 
 enum AVSampleFormat
@@ -317,25 +341,18 @@ CoreLayer::initAudioLayerIO(AudioDeviceType stream)
     bool setUpInput = stream == AudioDeviceType::ALL || stream == AudioDeviceType::CAPTURE;
     AVAudioSession* session = [AVAudioSession sharedInstance];
     NSError* error = nil;
-    auto output = setUpInput ? selectedOutput_ : std::string {};
-    AVAudioSessionCategory audioCategory = setUpInput ? AVAudioSessionCategoryPlayAndRecord : AVAudioSessionCategoryPlayback;
-    AVAudioSessionMode mode = setUpInput ? AVAudioSessionModeVoiceChat : AVAudioSessionModeMoviePlayback;
-    AVAudioSessionCategoryOptions options = setUpInput ? AVAudioSessionCategoryOptionAllowBluetooth : AVAudioSessionCategoryOptionMixWithOthers;
-    // Setting the category, even unchanged, drops the speaker override.
-    AVAudioSessionCategoryOptions ownOptions = AVAudioSessionCategoryOptionAllowBluetooth
-                                               | AVAudioSessionCategoryOptionMixWithOthers;
-    if (![session.category isEqualToString:audioCategory] || ![session.mode isEqualToString:mode]
-        || (session.categoryOptions & ownOptions) != options) {
-        [session setCategory:audioCategory mode: mode options:options error:&error];
+    // During a managed call, playback alone (the ringback) goes where the call
+    // audio will.
+    bool callAudio = setUpInput || sessionManaged_;
+    auto output = callAudio ? selectedOutput_ : std::string {};
+    if (!setUpSession(callAudio))
+        return false;
+    if (!sessionManaged_) {
+        [session setActive: true withOptions: AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error: &error];
         if (error) {
-            NSLog(@"Initializing audio session failed, %@",[error localizedDescription]);
+            NSLog(@"Set active audio session failed, %@",[error localizedDescription]);
             return false;
         }
-    }
-    [session setActive: true withOptions: AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error: &error];
-    if (error) {
-        NSLog(@"Set active audio session failed, %@",[error localizedDescription]);
-        return false;
     }
     if (!output.empty())
         applyOutput(output);
@@ -504,18 +521,69 @@ CoreLayer::startStream(AudioDeviceType stream)
 {
     dispatch_async(audioConfigurationQueueIOS(), ^{
         JAMI_DEBUG("iOS CoreLayer - Start Stream");
-        bool updateStream = !inputEnabled_ && (stream == AudioDeviceType::CAPTURE || stream == AudioDeviceType::ALL);
-        if (status_ == Status::Started) {
-            if (updateStream)
-                destroyAudioLayer();
-            else
-                return;
-        }
-        status_ = Status::Started;
+        startStreamOnQueue(stream);
+    });
+}
 
-        if (!initAudioLayerIO(stream) || AudioUnitInitialize(ioUnit_) || AudioOutputUnitStart(ioUnit_)) {
+void
+CoreLayer::startStreamOnQueue(AudioDeviceType stream)
+{
+    bool withInput = stream == AudioDeviceType::CAPTURE || stream == AudioDeviceType::ALL;
+    // The system activates the session for calls; start once it has.
+    if (sessionManaged_ && !sessionActive_) {
+        bool pendingInput = pendingStream_ && *pendingStream_ == AudioDeviceType::ALL;
+        pendingStream_ = withInput || pendingInput ? AudioDeviceType::ALL : AudioDeviceType::PLAYBACK;
+        return;
+    }
+    bool updateStream = !inputEnabled_ && withInput;
+    if (status_ == Status::Started) {
+        if (updateStream)
             destroyAudioLayer();
+        else
+            return;
+    }
+    status_ = Status::Started;
+
+    if (!initAudioLayerIO(stream) || AudioUnitInitialize(ioUnit_) || AudioOutputUnitStart(ioUnit_)) {
+        destroyAudioLayer();
+        status_ = Status::Idle;
+    }
+}
+
+void
+CoreLayer::setCallAudioSessionManaged(bool managed)
+{
+    dispatch_async(audioConfigurationQueueIOS(), ^{
+        sessionManaged_ = managed;
+        // Set up before the system activates the session for the call.
+        if (managed)
+            setUpSession(true);
+        else {
+            // The calls are over; their streams are not started any more.
+            sessionActive_ = false;
+            pendingStream_.reset();
+        }
+    });
+}
+
+// Call audio stops while the system has the session inactive, and resumes when
+// it is active again.
+void
+CoreLayer::setCallAudioSessionActive(bool active)
+{
+    dispatch_async(audioConfigurationQueueIOS(), ^{
+        sessionActive_ = active;
+        if (active) {
+            if (auto pending = std::exchange(pendingStream_, std::nullopt)) {
+                // Drop the audio received while the session was inactive.
+                flushUrgent();
+                flushMain();
+                startStreamOnQueue(*pending);
+            }
+        } else if (status_ == Status::Started) {
+            pendingStream_ = inputEnabled_ ? AudioDeviceType::ALL : AudioDeviceType::PLAYBACK;
             status_ = Status::Idle;
+            destroyAudioLayer();
         }
     });
 }
@@ -532,7 +600,8 @@ CoreLayer::destroyAudioLayer()
     }
     AVAudioSession* session = [AVAudioSession sharedInstance];
     inputEnabled_ = false;
-    [session setActive: false withOptions: AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error: nil];
+    if (!sessionManaged_)
+        [session setActive: false withOptions: AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error: nil];
 }
 
 void
@@ -540,6 +609,8 @@ CoreLayer::stopStream(AudioDeviceType stream)
 {
     dispatch_async(audioConfigurationQueueIOS(), ^{
         JAMI_DEBUG("iOS CoreLayer - Stop Stream");
+        if (pendingStream_ && !(stream == AudioDeviceType::PLAYBACK && *pendingStream_ == AudioDeviceType::ALL))
+            pendingStream_.reset();
         bool keepCurrentStream = inputEnabled_ && (stream == AudioDeviceType::PLAYBACK);
         if (status_ != Status::Started || keepCurrentStream)
             return;
@@ -655,7 +726,7 @@ CoreLayer::setCallAudioRoute(const std::string& output)
     dispatch_async(audioConfigurationQueueIOS(), ^{
         selectedOutput_ = route;
         AVAudioSession* session = [AVAudioSession sharedInstance];
-        if ((status_ == Status::Started && inputEnabled_)
+        if ((status_ == Status::Started && (inputEnabled_ || sessionManaged_))
             || (route.empty() && [session.category isEqualToString:AVAudioSessionCategoryPlayAndRecord]))
             applyOutput(selectedOutput_);
     });

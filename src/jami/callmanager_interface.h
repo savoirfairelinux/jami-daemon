@@ -259,6 +259,19 @@ LIBJAMI_PUBLIC bool switchInput(const std::string& accountId, const std::string&
  */
 LIBJAMI_PUBLIC void setCallAudioRoute(const std::string& output);
 
+/**
+ * Whether the system activates the audio session for calls (CallKit on iOS).
+ * Turn it on before a call's audio starts and off once no call is left. While
+ * it is on, call audio starts only once the session is active; turning it off
+ * drops call audio still waiting for activation.
+ */
+LIBJAMI_PUBLIC void setCallAudioSessionManaged(bool managed);
+
+/**
+ * Report that the system activated or deactivated the audio session for calls.
+ */
+LIBJAMI_PUBLIC void setCallAudioSessionActive(bool active);
+
 /* Instant messaging */
 LIBJAMI_PUBLIC void sendTextMessage(const std::string& accountId,
                                     const std::string& callId,

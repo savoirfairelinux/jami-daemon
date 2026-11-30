@@ -995,6 +995,18 @@ setCallAudioRoute(const std::string& output)
 }
 
 void
+setCallAudioSessionManaged(bool managed)
+{
+    jami::Manager::instance().setCallAudioSessionManaged(managed);
+}
+
+void
+setCallAudioSessionActive(bool active)
+{
+    jami::Manager::instance().setCallAudioSessionActive(active);
+}
+
+void
 sendTextMessage(const std::string& accountId,
                 const std::string& callId,
                 const std::map<std::string, std::string>& messages,
