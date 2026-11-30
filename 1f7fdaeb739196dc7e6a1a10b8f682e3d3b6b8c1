@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "4fbf5237_bc089db3",
+        "filename": "test/unitTest/syncHistory/syncHistory.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 922,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-11-30T18:59:19Z",
+      "side": 1,
+      "message": "[warning] Line 922: 🟡 The wait result is ignored here, so this test can silently continue even if Bob never receives the synced message. Wrap this in `CPPUNIT_ASSERT(waitFor(...))` (as done in nearby waits) to keep the test deterministic and fail fast on regressions.",
+      "revId": "1f7fdaeb739196dc7e6a1a10b8f682e3d3b6b8c1",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
