@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "4b17498b_dc991647",
+        "filename": "src/media/audio/coreaudio/ios/corelayer.mm",
+        "patchSetId": 3
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-11-30T17:52:03Z",
+      "side": 1,
+      "message": "[error] 🔴 `setCallAudioRoute` now enqueues a block that unconditionally touches `this` (`selectedOutput_`, `status_`, `inputEnabled_`) without the previous `alive_` lifetime guard. This reintroduces a use-after-free race if a caller invokes `setCallAudioRoute` while teardown is in progress and the queued block runs after destruction. Restore the weak-liveness pattern (capture `std::weak_ptr\u003cbool\u003e alive \u003d alive_` before `dispatch_async`, then `if (!alive.lock()) return;`) before any member access, or otherwise guarantee no post-destruction calls can enqueue work.",
+      "revId": "b743ed16d4d3621e8bbdc7b7be60e7d7be356712",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
