@@ -505,6 +505,11 @@ public:
     void setAudioDevice(int index, AudioDeviceType streamType);
 
     /**
+     * Route call audio to an output, or to the system's choice if empty
+     */
+    void setCallAudioRoute(const std::string& output);
+
+    /**
      * Get list of supported audio output device
      * @return std::vector<std::string> A list of the audio devices supporting playback
      */
