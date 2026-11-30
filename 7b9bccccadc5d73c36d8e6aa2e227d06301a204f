@@ -18,6 +18,24 @@
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "330ed268_64bac3fe",
+        "filename": "src/jamidht/contact_list.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 334,
+      "author": {
+        "id": 1035
+      },
+      "writtenOn": "2026-11-30T21:54:19Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "2fea6b72_30322743",
+      "revId": "7b9bccccadc5d73c36d8e6aa2e227d06301a204f",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "58893ce9_8a3d82e5",
@@ -31,6 +49,24 @@
       "writtenOn": "2026-11-26T20:30:37Z",
       "side": 1,
       "message": "[error] Line 393: 🔴 Removing `contact_metadata` from `DeviceSync` breaks mixed-version device sync: older clients still send incremental metadata updates in that field, and this version will silently drop them. That can cause permanent metadata divergence until some unrelated full-contact update happens. Keep backward-compatible decoding (e.g., retain an optional `contact_metadata` field for deserialization) and merge it in `AccountManager::onSyncData` as a fallback when present.",
+      "revId": "7b9bccccadc5d73c36d8e6aa2e227d06301a204f",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "e2343b3e_ea1b9d67",
+        "filename": "src/jamidht/jami_contact.h",
+        "patchSetId": 1
+      },
+      "lineNbr": 393,
+      "author": {
+        "id": 1035
+      },
+      "writtenOn": "2026-11-30T21:54:19Z",
+      "side": 1,
+      "message": "The metadata feature hasn\u0027t been released yet, so backward compatibility is not a concern.",
+      "parentUuid": "58893ce9_8a3d82e5",
       "revId": "7b9bccccadc5d73c36d8e6aa2e227d06301a204f",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
