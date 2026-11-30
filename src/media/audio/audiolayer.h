@@ -18,6 +18,7 @@
 
 #include "ringbuffer.h"
 #include "noncopyable.h"
+#include "audio_device_type.h"
 #include "audio_frame_resizer.h"
 #include "audio-processing/audio_processor.h"
 
@@ -53,8 +54,6 @@ namespace jami {
 
 class AudioPreference;
 class Resampler;
-
-enum class AudioDeviceType : int8_t { ALL = -1, PLAYBACK = 0, CAPTURE, RINGTONE };
 
 class AudioLayer
 {
@@ -202,6 +201,10 @@ public:
      * system's choice if empty. Layers without call routing ignore it.
      */
     virtual void setCallAudioRoute(const std::string& output) { (void) output; }
+
+    // On platforms where the system owns the call audio session.
+    virtual void setCallAudioSessionManaged(bool managed) { (void) managed; }
+    virtual void setCallAudioSessionActive(bool active) { (void) active; }
 
 protected:
     /**

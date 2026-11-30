@@ -508,6 +508,8 @@ public:
      * Route call audio to an output, or to the system's choice if empty
      */
     void setCallAudioRoute(const std::string& output);
+    void setCallAudioSessionManaged(bool managed);
+    void setCallAudioSessionActive(bool active);
 
     /**
      * Get list of supported audio output device

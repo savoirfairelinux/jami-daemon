@@ -394,6 +394,7 @@ struct LIBJAMI_PUBLIC ConfigurationSignal
     struct LIBJAMI_PUBLIC Error
     {
         constexpr static const char* name = "Error";
+        constexpr static int CALL_AUDIO_START_FAILED = 0x0100;
         using cb_type = void(int /*alert*/);
     };
 

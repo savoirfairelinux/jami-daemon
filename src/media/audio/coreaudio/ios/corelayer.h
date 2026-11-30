@@ -19,14 +19,10 @@
 #define CORE_LAYER_H_
 
 #include "audio/audiolayer.h"
+#include "call_audio_session.h"
 #include <AudioToolbox/AudioToolbox.h>
 
 #include <memory>
-
-#define checkErr(err) \
-    if (err) { \
-        JAMI_ERROR("CoreAudio Error: {}", static_cast<long>(err)); \
-    }
 
 /**
  * @file  CoreLayer.h
@@ -75,9 +71,9 @@ public:
      * Configure the AudioUnit
      */
     bool initAudioLayerIO(AudioDeviceType stream);
-    void setupOutputBus();
-    void setupInputBus();
-    void bindCallbacks();
+    bool setupOutputBus();
+    bool setupInputBus();
+    bool bindCallbacks();
 
     int initAudioStreams(AudioUnit* audioUnit);
 
@@ -131,6 +127,10 @@ private:
 
     virtual void updatePreference(AudioPreference& pref, int index, AudioDeviceType type);
     virtual void setCallAudioRoute(const std::string& output);
+    void setCallAudioSessionManaged(bool managed) override;
+    void setCallAudioSessionActive(bool active) override;
+    void applyCallAction(CallAudioSession::Action action);
+    void startAudioUnit(AudioDeviceType stream);
 
     /**
      * Number of audio cards on which capture stream has been opened
@@ -144,6 +144,7 @@ private:
 
     // On the audio queue: the output the client chose for call audio.
     std::string selectedOutput_;
+    CallAudioSession callSession_;
 
     AudioUnit ioUnit_ {nullptr};
     bool inputEnabled_ {false};

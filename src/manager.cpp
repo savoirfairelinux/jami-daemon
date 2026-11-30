@@ -2223,6 +2223,27 @@ Manager::setCallAudioRoute(const std::string& output)
         pimpl_->audiodriver_->setCallAudioRoute(output);
 }
 
+void
+Manager::setCallAudioSessionManaged(bool managed)
+{
+    // Preparing the session waits for the iOS audio queue.
+    std::shared_ptr<AudioLayer> layer;
+    {
+        std::lock_guard lock(pimpl_->audioLayerMutex_);
+        layer = pimpl_->audiodriver_;
+    }
+    if (layer)
+        layer->setCallAudioSessionManaged(managed);
+}
+
+void
+Manager::setCallAudioSessionActive(bool active)
+{
+    std::lock_guard lock(pimpl_->audioLayerMutex_);
+    if (pimpl_->audiodriver_)
+        pimpl_->audiodriver_->setCallAudioSessionActive(active);
+}
+
 /**
  * Get list of supported audio output device
  */

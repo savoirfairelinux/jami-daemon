@@ -16,6 +16,8 @@
  */
 
 #include "corelayer.h"
+#include "client/jami_signal.h"
+#include "jami/configurationmanager_interface.h"
 #include "manager.h"
 #include <AVFoundation/AVAudioSession.h>
 
@@ -179,6 +181,35 @@ applyOutput(const std::string& output)
         JAMI_ERROR("iOS CoreLayer - unable to route audio to {}: {}", output, error.localizedDescription.UTF8String);
 }
 
+bool
+configureSession(bool callAudio)
+{
+    AVAudioSession* session = [AVAudioSession sharedInstance];
+    auto category = callAudio ? AVAudioSessionCategoryPlayAndRecord : AVAudioSessionCategoryPlayback;
+    auto mode = callAudio ? AVAudioSessionModeVoiceChat : AVAudioSessionModeMoviePlayback;
+    auto options = callAudio ? AVAudioSessionCategoryOptionAllowBluetooth : AVAudioSessionCategoryOptionMixWithOthers;
+    // Setting an unchanged category would drop the user's speaker override.
+    auto ownOptions = AVAudioSessionCategoryOptionAllowBluetooth | AVAudioSessionCategoryOptionMixWithOthers;
+    if ([session.category isEqualToString:category] && [session.mode isEqualToString:mode]
+        && (session.categoryOptions & ownOptions) == options)
+        return true;
+
+    NSError* error = nil;
+    if ([session setCategory:category mode:mode options:options error:&error])
+        return true;
+    JAMI_ERROR("iOS CoreLayer - session configuration failed: {}", error.localizedDescription.UTF8String);
+    return false;
+}
+
+bool
+audioSucceeded(OSStatus status, const char* operation)
+{
+    if (status == noErr)
+        return true;
+    JAMI_ERROR("iOS CoreLayer - {} failed: {}", operation, status);
+    return false;
+}
+
 } // namespace
 
 enum AVSampleFormat
@@ -312,134 +343,86 @@ CoreLayer::initAudioLayerIO(AudioDeviceType stream)
         return false;
     }
 
-    checkErr(AudioComponentInstanceNew(comp, &ioUnit_));
+    if (!audioSucceeded(AudioComponentInstanceNew(comp, &ioUnit_), "AudioComponentInstanceNew"))
+        return false;
 
-    bool setUpInput = stream == AudioDeviceType::ALL || stream == AudioDeviceType::CAPTURE;
+    const bool setUpInput = stream == AudioDeviceType::ALL || stream == AudioDeviceType::CAPTURE;
+    const bool callAudio = setUpInput || callSession_.managed();
+    if (!configureSession(callAudio))
+        return false;
     AVAudioSession* session = [AVAudioSession sharedInstance];
-    NSError* error = nil;
-    auto output = setUpInput ? selectedOutput_ : std::string {};
-    AVAudioSessionCategory audioCategory = setUpInput ? AVAudioSessionCategoryPlayAndRecord : AVAudioSessionCategoryPlayback;
-    AVAudioSessionMode mode = setUpInput ? AVAudioSessionModeVoiceChat : AVAudioSessionModeMoviePlayback;
-    AVAudioSessionCategoryOptions options = setUpInput ? AVAudioSessionCategoryOptionAllowBluetooth : AVAudioSessionCategoryOptionMixWithOthers;
-    // Setting the category, even unchanged, drops the speaker override.
-    AVAudioSessionCategoryOptions ownOptions = AVAudioSessionCategoryOptionAllowBluetooth
-                                               | AVAudioSessionCategoryOptionMixWithOthers;
-    if (![session.category isEqualToString:audioCategory] || ![session.mode isEqualToString:mode]
-        || (session.categoryOptions & ownOptions) != options) {
-        [session setCategory:audioCategory mode: mode options:options error:&error];
-        if (error) {
-            NSLog(@"Initializing audio session failed, %@",[error localizedDescription]);
+    if (!callSession_.managed()) {
+        NSError* error = nil;
+        if (![session setActive:true error:&error]) {
+            JAMI_ERROR("iOS CoreLayer - session activation failed: {}", error.localizedDescription.UTF8String);
             return false;
         }
     }
-    [session setActive: true withOptions: AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error: &error];
-    if (error) {
-        NSLog(@"Set active audio session failed, %@",[error localizedDescription]);
+    if (callAudio && !selectedOutput_.empty())
+        applyOutput(selectedOutput_);
+    if (setUpInput && !session.inputAvailable) {
+        JAMI_WARNING("iOS CoreLayer - no input available for capture");
         return false;
     }
-    if (!output.empty())
-        applyOutput(output);
-    setupOutputBus();
     inputEnabled_ = setUpInput;
-    if (setUpInput) {
-        setupInputBus();
-    }
-    bindCallbacks();
-    return true;
+    return setupOutputBus() && (!setUpInput || setupInputBus()) && bindCallbacks();
 }
 
-void
+bool
 CoreLayer::setupOutputBus() {
     JAMI_DEBUG("iOS CoreLayer - initializing output bus");
 
     AudioUnitScope outputBus = 0;
-    UInt32 size;
+    AudioStreamBasicDescription outputASBD {};
+    UInt32 size = sizeof(outputASBD);
+    if (!audioSucceeded(AudioUnitGetProperty(ioUnit_, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input,
+                                             outputBus, &outputASBD, &size), "get output format"))
+        return false;
 
-    AudioStreamBasicDescription outputASBD;
-    size = sizeof(outputASBD);
-
-    Float64 outSampleRate;
-    size = sizeof(outSampleRate);
-    AudioSessionGetProperty(kAudioSessionProperty_CurrentHardwareSampleRate,
-                            &size,
-                            &outSampleRate);
-    outputASBD.mSampleRate = outSampleRate;
-    outSampleRate_ = outputASBD.mSampleRate;
-
-    size = sizeof(outputASBD);
-    checkErr(AudioUnitGetProperty(ioUnit_,
-                                  kAudioUnitProperty_StreamFormat,
-                                  kAudioUnitScope_Input,
-                                  outputBus,
-                                  &outputASBD,
-                                  &size));
-
-    // Only change sample rate.
-    outputASBD.mSampleRate = outSampleRate_;
+    outputASBD.mSampleRate = [AVAudioSession sharedInstance].sampleRate;
+    if (outputASBD.mSampleRate <= 0 || !outputASBD.mChannelsPerFrame) {
+        JAMI_WARNING("iOS CoreLayer - output format not available");
+        return false;
+    }
     outputASBD.mFormatID = kAudioFormatLinearPCM;
     outputASBD.mFormatFlags = kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked;
 
     outSampleRate_ = outputASBD.mSampleRate;
     outChannelsPerFrame_ = outputASBD.mChannelsPerFrame;
 
-    // Set output steam format
-    checkErr(AudioUnitSetProperty(ioUnit_,
-                                  kAudioUnitProperty_StreamFormat,
-                                  kAudioUnitScope_Input,
-                                  outputBus,
-                                  &outputASBD,
-                                  size));
+    if (!audioSucceeded(AudioUnitSetProperty(ioUnit_, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input,
+                                             outputBus, &outputASBD, size), "set output format"))
+        return false;
 
     hardwareFormatAvailable({static_cast<unsigned int>(outputASBD.mSampleRate),
                              static_cast<unsigned int>(outputASBD.mChannelsPerFrame),
                              getFormatFromStreamDescription(outputASBD)});
+    return true;
 }
 
-void
+bool
 CoreLayer::setupInputBus() {
     JAMI_DEBUG("Initializing input bus");
 
     AudioUnitScope inputBus = 1;
-    UInt32 size;
-
-    AudioStreamBasicDescription inputASBD;
-    size = sizeof(inputASBD);
-
-    // Enable input
     UInt32 flag = 1;
-    checkErr(AudioUnitSetProperty (ioUnit_,
-                                   kAudioOutputUnitProperty_EnableIO,
-                                   kAudioUnitScope_Input,
-                                   inputBus,
-                                   &flag,
-                                   sizeof(flag)));
+    if (!audioSucceeded(AudioUnitSetProperty(ioUnit_, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Input,
+                                             inputBus, &flag, sizeof(flag)), "enable input"))
+        return false;
 
-    // Setup audio formats
-    checkErr(AudioUnitGetProperty(ioUnit_,
-                                  kAudioUnitProperty_StreamFormat,
-                                  kAudioUnitScope_Input,
-                                  inputBus,
-                                  &inputASBD,
-                                  &size));
-
-    AVAudioSession *session = [AVAudioSession sharedInstance];
-    // Replace AudioSessionGetProperty with AVAudioSession
-    Float64 inSampleRate = session.sampleRate;
-    Float32 bufferDuration = session.IOBufferDuration;
-
-    inputASBD.mSampleRate = inSampleRate;
-    inputASBD.mFormatID = kAudioFormatLinearPCM;
-    inputASBD.mFormatFlags = kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked;
-
-
-    // Set format on output *SCOPE* in input *BUS*.
-    checkErr(AudioUnitGetProperty(ioUnit_,
-                                  kAudioUnitProperty_StreamFormat,
-                                  kAudioUnitScope_Output,
-                                  inputBus,
-                                  &inputASBD,
-                                  &size));
-    inputASBD.mSampleRate = inSampleRate;
+    AudioStreamBasicDescription inputASBD {};
+    UInt32 size = sizeof(inputASBD);
+    if (!audioSucceeded(AudioUnitGetProperty(ioUnit_, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output,
+                                             inputBus, &inputASBD, &size), "get input format"))
+        return false;
+    inputASBD.mSampleRate = [AVAudioSession sharedInstance].sampleRate;
+    if (inputASBD.mSampleRate <= 0 || !inputASBD.mChannelsPerFrame) {
+        JAMI_WARNING("iOS CoreLayer - input format not available");
+        return false;
+    }
+    if (!audioSucceeded(AudioUnitSetProperty(ioUnit_, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output,
+                                             inputBus, &inputASBD, size), "set input format"))
+        return false;
     audioInputFormat_ = {static_cast<unsigned int>(inputASBD.mSampleRate),
                          static_cast<unsigned int>(inputASBD.mChannelsPerFrame),
                          getFormatFromStreamDescription(inputASBD)};
@@ -449,26 +432,12 @@ CoreLayer::setupInputBus() {
     inSampleRate_ = inputASBD.mSampleRate;
     inChannelsPerFrame_ = inputASBD.mChannelsPerFrame;
 
-    size = sizeof(inputASBD);
-    checkErr(AudioUnitSetProperty(ioUnit_,
-                                  kAudioUnitProperty_StreamFormat,
-                                  kAudioUnitScope_Output,
-                                  inputBus,
-                                  &inputASBD,
-                                  size));
-
-    // Input buffer setup. Note that ioData is empty and we have to store data
-    // in another buffer.
     flag = 0;
-    AudioUnitSetProperty(ioUnit_,
-                         kAudioUnitProperty_ShouldAllocateBuffer,
-                         kAudioUnitScope_Output,
-                         inputBus,
-                         &flag,
-                         sizeof(flag));
+    return audioSucceeded(AudioUnitSetProperty(ioUnit_, kAudioUnitProperty_ShouldAllocateBuffer, kAudioUnitScope_Output,
+                                               inputBus, &flag, sizeof(flag)), "configure input buffer");
 }
 
-void
+bool
 CoreLayer::bindCallbacks() {
     AURenderCallbackStruct callback;
     AudioUnitScope outputBus = 0;
@@ -478,45 +447,118 @@ CoreLayer::bindCallbacks() {
     callback.inputProc = outputCallback;
     callback.inputProcRefCon = this;
 
-    checkErr(AudioUnitSetProperty(ioUnit_,
-                                  kAudioUnitProperty_SetRenderCallback,
-                                  kAudioUnitScope_Global,
-                                  outputBus,
-                                  &callback,
-                                  sizeof(AURenderCallbackStruct)));
+    if (!audioSucceeded(AudioUnitSetProperty(ioUnit_, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Global,
+                                             outputBus, &callback, sizeof(callback)), "bind output callback"))
+        return false;
+    if (!inputEnabled_)
+        return true;
 
     // Input callback setup
     AURenderCallbackStruct inputCall;
     inputCall.inputProc = inputCallback;
     inputCall.inputProcRefCon = this;
 
-    checkErr(AudioUnitSetProperty(ioUnit_,
-                                  kAudioOutputUnitProperty_SetInputCallback,
-                                  kAudioUnitScope_Global,
-                                  inputBus,
-                                  &inputCall,
-                                  sizeof(AURenderCallbackStruct)));
-
+    return audioSucceeded(AudioUnitSetProperty(ioUnit_, kAudioOutputUnitProperty_SetInputCallback, kAudioUnitScope_Global,
+                                               inputBus, &inputCall, sizeof(inputCall)), "bind input callback");
 }
 
 void
 CoreLayer::startStream(AudioDeviceType stream)
 {
     dispatch_async(audioConfigurationQueueIOS(), ^{
-        JAMI_DEBUG("iOS CoreLayer - Start Stream");
-        bool updateStream = !inputEnabled_ && (stream == AudioDeviceType::CAPTURE || stream == AudioDeviceType::ALL);
-        if (status_ == Status::Started) {
-            if (updateStream)
-                destroyAudioLayer();
-            else
-                return;
+        auto action = callSession_.request(stream, true);
+        if (callSession_.managed()) {
+            applyCallAction(action);
+            return;
         }
-        status_ = Status::Started;
+        bool needsInput = stream == AudioDeviceType::CAPTURE || stream == AudioDeviceType::ALL;
+        if (status_ != Status::Started || (needsInput && !inputEnabled_))
+            startAudioUnit(stream);
+    });
+}
 
-        if (!initAudioLayerIO(stream) || AudioUnitInitialize(ioUnit_) || AudioOutputUnitStart(ioUnit_)) {
+void
+CoreLayer::setCallAudioSessionManaged(bool managed)
+{
+    // The CallKit delegate fulfills its action as soon as preparation returns.
+    dispatch_sync(audioConfigurationQueueIOS(), ^{
+        if (callSession_.managed() == managed)
+            return;
+        if (status_ == Status::Started)
             destroyAudioLayer();
-            status_ = Status::Idle;
+        callSession_.setManaged(managed);
+        if (managed)
+            configureSession(true);
+        else
+            selectedOutput_.clear();
+    });
+}
+
+void
+CoreLayer::setCallAudioSessionActive(bool active)
+{
+    dispatch_async(audioConfigurationQueueIOS(), ^{
+        if (!callSession_.managed() || callSession_.active() == active)
+            return;
+        if (active) {
+            flushUrgent();
+            flushMain();
         }
+        applyCallAction(callSession_.setActive(active));
+    });
+}
+
+void
+CoreLayer::applyCallAction(CallAudioSession::Action action)
+{
+    using Action = CallAudioSession::Action;
+    switch (action) {
+    case Action::None:
+        return;
+    case Action::Stop:
+        if (status_ == Status::Started)
+            destroyAudioLayer();
+        return;
+    case Action::Playback:
+    case Action::Duplex:
+        startAudioUnit(action == Action::Duplex ? AudioDeviceType::ALL : AudioDeviceType::PLAYBACK);
+        return;
+    }
+}
+
+void
+CoreLayer::startAudioUnit(AudioDeviceType stream)
+{
+    if (status_ == Status::Started)
+        destroyAudioLayer();
+    status_ = Status::Starting;
+    if (initAudioLayerIO(stream)
+        && audioSucceeded(AudioUnitInitialize(ioUnit_), "AudioUnitInitialize")
+        && audioSucceeded(AudioOutputUnitStart(ioUnit_), "AudioOutputUnitStart")) {
+        status_ = Status::Started;
+        startedCv_.notify_all();
+        return;
+    }
+
+    destroyAudioLayer();
+    if (!callSession_.active())
+        return;
+    auto retry = callSession_.startFailed();
+    if (!retry) {
+        JAMI_ERROR("iOS CoreLayer - call audio start attempts exhausted");
+        dht::ThreadPool::io().run([] {
+            using Error = libjami::ConfigurationSignal::Error;
+            emitSignal<Error>(Error::CALL_AUDIO_START_FAILED);
+        });
+        return;
+    }
+
+    JAMI_WARNING("iOS CoreLayer - retrying call audio in {} ms", retry->delayMs);
+    std::weak_ptr<bool> alive = alive_;
+    auto token = retry->token;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, retry->delayMs * NSEC_PER_MSEC), audioConfigurationQueueIOS(), ^{
+        if (alive.lock())
+            applyCallAction(callSession_.retry(token));
     });
 }
 
@@ -530,20 +572,29 @@ CoreLayer::destroyAudioLayer()
         AudioComponentInstanceDispose(ioUnit_);
         ioUnit_ = nullptr;
     }
-    AVAudioSession* session = [AVAudioSession sharedInstance];
+    status_ = Status::Idle;
     inputEnabled_ = false;
-    [session setActive: false withOptions: AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error: nil];
+    if (!callSession_.managed()) {
+        NSError* error = nil;
+        if (![[AVAudioSession sharedInstance] setActive:false
+                                           withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation
+                                                 error:&error])
+            JAMI_ERROR("iOS CoreLayer - session deactivation failed: {}", error.localizedDescription.UTF8String);
+    }
 }
 
 void
 CoreLayer::stopStream(AudioDeviceType stream)
 {
     dispatch_async(audioConfigurationQueueIOS(), ^{
-        JAMI_DEBUG("iOS CoreLayer - Stop Stream");
+        auto action = callSession_.request(stream, false);
+        if (callSession_.managed()) {
+            applyCallAction(action);
+            return;
+        }
         bool keepCurrentStream = inputEnabled_ && (stream == AudioDeviceType::PLAYBACK);
         if (status_ != Status::Started || keepCurrentStream)
             return;
-        status_ = Status::Idle;
         destroyAudioLayer();
     });
     /* Flush the ring buffers */
@@ -628,12 +679,9 @@ CoreLayer::read(AudioUnitRenderActionFlags* ioActionFlags,
     }
 
     // Write the mic samples in our buffer
-    checkErr(AudioUnitRender(ioUnit_,
-            ioActionFlags,
-            inTimeStamp,
-            inBusNumber,
-            inNumberFrames,
-            &buffer));
+    if (!audioSucceeded(AudioUnitRender(ioUnit_, ioActionFlags, inTimeStamp, inBusNumber, inNumberFrames, &buffer),
+                        "AudioUnitRender"))
+        return;
 
     if (isCaptureMuted_) {
         libav_utils::fillWithSilence(inBuff->pointer());
@@ -655,7 +703,7 @@ CoreLayer::setCallAudioRoute(const std::string& output)
     dispatch_async(audioConfigurationQueueIOS(), ^{
         selectedOutput_ = route;
         AVAudioSession* session = [AVAudioSession sharedInstance];
-        if ((status_ == Status::Started && inputEnabled_)
+        if ((status_ == Status::Started && (inputEnabled_ || callSession_.managed()))
             || (route.empty() && [session.category isEqualToString:AVAudioSessionCategoryPlayAndRecord]))
             applyOutput(selectedOutput_);
     });
