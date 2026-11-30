@@ -19,6 +19,13 @@
 #include "manager.h"
 #include <AVFoundation/AVAudioSession.h>
 
+#include <sys/sysctl.h>
+
+#include <algorithm>
+#include <cstdlib>
+#include <mutex>
+#include <string_view>
+
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 
@@ -31,6 +38,150 @@ dispatch_queue_t audioConfigurationQueueIOS() {
     });
     return queue;
 }
+
+namespace {
+
+// Output names. Headsets other than wired ones are listed by port name,
+// because a Bluetooth device can report different port UIDs for its output
+// and its input; two headsets with the same name are listed once.
+constexpr std::string_view RECEIVER = "receiver";
+constexpr std::string_view SPEAKER = "speaker";
+constexpr std::string_view HEADPHONES = "headphones";
+
+enum class PortKind { Receiver, Speaker, Wired, Bluetooth, Other };
+
+PortKind
+kindOf(AVAudioSessionPort type)
+{
+    if ([type isEqualToString:AVAudioSessionPortBuiltInReceiver])
+        return PortKind::Receiver;
+    if ([type isEqualToString:AVAudioSessionPortBuiltInSpeaker])
+        return PortKind::Speaker;
+    if ([type isEqualToString:AVAudioSessionPortHeadphones] || [type isEqualToString:AVAudioSessionPortHeadsetMic]
+        || [type isEqualToString:AVAudioSessionPortUSBAudio])
+        return PortKind::Wired;
+    if ([type isEqualToString:AVAudioSessionPortBluetoothHFP] || [type isEqualToString:AVAudioSessionPortBluetoothA2DP]
+        || [type isEqualToString:AVAudioSessionPortBluetoothLE] || [type isEqualToString:AVAudioSessionPortCarAudio])
+        return PortKind::Bluetooth;
+    return PortKind::Other;
+}
+
+std::string
+outputName(AVAudioSessionPortDescription* port)
+{
+    switch (kindOf(port.portType)) {
+    case PortKind::Receiver:
+        return std::string(RECEIVER);
+    case PortKind::Speaker:
+        return std::string(SPEAKER);
+    case PortKind::Wired:
+        return std::string(HEADPHONES);
+    case PortKind::Bluetooth:
+        return port.portName.UTF8String ?: "";
+    case PortKind::Other:
+        return {};
+    }
+    return {};
+}
+
+// iPads and iPods have no earpiece. UIDevice is avoided because it belongs to
+// the main thread.
+bool
+deviceHasReceiver()
+{
+    static const bool hasReceiver = [] {
+        if (const char* model = std::getenv("SIMULATOR_MODEL_IDENTIFIER"))
+            return std::string_view(model).starts_with("iPhone");
+        char machine[64] {};
+        size_t size = sizeof(machine) - 1;
+        if (sysctlbyname("hw.machine", machine, &size, nullptr, 0) != 0)
+            return true;
+        return std::string_view(machine).starts_with("iPhone");
+    }();
+    return hasReceiver;
+}
+
+// Outputs in display order: earpiece, speaker, then headsets. The earpiece is
+// left out while a wired or Bluetooth headset can take the call, as iOS then
+// keeps call audio on the headset, unless the system put the call on it.
+std::vector<std::string>
+availableOutputs()
+{
+    AVAudioSession* session = [AVAudioSession sharedInstance];
+    std::vector<std::string> headsets;
+    bool wired = false;
+    bool bluetooth = false;
+    auto add = [&](AVAudioSessionPortDescription* port) {
+        auto kind = kindOf(port.portType);
+        wired = wired || kind == PortKind::Wired;
+        bluetooth = bluetooth || kind == PortKind::Bluetooth;
+        auto name = outputName(port);
+        if (!name.empty() && std::find(headsets.begin(), headsets.end(), name) == headsets.end())
+            headsets.emplace_back(std::move(name));
+    };
+    // A headset is chosen through its input, so Bluetooth outputs without one
+    // (A2DP only) are left out. Wired headphones without a microphone take
+    // the route by themselves.
+    for (AVAudioSessionPortDescription* port in session.currentRoute.outputs)
+        if (kindOf(port.portType) == PortKind::Wired)
+            add(port);
+    for (AVAudioSessionPortDescription* port in session.availableInputs) {
+        auto kind = kindOf(port.portType);
+        if (kind == PortKind::Wired || kind == PortKind::Bluetooth)
+            add(port);
+    }
+
+    std::vector<std::string> outputs;
+    AVAudioSessionPortDescription* current = session.currentRoute.outputs.firstObject;
+    bool onReceiver = current && kindOf(current.portType) == PortKind::Receiver;
+    if (deviceHasReceiver() && ((!wired && !bluetooth) || onReceiver))
+        outputs.emplace_back(RECEIVER);
+    outputs.emplace_back(SPEAKER);
+    outputs.insert(outputs.end(), headsets.begin(), headsets.end());
+    return outputs;
+}
+
+int
+indexOf(const std::vector<std::string>& list, const std::string& name)
+{
+    auto it = std::find(list.begin(), list.end(), name);
+    return it == list.end() ? -1 : static_cast<int>(std::distance(list.begin(), it));
+}
+
+// Routes call audio to an output of availableOutputs(). The earpiece and
+// headsets are reached through the preferred input, which iOS pairs with
+// the matching output.
+void
+applyOutput(const std::string& output)
+{
+    AVAudioSession* session = [AVAudioSession sharedInstance];
+    NSError* error = nil;
+    if (output == SPEAKER) {
+        [session overrideOutputAudioPort:AVAudioSessionPortOverrideSpeaker error:&error];
+        if (error)
+            JAMI_ERROR("iOS CoreLayer - unable to route audio to the speaker: {}", error.localizedDescription.UTF8String);
+        return;
+    }
+    AVAudioSessionPortDescription* input = nil;
+    for (AVAudioSessionPortDescription* port in session.availableInputs) {
+        auto kind = kindOf(port.portType);
+        if ((output == RECEIVER && [port.portType isEqualToString:AVAudioSessionPortBuiltInMic])
+            || (output == HEADPHONES && kind == PortKind::Wired)
+            || (kind == PortKind::Bluetooth && output == outputName(port))) {
+            input = port;
+            break;
+        }
+    }
+    [session overrideOutputAudioPort:AVAudioSessionPortOverrideNone error:&error];
+    if (error)
+        JAMI_ERROR("iOS CoreLayer - unable to remove the speaker override: {}", error.localizedDescription.UTF8String);
+    error = nil;
+    [session setPreferredInput:input error:&error];
+    if (error)
+        JAMI_ERROR("iOS CoreLayer - unable to route audio to {}: {}", output, error.localizedDescription.UTF8String);
+}
+
+} // namespace
 
 enum AVSampleFormat
 getFormatFromStreamDescription(const AudioStreamBasicDescription& descr) {
@@ -65,7 +216,6 @@ audioFormatFromDescription(const AudioStreamBasicDescription& descr) {
 CoreLayer::CoreLayer(const AudioPreference &pref)
     : AudioLayer(pref)
     , indexIn_(pref.getAlsaCardin())
-    , indexOut_(pref.getAlsaCardout())
     , indexRing_(pref.getAlsaCardRingtone())
 {
      audioConfigurationQueue = dispatch_queue_create("com.savoirfairelinux.audioConfigurationQueueIOS", DISPATCH_QUEUE_SERIAL);
@@ -74,6 +224,7 @@ CoreLayer::CoreLayer(const AudioPreference &pref)
 CoreLayer::~CoreLayer()
 {
     dispatch_sync(audioConfigurationQueueIOS(), ^{
+        alive_.reset();
         if (status_ != Status::Started)
             return;
         destroyAudioLayer();
@@ -90,33 +241,54 @@ CoreLayer::getCaptureDeviceList() const
 }
 
 std::vector<std::string>
+CoreLayer::outputs() const
+{
+    return availableOutputs();
+}
+
+std::string
+CoreLayer::selection() const
+{
+    std::lock_guard lock(selectionMutex_);
+    return selectedOutput_;
+}
+
+void
+CoreLayer::clearSelection()
+{
+    std::lock_guard lock(selectionMutex_);
+    selectedOutput_.clear();
+}
+
+// Outputs describe input/output pairs, so there is no separate input list.
+std::vector<std::string>
 CoreLayer::getPlaybackDeviceList() const
 {
-    std::vector<std::string> ret;
-    // No need to enumerate devices for iOS.
-    // The notion of input devices can be ignored, and output devices can describe
-    // input/output pairs.
-    // Unavailable options like the receiver on iPad can be ignored by the client.
-    ret.assign({"built_in_spk", "bluetooth", "headphones", "receiver"});
-
-    return ret;
+    return outputs();
 }
 
 int
 CoreLayer::getAudioDeviceIndex(const std::string& name, AudioDeviceType type) const
 {
-    (void) name;
-    (void) index;
-    (void) type;
-    return 0;
+    if (type != AudioDeviceType::PLAYBACK)
+        return -1;
+    return indexOf(outputs(), name);
 }
 
 std::string
 CoreLayer::getAudioDeviceName(int index, AudioDeviceType type) const
 {
-    (void) index;
-    (void) type;
-    return "";
+    auto outputs = this->outputs();
+    if (type != AudioDeviceType::PLAYBACK || index < 0 || index >= static_cast<int>(outputs.size()))
+        return {};
+    return outputs[index];
+}
+
+int
+CoreLayer::getIndexPlayback() const
+{
+    AVAudioSessionPortDescription* current = [AVAudioSession sharedInstance].currentRoute.outputs.firstObject;
+    return current ? indexOf(outputs(), outputName(current)) : -1;
 }
 
 bool
@@ -140,36 +312,30 @@ CoreLayer::initAudioLayerIO(AudioDeviceType stream)
     checkErr(AudioComponentInstanceNew(comp, &ioUnit_));
 
     bool setUpInput = stream == AudioDeviceType::ALL || stream == AudioDeviceType::CAPTURE;
+    AVAudioSession* session = [AVAudioSession sharedInstance];
     NSError* error = nil;
+    auto output = setUpInput ? selection() : std::string {};
     AVAudioSessionCategory audioCategory = setUpInput ? AVAudioSessionCategoryPlayAndRecord : AVAudioSessionCategoryPlayback;
     AVAudioSessionMode mode = setUpInput ? AVAudioSessionModeVoiceChat : AVAudioSessionModeMoviePlayback;
     AVAudioSessionCategoryOptions options = setUpInput ? AVAudioSessionCategoryOptionAllowBluetooth : AVAudioSessionCategoryOptionMixWithOthers;
-    [[AVAudioSession sharedInstance] setCategory:audioCategory mode: mode options:options error:&error];
-    if (error) {
-        NSLog(@"Initializing audio session failed, %@",[error localizedDescription]);
-        return false;
+    // Setting the category, even unchanged, drops the speaker override.
+    if (![session.category isEqualToString:audioCategory] || ![session.mode isEqualToString:mode]
+        || session.categoryOptions != options) {
+        [session setCategory:audioCategory mode: mode options:options error:&error];
+        if (error) {
+            NSLog(@"Initializing audio session failed, %@",[error localizedDescription]);
+            return false;
+        }
     }
-    [[AVAudioSession sharedInstance] setActive: true withOptions: AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error: &error];
+    [session setActive: true withOptions: AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error: &error];
     if (error) {
         NSLog(@"Set active audio session failed, %@",[error localizedDescription]);
         return false;
     }
-    auto playBackDeviceList = getPlaybackDeviceList();
-    JAMI_DEBUG("Setting playback device: {}", playBackDeviceList[indexOut_]);
-    switch(indexOut_) {
-        case 0:
-            [[AVAudioSession sharedInstance] overrideOutputAudioPort:AVAudioSessionPortOverrideSpeaker error:nil];
-            break;
-        case 1:
-        case 2:
-            break;
-        case 3:
-            [[AVAudioSession sharedInstance] overrideOutputAudioPort:AVAudioSessionPortOverrideNone error:nil];
-            break;
-        default:
-            break;
-    }
+    if (!output.empty())
+        applyOutput(output);
     setupOutputBus();
+    inputEnabled_ = setUpInput;
     if (setUpInput) {
         setupInputBus();
     }
@@ -333,9 +499,7 @@ CoreLayer::startStream(AudioDeviceType stream)
 {
     dispatch_async(audioConfigurationQueueIOS(), ^{
         JAMI_DEBUG("iOS CoreLayer - Start Stream");
-        auto currentCategory =  [[AVAudioSession sharedInstance] category];
-
-        bool updateStream = currentCategory == AVAudioSessionCategoryPlayback && (stream == AudioDeviceType::CAPTURE || stream == AudioDeviceType::ALL);
+        bool updateStream = !inputEnabled_ && (stream == AudioDeviceType::CAPTURE || stream == AudioDeviceType::ALL);
         if (status_ == Status::Started) {
             if (updateStream)
                 destroyAudioLayer();
@@ -352,13 +516,28 @@ CoreLayer::startStream(AudioDeviceType stream)
 }
 
 void
-CoreLayer::destroyAudioLayer()
+CoreLayer::disposeAudioUnit()
 {
-    JAMI_DEBUG("iOS CoreLayer - destroy Audio layer");
+    if (!ioUnit_)
+        return;
     AudioOutputUnitStop(ioUnit_);
     AudioUnitUninitialize(ioUnit_);
     AudioComponentInstanceDispose(ioUnit_);
-    [[AVAudioSession sharedInstance] setActive: false withOptions: AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error: nil];
+    ioUnit_ = nullptr;
+}
+
+void
+CoreLayer::destroyAudioLayer()
+{
+    JAMI_DEBUG("iOS CoreLayer - destroy Audio layer");
+    disposeAudioUnit();
+    AVAudioSession* session = [AVAudioSession sharedInstance];
+    if (inputEnabled_) {
+        [session overrideOutputAudioPort:AVAudioSessionPortOverrideNone error:nil];
+        [session setPreferredInput:nil error:nil];
+    }
+    inputEnabled_ = false;
+    [session setActive: false withOptions: AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error: nil];
 }
 
 void
@@ -366,8 +545,7 @@ CoreLayer::stopStream(AudioDeviceType stream)
 {
     dispatch_async(audioConfigurationQueueIOS(), ^{
         JAMI_DEBUG("iOS CoreLayer - Stop Stream");
-        auto currentCategory =  [[AVAudioSession sharedInstance] category];
-        bool keepCurrentStream = currentCategory == AVAudioSessionCategoryPlayAndRecord && (stream == AudioDeviceType::PLAYBACK);
+        bool keepCurrentStream = inputEnabled_ && (stream == AudioDeviceType::PLAYBACK);
         if (status_ != Status::Started || keepCurrentStream)
             return;
         status_ = Status::Idle;
@@ -468,25 +646,33 @@ CoreLayer::read(AudioUnitRenderActionFlags* ioActionFlags,
     putRecorded(std::move(inBuff));
 }
 
-void CoreLayer::updatePreference(AudioPreference &preference, int index, AudioDeviceType type)
+// Call audio is routed with setCallAudioRoute(), so device preferences are
+// not used.
+void CoreLayer::updatePreference(AudioPreference&, int, AudioDeviceType) {}
+
+// The layer keeps the route and applies it whenever call audio starts, as call
+// media renegotiation restarts the streams.
+void
+CoreLayer::setCallAudioRoute(const std::string& output)
 {
-    switch (type) {
-        case AudioDeviceType::ALL:
-        case AudioDeviceType::PLAYBACK:
-            preference.setAlsaCardout(index);
-            break;
-
-        case AudioDeviceType::CAPTURE:
-            preference.setAlsaCardin(index);
-            break;
-
-        case AudioDeviceType::RINGTONE:
-            preference.setAlsaCardRingtone(index);
-            break;
-
-        default:
-            break;
+    if (output.empty()) {
+        clearSelection();
+    } else {
+        std::lock_guard lock(selectionMutex_);
+        selectedOutput_ = output;
     }
+    std::weak_ptr<bool> alive = alive_;
+    dispatch_async(audioConfigurationQueueIOS(), ^{
+        if (alive.lock() && status_ == Status::Started && inputEnabled_)
+            applySelection();
+    });
+}
+
+// Routes running call audio to the selection.
+void
+CoreLayer::applySelection()
+{
+    applyOutput(selection());
 }
 
 } // namespace jami
