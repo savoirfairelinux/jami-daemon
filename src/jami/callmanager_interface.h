@@ -252,9 +252,9 @@ LIBJAMI_PUBLIC void startTone(int32_t start, int32_t type);
 LIBJAMI_PUBLIC bool switchInput(const std::string& accountId, const std::string& callId, const std::string& resource);
 
 /**
- * Route call audio to an output from getAudioOutputDeviceList(), until changed.
- * Not saved. An empty output leaves the route to the system, as clients do when
- * their calls end.
+ * Route call audio to an output from getAudioOutputDeviceList(), until changed
+ * or until an output is connected or disconnected. Not saved. An empty output
+ * leaves the route to the system, as clients do when their calls end.
  */
 LIBJAMI_PUBLIC void setCallAudioRoute(const std::string& output);
 
