@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "0e21e8c6_926d2db4",
+        "filename": "test/unitTest/syncHistory/syncHistory.cpp",
+        "patchSetId": 3
+      },
+      "lineNbr": 211,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-11-30T20:20:27Z",
+      "side": 1,
+      "message": "[error] Line 211: 🔴 `VolatileDetailsChanged` now uses `details.at(...)` for both `Registration::STATUS` and `VolatileProperties::DEVICE_ANNOUNCED`. This callback payload can be partial, so either key may be absent; `at()` will throw `std::out_of_range` from the signal thread and can make the test fail nondeterministically. Use `find()`/`contains()` guards (or equivalent) and only update each field when that key is present.",
+      "revId": "169342574605ce76cdea5547765efb327d5ecb29",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
