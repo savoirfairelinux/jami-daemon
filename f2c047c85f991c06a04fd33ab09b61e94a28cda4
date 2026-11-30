@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "3ebbb8ad_b44a5597",
+        "filename": "src/media/audio/coreaudio/ios/corelayer.mm",
+        "patchSetId": 5
+      },
+      "lineNbr": 223,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-11-30T16:54:48Z",
+      "side": 1,
+      "message": "[warning] Line 223: 🟡 Removing the AVAudioSession route-change observer also removes the `devicesChanged()` notifications on `NewDeviceAvailable` / `OldDeviceUnavailable`. That can leave clients with stale output-device lists after plugging/unplugging headsets unless they poll manually. Please restore an equivalent route-change notification path (without reintroducing the old selection-reset behavior) so device list updates are still pushed.",
+      "revId": "f2c047c85f991c06a04fd33ab09b61e94a28cda4",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
