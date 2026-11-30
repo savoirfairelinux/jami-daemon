@@ -85,11 +85,17 @@ public:
     UserData alice2Data;
 
     std::mutex mtx;
-    std::unique_lock<std::mutex> lk {mtx};
     std::condition_variable cv;
     void connectSignals();
 
 private:
+    template<typename Predicate>
+    bool waitFor(std::chrono::seconds timeout, Predicate&& predicate)
+    {
+        std::unique_lock lk {mtx};
+        return cv.wait_for(lk, timeout, std::forward<Predicate>(predicate));
+    }
+
     void testContactMetadataPreservesAddedDate();
     void testContactReadditionUpdatesAddedDate();
     void testContactLinkSyncBeforeRemoval();
@@ -606,8 +612,12 @@ SyncHistoryTest::testDeviceSyncTimestamp()
     details[ConfProperties::ARCHIVE_PATH] = aliceArchive;
     alice2Id = Manager::instance().addAccount(details);
 
-    CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&] { return alice2Data.deviceSyncs.count(aliceDevice) > 0; }));
-    const auto timestamp = alice2Data.deviceSyncs.at(aliceDevice);
+    int64_t timestamp;
+    {
+        std::unique_lock lk {mtx};
+        CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&] { return alice2Data.deviceSyncs.count(aliceDevice) > 0; }));
+        timestamp = alice2Data.deviceSyncs.at(aliceDevice);
+    }
     CPPUNIT_ASSERT(timestamp >= started);
 
     auto alice2Account = Manager::instance().getAccount<JamiAccount>(alice2Id);
@@ -639,7 +649,7 @@ SyncHistoryTest::testCreateConversationThenSync()
     details[ConfProperties::ARCHIVE_PATH] = aliceArchive;
 
     alice2Id = Manager::instance().addAccount(details);
-    CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&] { return !alice2Data.conversationId.empty(); }));
+    CPPUNIT_ASSERT(waitFor(30s, [&] { return !alice2Data.conversationId.empty(); }));
 }
 
 void
@@ -660,7 +670,7 @@ SyncHistoryTest::testCreateConversationWithOnlineDevice()
     details[ConfProperties::ARCHIVE_PATH] = aliceArchive;
     auto convId = libjami::startConversation(aliceId);
     alice2Id = Manager::instance().addAccount(details);
-    CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&] { return !alice2Data.conversationId.empty(); }));
+    CPPUNIT_ASSERT(waitFor(30s, [&] { return !alice2Data.conversationId.empty(); }));
 }
 
 void
@@ -673,11 +683,11 @@ SyncHistoryTest::testCreateConversationWithMessagesThenAddDevice()
     // Start conversation
     auto aliceMsgSize = aliceData.messages.size();
     libjami::sendMessage(aliceId, convId, std::string("Message 1"), "");
-    CPPUNIT_ASSERT(cv.wait_for(lk, 10s, [&] { return aliceMsgSize + 1 == aliceData.messages.size(); }));
+    CPPUNIT_ASSERT(waitFor(10s, [&] { return aliceMsgSize + 1 == aliceData.messages.size(); }));
     libjami::sendMessage(aliceId, convId, std::string("Message 2"), "");
-    CPPUNIT_ASSERT(cv.wait_for(lk, 10s, [&] { return aliceMsgSize + 2 == aliceData.messages.size(); }));
+    CPPUNIT_ASSERT(waitFor(10s, [&] { return aliceMsgSize + 2 == aliceData.messages.size(); }));
     libjami::sendMessage(aliceId, convId, std::string("Message 3"), "");
-    CPPUNIT_ASSERT(cv.wait_for(lk, 10s, [&] { return aliceMsgSize + 3 == aliceData.messages.size(); }));
+    CPPUNIT_ASSERT(waitFor(10s, [&] { return aliceMsgSize + 3 == aliceData.messages.size(); }));
 
     // Now create alice2
     auto aliceArchive = std::filesystem::current_path().string() + "/alice.gz";
@@ -690,10 +700,10 @@ SyncHistoryTest::testCreateConversationWithMessagesThenAddDevice()
     details[ConfProperties::ARCHIVE_PASSWORD] = "";
     details[ConfProperties::ARCHIVE_PATH] = aliceArchive;
     alice2Id = Manager::instance().addAccount(details);
-    CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&] { return !alice2Data.conversationId.empty(); }));
+    CPPUNIT_ASSERT(waitFor(30s, [&] { return !alice2Data.conversationId.empty(); }));
 
     libjami::loadConversation(alice2Id, convId, "", 0);
-    CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&] { return alice2Data.messagesLoaded.size() == 4; }));
+    CPPUNIT_ASSERT(waitFor(30s, [&] { return alice2Data.messagesLoaded.size() == 4; }));
 
     // Check messages
     CPPUNIT_ASSERT(alice2Data.messagesLoaded[0].body[CommitKey::BODY] == "Message 3");
@@ -774,7 +784,7 @@ SyncHistoryTest::testReceivesInviteThenAddDevice()
     auto convId = libjami::startConversation(bobId);
 
     libjami::addConversationMember(bobId, convId, uri);
-    CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&] { return aliceData.requestReceived; }));
+    CPPUNIT_ASSERT(waitFor(30s, [&] { return aliceData.requestReceived; }));
 
     // Now create alice2
     std::map<std::string, std::string> details = libjami::getAccountTemplate("RING");
@@ -786,7 +796,7 @@ SyncHistoryTest::testReceivesInviteThenAddDevice()
     details[ConfProperties::ARCHIVE_PATH] = aliceArchive;
     alice2Id = Manager::instance().addAccount(details);
 
-    CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&] { return alice2Data.requestReceived; }));
+    CPPUNIT_ASSERT(waitFor(30s, [&] { return alice2Data.requestReceived; }));
 }
 
 void
@@ -808,9 +818,9 @@ SyncHistoryTest::testRemoveConversationOnAllDevices()
     auto convId = libjami::startConversation(aliceId);
 
     alice2Id = Manager::instance().addAccount(details);
-    CPPUNIT_ASSERT(cv.wait_for(lk, 60s, [&] { return !alice2Data.conversationId.empty(); }));
+    CPPUNIT_ASSERT(waitFor(60s, [&] { return !alice2Data.conversationId.empty(); }));
     libjami::removeConversation(aliceId, aliceData.conversationId);
-    CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&] { return alice2Data.removed; }));
+    CPPUNIT_ASSERT(waitFor(30s, [&] { return alice2Data.removed; }));
 }
 
 void
@@ -830,10 +840,10 @@ SyncHistoryTest::testSyncCreateAccountExportDeleteReimportOldBackup()
     auto convId = libjami::startConversation(aliceId);
 
     libjami::addConversationMember(aliceId, convId, bobUri);
-    CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&]() { return bobData.requestReceived; }));
+    CPPUNIT_ASSERT(waitFor(30s, [&]() { return bobData.requestReceived; }));
     auto aliceMsgSize = aliceData.messages.size();
     libjami::acceptConversationRequest(bobId, convId);
-    CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&]() {
+    CPPUNIT_ASSERT(waitFor(30s, [&]() {
         return aliceMsgSize + 1 == aliceData.messages.size() && !bobData.conversationId.empty();
     }));
 
@@ -849,18 +859,18 @@ SyncHistoryTest::testSyncCreateAccountExportDeleteReimportOldBackup()
     details[ConfProperties::ARCHIVE_PASSWORD] = "";
     details[ConfProperties::ARCHIVE_PATH] = aliceArchive;
     alice2Id = Manager::instance().addAccount(details);
-    CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&] { return alice2Data.deviceAnnounced; }));
+    CPPUNIT_ASSERT(waitFor(30s, [&] { return alice2Data.deviceAnnounced; }));
 
     // This will trigger a conversation request. Cause alice2 is unable to know of first conversation
     libjami::sendMessage(bobId, convId, std::string("hi"), "");
-    CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&] { return alice2Data.requestReceived; }));
+    CPPUNIT_ASSERT(waitFor(30s, [&] { return alice2Data.requestReceived; }));
 
     libjami::acceptConversationRequest(alice2Id, convId);
-    CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&] { return alice2Data.conversationId == convId; }));
+    CPPUNIT_ASSERT(waitFor(30s, [&] { return alice2Data.conversationId == convId; }));
 
     auto bobMsgSize = bobData.messages.size();
     libjami::sendMessage(alice2Id, convId, std::string("hi"), "");
-    CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&]() { return bobMsgSize + 1 == bobData.messages.size(); }));
+    CPPUNIT_ASSERT(waitFor(30s, [&]() { return bobMsgSize + 1 == bobData.messages.size(); }));
 }
 
 void
@@ -877,11 +887,11 @@ SyncHistoryTest::testSyncCreateAccountExportDeleteReimportWithConvId()
     auto convId = libjami::startConversation(aliceId);
 
     libjami::addConversationMember(aliceId, convId, bobUri);
-    CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&]() { return bobData.requestReceived; }));
+    CPPUNIT_ASSERT(waitFor(30s, [&]() { return bobData.requestReceived; }));
 
     auto aliceMsgSize = aliceData.messages.size();
     libjami::acceptConversationRequest(bobId, convId);
-    CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&]() { return aliceMsgSize + 1 == aliceData.messages.size(); }));
+    CPPUNIT_ASSERT(waitFor(30s, [&]() { return aliceMsgSize + 1 == aliceData.messages.size(); }));
 
     // We need to track presence to know when to sync
     bobAccount->trackBuddyPresence(aliceUri, true);
@@ -903,11 +913,11 @@ SyncHistoryTest::testSyncCreateAccountExportDeleteReimportWithConvId()
     details[ConfProperties::ARCHIVE_PATH] = aliceArchive;
     alice2Id = Manager::instance().addAccount(details);
     // Should retrieve conversation, no need for action as the convInfos is in the archive
-    CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&] { return !alice2Data.conversationId.empty(); }));
+    CPPUNIT_ASSERT(waitFor(30s, [&] { return !alice2Data.conversationId.empty(); }));
 
     auto bobMsgSize = bobData.messages.size();
     libjami::sendMessage(alice2Id, convId, std::string("hi"), "");
-    cv.wait_for(lk, 30s, [&]() { return bobMsgSize + 1 == bobData.messages.size(); });
+    CPPUNIT_ASSERT(waitFor(30s, [&]() { return bobMsgSize + 1 == bobData.messages.size(); }));
 }
 
 void
@@ -922,7 +932,7 @@ SyncHistoryTest::testSyncCreateAccountExportDeleteReimportWithConvReq()
     auto convId = libjami::startConversation(bobId);
 
     libjami::addConversationMember(bobId, convId, aliceUri);
-    CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&]() { return aliceData.requestReceived; }));
+    CPPUNIT_ASSERT(waitFor(30s, [&]() { return aliceData.requestReceived; }));
 
     // Backup alice after startConversation with member
     auto aliceArchive = std::filesystem::current_path().string() + "/alice.gz";
@@ -940,12 +950,12 @@ SyncHistoryTest::testSyncCreateAccountExportDeleteReimportWithConvReq()
     details[ConfProperties::ARCHIVE_PASSWORD] = "";
     details[ConfProperties::ARCHIVE_PATH] = aliceArchive;
     alice2Id = Manager::instance().addAccount(details);
-    CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&] { return alice2Data.deviceAnnounced; }));
+    CPPUNIT_ASSERT(waitFor(30s, [&] { return alice2Data.deviceAnnounced; }));
 
     // Should get the same request as before.
     auto bobMsgSize = bobData.messages.size();
     libjami::acceptConversationRequest(alice2Id, convId);
-    CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&]() { return bobMsgSize + 1 == bobData.messages.size(); }));
+    CPPUNIT_ASSERT(waitFor(30s, [&]() { return bobMsgSize + 1 == bobData.messages.size(); }));
 }
 
 void
@@ -970,7 +980,7 @@ SyncHistoryTest::testSyncOneToOne()
     details[ConfProperties::ARCHIVE_PATH] = aliceArchive;
 
     alice2Id = Manager::instance().addAccount(details);
-    CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&] { return !alice2Data.conversationId.empty(); }));
+    CPPUNIT_ASSERT(waitFor(30s, [&] { return !alice2Data.conversationId.empty(); }));
     auto alice2 = Manager::instance().getAccount<JamiAccount>(alice2Id);
     CPPUNIT_ASSERT(alice2->getContactInfo(bobUri)->added == original.added);
     alice2Data.conversationId.clear();
@@ -978,7 +988,7 @@ SyncHistoryTest::testSyncOneToOne()
     const auto replacement = *aliceAccount->getContactInfo(bobUri);
     CPPUNIT_ASSERT(replacement.conversationId != original.conversationId);
     CPPUNIT_ASSERT(replacement.added == original.added);
-    CPPUNIT_ASSERT(cv.wait_for(lk, 60s, [&] { return alice2Data.conversationId == replacement.conversationId; }));
+    CPPUNIT_ASSERT(waitFor(60s, [&] { return alice2Data.conversationId == replacement.conversationId; }));
     const auto synced = *alice2->getContactInfo(bobUri);
     CPPUNIT_ASSERT_EQUAL(replacement.conversationId, synced.conversationId);
     CPPUNIT_ASSERT(synced.added == original.added);
@@ -1004,7 +1014,7 @@ SyncHistoryTest::testConversationRequestRemoved()
 
     // Check that alice receives the request
     libjami::addConversationMember(bobId, convId, uri);
-    CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&] { return aliceData.requestReceived; }));
+    CPPUNIT_ASSERT(waitFor(30s, [&] { return aliceData.requestReceived; }));
 
     // Now create alice2
     std::map<std::string, std::string> details = libjami::getAccountTemplate("RING");
@@ -1016,11 +1026,11 @@ SyncHistoryTest::testConversationRequestRemoved()
     details[ConfProperties::ARCHIVE_PATH] = aliceArchive;
     alice2Id = Manager::instance().addAccount(details);
 
-    CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&] { return aliceData.requestReceived; }));
+    CPPUNIT_ASSERT(waitFor(30s, [&] { return aliceData.requestReceived; }));
     // Now decline trust request, this should trigger ConversationRequestDeclined both sides for Alice
     libjami::declineConversationRequest(aliceId, convId);
 
-    CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&] { return aliceData.requestRemoved && alice2Data.requestRemoved; }));
+    CPPUNIT_ASSERT(waitFor(30s, [&] { return aliceData.requestRemoved && alice2Data.requestRemoved; }));
 }
 
 void
@@ -1062,10 +1072,10 @@ END:VCARD";
 
     aliceAccount->addContact(bobUri);
     aliceAccount->sendTrustRequest(bobUri, {});
-    CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&]() { return bobData.requestReceived; }));
+    CPPUNIT_ASSERT(waitFor(30s, [&]() { return bobData.requestReceived; }));
 
     CPPUNIT_ASSERT(bobAccount->acceptTrustRequest(aliceUri));
-    CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&]() {
+    CPPUNIT_ASSERT(waitFor(30s, [&]() {
         return !bobData.profilePath.empty() && !aliceData.profilePath.empty() && !bobData.conversationId.empty();
     }));
     CPPUNIT_ASSERT(std::filesystem::is_regular_file(bobData.profilePath));
@@ -1082,7 +1092,7 @@ END:VCARD";
     alice2Data.profilePath = {};
     alice2Id = Manager::instance().addAccount(details);
 
-    CPPUNIT_ASSERT(cv.wait_for(lk, 60s, [&] {
+    CPPUNIT_ASSERT(waitFor(60s, [&] {
         return alice2Data.deviceAnnounced && !bobData.profilePath.empty() && !alice2Data.profilePath.empty();
     }));
 }
@@ -1098,23 +1108,23 @@ SyncHistoryTest::testLastInteractionAfterClone()
 
     aliceAccount->addContact(bobUri);
     aliceAccount->sendTrustRequest(bobUri, {});
-    CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&]() { return bobData.requestReceived; }));
+    CPPUNIT_ASSERT(waitFor(30s, [&]() { return bobData.requestReceived; }));
 
     auto aliceMsgSize = aliceData.messages.size();
     CPPUNIT_ASSERT(bobAccount->acceptTrustRequest(aliceUri));
-    CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&]() { return aliceMsgSize + 1 == aliceData.messages.size(); }));
+    CPPUNIT_ASSERT(waitFor(30s, [&]() { return aliceMsgSize + 1 == aliceData.messages.size(); }));
 
     // Start conversation
     libjami::sendMessage(bobId, aliceData.conversationId, std::string("Message 1"), "");
-    CPPUNIT_ASSERT(cv.wait_for(lk, 10s, [&] { return aliceMsgSize + 2 == aliceData.messages.size(); }));
+    CPPUNIT_ASSERT(waitFor(10s, [&] { return aliceMsgSize + 2 == aliceData.messages.size(); }));
     libjami::sendMessage(bobId, aliceData.conversationId, std::string("Message 2"), "");
-    CPPUNIT_ASSERT(cv.wait_for(lk, 10s, [&] { return aliceMsgSize + 3 == aliceData.messages.size(); }));
+    CPPUNIT_ASSERT(waitFor(10s, [&] { return aliceMsgSize + 3 == aliceData.messages.size(); }));
     libjami::sendMessage(bobId, aliceData.conversationId, std::string("Message 3"), "");
-    CPPUNIT_ASSERT(cv.wait_for(lk, 10s, [&] { return aliceMsgSize + 4 == aliceData.messages.size(); }));
+    CPPUNIT_ASSERT(waitFor(10s, [&] { return aliceMsgSize + 4 == aliceData.messages.size(); }));
 
     auto msgId = aliceData.messages.rbegin()->id;
     libjami::setMessageDisplayed(aliceId, "swarm:" + aliceData.conversationId, msgId, 3);
-    CPPUNIT_ASSERT(cv.wait_for(lk, 10s, [&] { return aliceData.sent; }));
+    CPPUNIT_ASSERT(waitFor(10s, [&] { return aliceData.sent; }));
 
     // Now create alice2
     auto aliceArchive = std::filesystem::current_path().string() + "/alice.gz";
@@ -1129,7 +1139,7 @@ SyncHistoryTest::testLastInteractionAfterClone()
     alice2Id = Manager::instance().addAccount(details);
 
     // Check if conversation is ready
-    CPPUNIT_ASSERT(cv.wait_for(lk, 60s, [&]() { return !alice2Data.conversationId.empty(); }));
+    CPPUNIT_ASSERT(waitFor(60s, [&]() { return !alice2Data.conversationId.empty(); }));
     // Check that last displayed is synched
     auto membersInfos = libjami::getConversationMembers(alice2Id, alice2Data.conversationId);
     CPPUNIT_ASSERT(std::find_if(membersInfos.begin(),
@@ -1158,7 +1168,7 @@ SyncHistoryTest::testLastInteractionAfterSomeMessages()
     details[ConfProperties::ARCHIVE_PASSWORD] = "";
     details[ConfProperties::ARCHIVE_PATH] = aliceArchive;
     alice2Id = Manager::instance().addAccount(details);
-    CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&]() { return alice2Data.deviceAnnounced; }));
+    CPPUNIT_ASSERT(waitFor(30s, [&]() { return alice2Data.deviceAnnounced; }));
     auto getMessageFromBody = [](const auto& data, const auto& body) -> std::string {
         auto it = std::find_if(data.messages.begin(), data.messages.end(), [&](auto& msg) {
             return msg.body.find(CommitKey::BODY) != msg.body.end() && msg.body.at(CommitKey::BODY) == body;
@@ -1175,34 +1185,32 @@ SyncHistoryTest::testLastInteractionAfterSomeMessages()
 
     aliceAccount->addContact(bobUri);
     aliceAccount->sendTrustRequest(bobUri, {});
-    CPPUNIT_ASSERT(
-        cv.wait_for(lk, 30s, [&]() { return bobData.requestReceived && !alice2Data.conversationId.empty(); }));
+    CPPUNIT_ASSERT(waitFor(30s, [&]() { return bobData.requestReceived && !alice2Data.conversationId.empty(); }));
 
     CPPUNIT_ASSERT(bobAccount->acceptTrustRequest(aliceUri));
-    CPPUNIT_ASSERT(
-        cv.wait_for(lk, 30s, [&]() { return aliceData.members[bobUri] == 1 && alice2Data.members[bobUri] == 1; }));
+    CPPUNIT_ASSERT(waitFor(30s, [&]() { return aliceData.members[bobUri] == 1 && alice2Data.members[bobUri] == 1; }));
 
     // Start conversation
     bobData.messages.clear();
     libjami::sendMessage(bobId, aliceData.conversationId, std::string("Message 1"), "");
-    CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&]() { return !getMessageFromBody(bobData, "Message 1").empty(); }));
+    CPPUNIT_ASSERT(waitFor(30s, [&]() { return !getMessageFromBody(bobData, "Message 1").empty(); }));
     auto msgId = getMessageFromBody(bobData, "Message 1");
-    CPPUNIT_ASSERT(cv.wait_for(lk, 20s, [&] { return getMessage(aliceData, msgId) && getMessage(alice2Data, msgId); }));
+    CPPUNIT_ASSERT(waitFor(20s, [&] { return getMessage(aliceData, msgId) && getMessage(alice2Data, msgId); }));
 
     bobData.messages.clear();
     libjami::sendMessage(bobId, aliceData.conversationId, std::string("Message 2"), "");
-    CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&]() { return !getMessageFromBody(bobData, "Message 2").empty(); }));
+    CPPUNIT_ASSERT(waitFor(30s, [&]() { return !getMessageFromBody(bobData, "Message 2").empty(); }));
     msgId = getMessageFromBody(bobData, "Message 2");
-    CPPUNIT_ASSERT(cv.wait_for(lk, 10s, [&] { return getMessage(aliceData, msgId) && getMessage(alice2Data, msgId); }));
+    CPPUNIT_ASSERT(waitFor(10s, [&] { return getMessage(aliceData, msgId) && getMessage(alice2Data, msgId); }));
 
     bobData.messages.clear();
     libjami::sendMessage(bobId, aliceData.conversationId, std::string("Message 3"), "");
-    CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&]() { return !getMessageFromBody(bobData, "Message 3").empty(); }));
+    CPPUNIT_ASSERT(waitFor(30s, [&]() { return !getMessageFromBody(bobData, "Message 3").empty(); }));
     msgId = getMessageFromBody(bobData, "Message 3");
-    CPPUNIT_ASSERT(cv.wait_for(lk, 10s, [&] { return getMessage(aliceData, msgId) && getMessage(alice2Data, msgId); }));
+    CPPUNIT_ASSERT(waitFor(10s, [&] { return getMessage(aliceData, msgId) && getMessage(alice2Data, msgId); }));
 
     libjami::setMessageDisplayed(aliceId, "swarm:" + aliceData.conversationId, msgId, 3);
-    CPPUNIT_ASSERT(cv.wait_for(lk, 20s, [&] { return aliceData.sent && alice2Data.sent; }));
+    CPPUNIT_ASSERT(waitFor(20s, [&] { return aliceData.sent && alice2Data.sent; }));
 
     auto membersInfos = libjami::getConversationMembers(alice2Id, alice2Data.conversationId);
     CPPUNIT_ASSERT(std::find_if(membersInfos.begin(),
