@@ -19,6 +19,8 @@
 #include "manager.h"
 #include <AVFoundation/AVAudioSession.h>
 
+#include <opendht/thread_pool.h>
+
 #include <algorithm>
 #include <string_view>
 
@@ -96,12 +98,21 @@ currentOutputName()
     return {};
 }
 
+bool
+currentOutputIsWired()
+{
+    for (AVAudioSessionPortDescription* port in [AVAudioSession sharedInstance].currentRoute.outputs)
+        if (kindOf(port.portType) == PortKind::Wired)
+            return true;
+    return false;
+}
+
 // Outputs in display order: earpiece, speaker, then headsets. The earpiece is
 // left out while a wired or Bluetooth headset can take the call, as iOS then
 // keeps call audio on the headset, unless the system put the call on it.
 // Devices without an earpiece list it too; clients hide it there.
 std::vector<std::string>
-availableOutputs()
+availableOutputs(bool wiredHeadphones)
 {
     AVAudioSession* session = [AVAudioSession sharedInstance];
     std::vector<std::string> headsets;
@@ -125,6 +136,10 @@ availableOutputs()
         auto kind = kindOf(port.portType);
         if (kind == PortKind::Wired || kind == PortKind::Bluetooth)
             add(port);
+    }
+    if (wiredHeadphones && std::find(headsets.begin(), headsets.end(), HEADPHONES) == headsets.end()) {
+        wired = true;
+        headsets.emplace(headsets.begin(), HEADPHONES);
     }
 
     std::vector<std::string> outputs;
@@ -215,11 +230,39 @@ CoreLayer::CoreLayer(const AudioPreference &pref)
     , indexRing_(pref.getAlsaCardRingtone())
 {
      audioConfigurationQueue = dispatch_queue_create("com.savoirfairelinux.audioConfigurationQueueIOS", DISPATCH_QUEUE_SERIAL);
+    updateWiredHeadphones(false);
+    std::weak_ptr<bool> alive = alive_;
+    id observer = [[NSNotificationCenter defaultCenter]
+        addObserverForName:AVAudioSessionRouteChangeNotification
+                    object:nil
+                     queue:nil
+                usingBlock:^(NSNotification* note) {
+                    auto reason = [note.userInfo[AVAudioSessionRouteChangeReasonKey] unsignedIntegerValue];
+                    dispatch_async(audioConfigurationQueueIOS(), ^{
+                        if (!alive.lock())
+                            return;
+                        updateWiredHeadphones(reason == AVAudioSessionRouteChangeReasonOldDeviceUnavailable);
+                        // iOS routes call audio for the new set of devices; the
+                        // client's choice is not applied again.
+                        if (reason == AVAudioSessionRouteChangeReasonNewDeviceAvailable
+                            || reason == AVAudioSessionRouteChangeReasonOldDeviceUnavailable)
+                            selectedOutput_.clear();
+                        // Off the audio queue, which the layer's destructor waits
+                        // on while the client may be calling back into the daemon.
+                        dht::ThreadPool::io().run([] { emitSignal<libjami::AudioSignal::DeviceEvent>(); });
+                    });
+                }];
+    routeChangeObserver_ = CFBridgingRetain(observer);
 }
 
 CoreLayer::~CoreLayer()
 {
+    if (routeChangeObserver_) {
+        [[NSNotificationCenter defaultCenter] removeObserver:(__bridge id) routeChangeObserver_];
+        CFRelease(routeChangeObserver_);
+    }
     dispatch_sync(audioConfigurationQueueIOS(), ^{
+        alive_.reset();
         if (status_ != Status::Started)
             return;
         destroyAudioLayer();
@@ -235,11 +278,44 @@ CoreLayer::getCaptureDeviceList() const
     return ret;
 }
 
+// Wired headphones without a microphone show only as the current output, which
+// the speaker override hides, so they are remembered while the speaker plays,
+// until a device is removed. Any other route shows them as they are.
+void
+CoreLayer::updateWiredHeadphones(bool deviceRemoved)
+{
+    AVAudioSessionPortDescription* current = [AVAudioSession sharedInstance].currentRoute.outputs.firstObject;
+    bool speaker = current && kindOf(current.portType) == PortKind::Speaker;
+    bool wired = currentOutputIsWired();
+    std::vector<std::string> bluetoothInputs;
+    for (AVAudioSessionPortDescription* port in [AVAudioSession sharedInstance].availableInputs)
+        if (kindOf(port.portType) == PortKind::Bluetooth)
+            bluetoothInputs.emplace_back(port.UID.UTF8String ?: "");
+    std::lock_guard lock(wiredMutex_);
+    // The speaker hides wired headphones; a removed device is taken to be
+    // them unless a Bluetooth headset left.
+    bool bluetoothRemoved = std::any_of(bluetoothInputs_.begin(), bluetoothInputs_.end(), [&](const auto& uid) {
+        return std::find(bluetoothInputs.begin(), bluetoothInputs.end(), uid) == bluetoothInputs.end();
+    });
+    if (!speaker)
+        wiredHeadphones_ = wired;
+    else if (deviceRemoved && !bluetoothRemoved)
+        wiredHeadphones_ = false;
+    bluetoothInputs_ = std::move(bluetoothInputs);
+}
+
+std::vector<std::string>
+CoreLayer::outputs() const
+{
+    std::lock_guard lock(wiredMutex_);
+    return availableOutputs(wiredHeadphones_);
+}
+
 // Outputs describe input/output pairs, so there is no separate input list.
 std::vector<std::string>
 CoreLayer::getPlaybackDeviceList() const
 {
-    return availableOutputs();
+    return outputs();
 }
 
 int
@@ -247,13 +323,13 @@ CoreLayer::getAudioDeviceIndex(const std::string& name, AudioDeviceType type) co
 {
     if (type != AudioDeviceType::PLAYBACK)
         return -1;
-    return indexOf(availableOutputs(), name);
+    return indexOf(outputs(), name);
 }
 
 std::string
 CoreLayer::getAudioDeviceName(int index, AudioDeviceType type) const
 {
-    auto outputs = availableOutputs();
+    auto outputs = this->outputs();
     if (type != AudioDeviceType::PLAYBACK || index < 0 || index >= static_cast<int>(outputs.size()))
         return {};
     return outputs[index];
@@ -263,7 +339,7 @@ int
 CoreLayer::getIndexPlayback() const
 {
     auto current = currentOutputName();
-    return current.empty() ? -1 : indexOf(availableOutputs(), current);
+    return current.empty() ? -1 : indexOf(outputs(), current);
 }
 
 bool
@@ -309,6 +385,7 @@ CoreLayer::initAudioLayerIO(AudioDeviceType stream)
         NSLog(@"Set active audio session failed, %@",[error localizedDescription]);
         return false;
     }
+    updateWiredHeadphones(false);
     if (!output.empty())
         applyOutput(output);
     setupOutputBus();
