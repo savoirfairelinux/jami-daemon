@@ -57,9 +57,6 @@ Metadata::decode(std::string_view packed)
             }
         return nullptr;
     };
-    auto isStringOrBinary = [](const msgpack::object& value) {
-        return value.type == msgpack::type::STR || value.type == msgpack::type::BIN;
-    };
     try {
         size_t offset = 0;
         auto object = msgpack::unpack(packed.data(), packed.size(), offset);
@@ -82,7 +79,7 @@ Metadata::decode(std::string_view packed)
                 return std::nullopt;
             }
             timestamp->as<int64_t>();
-            if (!isStringOrBinary(*writer) || !isStringOrBinary(*value)) {
+            if (writer->type != msgpack::type::STR || value->type != msgpack::type::BIN) {
                 JAMI_ERROR("Invalid metadata field type");
                 return std::nullopt;
             }

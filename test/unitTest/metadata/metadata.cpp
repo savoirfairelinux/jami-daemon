@@ -235,8 +235,7 @@ private:
             packer.pack(std::string("timestampMs"));
             packer.pack(int64_t(1000));
             packer.pack(std::string("writer"));
-            packer.pack_bin(alice_.size());
-            packer.pack_bin_body(alice_.data(), alice_.size());
+            packer.pack(alice_);
             if (withValue) {
                 packer.pack(std::string("value"));
                 packer.pack_bin(0);
@@ -251,7 +250,7 @@ private:
         }
     }
 
-    void testBinaryEncodingAndLegacyDecoding()
+    void testBinaryEncoding()
     {
         Metadata state;
         state.entries["key"] = {1000, alice_, {0, 0x80, 0xff}};
@@ -265,21 +264,6 @@ private:
         CPPUNIT_ASSERT(fields.at("value").type == msgpack::type::BIN);
         const auto decoded = Metadata::decode({packed.data(), packed.size()});
         CPPUNIT_ASSERT(decoded && *decoded == state);
-
-        // Legacy devices and files encoded values as MessagePack strings.
-        msgpack::sbuffer legacy;
-        msgpack::packer<msgpack::sbuffer> packer(legacy);
-        packer.pack_map(1).pack(std::string("entries"));
-        packer.pack_map(1).pack(std::string("key"));
-        packer.pack_map(3)
-            .pack(std::string("timestampMs"))
-            .pack(int64_t(1000))
-            .pack(std::string("writer"))
-            .pack(alice_)
-            .pack(std::string("value"))
-            .pack(std::string("\0\x80\xff", 3));
-        const auto legacyDecoded = Metadata::decode({legacy.data(), legacy.size()});
-        CPPUNIT_ASSERT(legacyDecoded && *legacyDecoded == state);
     }
 
     void testFutureTimestampAndOverflow()
@@ -317,7 +301,7 @@ private:
     CPPUNIT_TEST(testMergeFailureIsAtomic);
     CPPUNIT_TEST(testDecodeInvalidRecords);
     CPPUNIT_TEST(testDecodeRequiredFields);
-    CPPUNIT_TEST(testBinaryEncodingAndLegacyDecoding);
+    CPPUNIT_TEST(testBinaryEncoding);
     CPPUNIT_TEST(testFutureTimestampAndOverflow);
     CPPUNIT_TEST_SUITE_END();
 };

@@ -20,7 +20,7 @@ struct MetadataEntry
 {
     int64_t timestampMs {0};
     std::string writer; // stable replica identifier (64 lowercase hexadecimal characters)
-    // MessagePack writes byte vectors as BIN and also accepts legacy STR values.
+    // Encoded as MessagePack binary.
     std::vector<uint8_t> value;
 
     auto stamp() const { return std::tie(timestampMs, writer); }
