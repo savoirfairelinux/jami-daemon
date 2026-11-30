@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "ba4253c3_5e30181e",
+        "filename": "src/media/audio/coreaudio/ios/corelayer.mm",
+        "patchSetId": 7
+      },
+      "lineNbr": 132,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-11-30T17:50:37Z",
+      "side": 1,
+      "message": "[warning] Line 132: 🟡 `availableOutputs()` now advertises `receiver` whenever no headset is connected, even on devices that do not have an earpiece (e.g., iPad). That breaks the “listed outputs are selectable real routes” contract and can surface a non-functional choice to clients. Please restore a receiver-capability check (or gate `receiver` on actual route/input availability) so only physically valid outputs are listed.",
+      "revId": "0dddb6a8c51db8b47e999b76563041dcb022157b",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
