@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "5e3abec1_35beb5fb",
+        "filename": "src/media/audio/coreaudio/ios/corelayer.mm",
+        "patchSetId": 6
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-11-30T17:34:02Z",
+      "side": 1,
+      "message": "[warning] 🟡 `initAudioLayerIO()` creates `ioUnit_` and then has multiple early `return false` paths (e.g., category/activation failures) without disposing the unit or nulling the pointer. This can leak the `AudioUnit` and leave stale state across retries. Add cleanup on every failure after `AudioComponentInstanceNew` (e.g., `disposeAudioUnit()` before returning, or a small scope guard) so failed starts are idempotent and resource-safe.",
+      "revId": "baf9d2678a79b3fd1414154026681c294a0c6ce9",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
