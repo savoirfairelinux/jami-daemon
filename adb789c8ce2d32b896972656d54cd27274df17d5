@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "6478a33f_5e09b1c9",
+        "filename": "test/unitTest/syncHistory/syncHistory.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 917,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-11-30T19:35:24Z",
+      "side": 1,
+      "message": "[warning] Line 917: 🟡 After removing the fixture-wide `lk`, this read of `bobData.messages.size()` is now unsynchronized with callback-side writes guarded by `mtx`. This introduces a data race (undefined behavior) and can make the test flaky. Take this snapshot under `mtx` (or provide locked accessors), and apply the same pattern to other direct `alice*/bob*Data` reads/writes done outside `waitFor`.",
+      "revId": "adb789c8ce2d32b896972656d54cd27274df17d5",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
