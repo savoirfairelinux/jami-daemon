@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "2181e407_c9e024bd",
+        "filename": "src/media/audio/coreaudio/ios/corelayer.mm",
+        "patchSetId": 2
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-11-30T21:14:09Z",
+      "side": 1,
+      "message": "[error] 🔴 The route-change recovery path that rebuilt the AudioUnit on hardware sample-rate changes was removed (`handleRouteChange` and its observer call). Route switches involving Bluetooth HFP can change `AVAudioSession.sampleRate` (e.g., 48 kHz ↔ 16 kHz); keeping the old unit format can cause broken or distorted call audio after device changes. Please restore sample-rate change detection and reinitialize/reconfigure the unit when the hardware rate changes.",
+      "revId": "9b875711741b24c40642b6405c16fa87e7e0180d",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "4ad7a48f_38526de8",
+        "filename": "src/media/audio/coreaudio/ios/corelayer.mm",
+        "patchSetId": 2
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-11-30T21:14:09Z",
+      "side": 1,
+      "message": "[warning] 🟡 `setCallAudioSessionManaged(true)` calls `setUpSession(true)` but ignores its return value. If session category/mode setup fails, the layer still enters managed mode and may queue call startup in a state that cannot actually run audio. Handle this failure explicitly (e.g., keep managed mode off and clear pending stream) to avoid silent no-audio behavior.",
+      "revId": "9b875711741b24c40642b6405c16fa87e7e0180d",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
