@@ -19,6 +19,8 @@
 #include "manager.h"
 #include <AVFoundation/AVAudioSession.h>
 
+#include <opendht/thread_pool.h>
+
 #include <algorithm>
 #include <string_view>
 
@@ -215,11 +217,37 @@ CoreLayer::CoreLayer(const AudioPreference &pref)
     , indexRing_(pref.getAlsaCardRingtone())
 {
      audioConfigurationQueue = dispatch_queue_create("com.savoirfairelinux.audioConfigurationQueueIOS", DISPATCH_QUEUE_SERIAL);
+    std::weak_ptr<bool> alive = alive_;
+    id observer = [[NSNotificationCenter defaultCenter]
+        addObserverForName:AVAudioSessionRouteChangeNotification
+                    object:nil
+                     queue:nil
+                usingBlock:^(NSNotification* note) {
+                    auto reason = [note.userInfo[AVAudioSessionRouteChangeReasonKey] unsignedIntegerValue];
+                    dispatch_async(audioConfigurationQueueIOS(), ^{
+                        if (!alive.lock())
+                            return;
+                        // iOS routes call audio for the new set of devices; the
+                        // client's choice is not applied again.
+                        if (reason == AVAudioSessionRouteChangeReasonNewDeviceAvailable
+                            || reason == AVAudioSessionRouteChangeReasonOldDeviceUnavailable)
+                            selectedOutput_.clear();
+                        // Off the audio queue, which the layer's destructor waits
+                        // on while the client may be calling back into the daemon.
+                        dht::ThreadPool::io().run([] { emitSignal<libjami::AudioSignal::DeviceEvent>(); });
+                    });
+                }];
+    routeChangeObserver_ = CFBridgingRetain(observer);
 }
 
 CoreLayer::~CoreLayer()
 {
+    if (routeChangeObserver_) {
+        [[NSNotificationCenter defaultCenter] removeObserver:(__bridge id) routeChangeObserver_];
+        CFRelease(routeChangeObserver_);
+    }
     dispatch_sync(audioConfigurationQueueIOS(), ^{
+        alive_.reset();
         if (status_ != Status::Started)
             return;
         destroyAudioLayer();
