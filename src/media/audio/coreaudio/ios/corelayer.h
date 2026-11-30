@@ -22,6 +22,7 @@
 #include <AudioToolbox/AudioToolbox.h>
 
 #include <memory>
+#include <optional>
 
 #define checkErr(err) \
     if (err) { \
@@ -90,6 +91,7 @@ public:
     virtual void startStream(AudioDeviceType stream);
 
     void destroyAudioLayer();
+    void startStreamOnQueue(AudioDeviceType stream);
 
     /**
      * Stop the playback and capture streams.
@@ -131,6 +133,8 @@ private:
 
     virtual void updatePreference(AudioPreference& pref, int index, AudioDeviceType type);
     virtual void setCallAudioRoute(const std::string& output);
+    virtual void setCallAudioSessionManaged(bool managed);
+    virtual void setCallAudioSessionActive(bool active);
 
     /**
      * Number of audio cards on which capture stream has been opened
@@ -144,6 +148,12 @@ private:
 
     // On the audio queue: the output the client chose for call audio.
     std::string selectedOutput_;
+
+    // Confined to the audio queue: whether the system activates the session for
+    // calls, whether it is active, and the stream waiting for it.
+    bool sessionManaged_ {false};
+    bool sessionActive_ {false};
+    std::optional<AudioDeviceType> pendingStream_;
 
     AudioUnit ioUnit_ {nullptr};
     bool inputEnabled_ {false};
