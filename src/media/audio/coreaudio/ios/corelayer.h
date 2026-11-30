@@ -138,6 +138,7 @@ private:
     std::vector<std::string> outputs() const;
     std::string selection() const;
     void clearSelection();
+    void updateWiredHeadphones(bool deviceRemoved);
     void applySelection();
 
     /**
@@ -153,11 +154,13 @@ private:
     // The output the client chose for call audio.
     mutable std::mutex selectionMutex_;
     std::string selectedOutput_;
+    bool wiredHeadphones_ {false};
 
     AudioUnit ioUnit_ {nullptr};
     std::atomic_bool inputEnabled_ {false};
-    // Cleared on the audio queue when the layer is destroyed, so work queued
-    // for it later is skipped.
+    const void* routeChangeObserver_ {nullptr};
+    // Cleared on the audio queue when the layer is destroyed, so a route
+    // change delivered late does not reach it.
     std::shared_ptr<bool> alive_ {std::make_shared<bool>(true)};
 
     Float64 inSampleRate_;
