@@ -197,6 +197,12 @@ public:
 
     virtual void updatePreference(AudioPreference& pref, int index, AudioDeviceType type) = 0;
 
+    /**
+     * Route call audio to an output from getPlaybackDeviceList(), or to the
+     * system's choice if empty. Layers without call routing ignore it.
+     */
+    virtual void setCallAudioRoute(const std::string& output) { (void) output; }
+
 protected:
     /**
      * Callback to be called by derived classes when the audio output is opened.
