@@ -22,6 +22,30 @@
       },
       "revId": "8612ef2d393e1f1d3979c90f0b60d5972afa21fd",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "27f33a0a_bdd5e8cd",
+        "filename": "src/jamidht/contact_list.cpp",
+        "patchSetId": 7
+      },
+      "lineNbr": 245,
+      "author": {
+        "id": 1035
+      },
+      "writtenOn": "2026-12-01T21:23:24Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "511d1a39_9e12dac6",
+      "range": {
+        "startLine": 245,
+        "startChar": 0,
+        "endLine": 245,
+        "endChar": 2
+      },
+      "revId": "8612ef2d393e1f1d3979c90f0b60d5972afa21fd",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
   ]
 }
