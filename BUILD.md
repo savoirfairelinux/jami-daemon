@@ -188,6 +188,9 @@ brew install automake pkg-config libtool gettext yasm
 
 Then follow the standard Linux/CMake or Linux/Meson steps above.
 
+The macOS contrib build supports stored and deflate ZIP entries in `.jpl`
+extension packages. Zstd-compressed ZIP entries are not supported.
+
 > **Common issue:** If `autopoint` is not found even after installing `gettext`
 > via Homebrew, run: `brew link --force gettext`
 
