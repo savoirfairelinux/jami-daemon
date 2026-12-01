@@ -251,6 +251,9 @@ LIBJAMI_PUBLIC void startTone(int32_t start, int32_t type);
 
 LIBJAMI_PUBLIC bool switchInput(const std::string& accountId, const std::string& callId, const std::string& resource);
 
+/** Route call audio without restarting the audio session. */
+LIBJAMI_PUBLIC void setCallAudioRoute(const std::string& output);
+
 /* Instant messaging */
 LIBJAMI_PUBLIC void sendTextMessage(const std::string& accountId,
                                     const std::string& callId,
