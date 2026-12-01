@@ -61,7 +61,7 @@ public:
      * Get the index of the audio card for playback
      * @return int The index of the card used for playback
      */
-    virtual int getIndexPlayback() const { return indexOut_; }
+    virtual int getIndexPlayback() const;
 
     /**
      * Get the index of the audio card for ringtone (could be differnet from playback)
@@ -128,6 +128,7 @@ private:
               AudioBufferList* ioData);
 
     virtual void updatePreference(AudioPreference& pref, int index, AudioDeviceType type);
+    virtual void setCallAudioRoute(const std::string& output);
 
     /**
      * Number of audio cards on which capture stream has been opened
@@ -135,16 +136,15 @@ private:
     int indexIn_;
 
     /**
-     * Number of audio cards on which playback stream has been opened
-     */
-    int indexOut_;
-
-    /**
      * Number of audio cards on which ringtone stream has been opened
      */
     int indexRing_;
 
-    AudioUnit ioUnit_;
+    // On the audio queue: the output the client chose for call audio.
+    std::string selectedOutput_;
+
+    AudioUnit ioUnit_ {nullptr};
+    bool inputEnabled_ {false};
 
     Float64 inSampleRate_;
     UInt32 inChannelsPerFrame_;
