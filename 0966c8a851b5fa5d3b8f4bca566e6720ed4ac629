@@ -22,6 +22,30 @@
       },
       "revId": "0966c8a851b5fa5d3b8f4bca566e6720ed4ac629",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "094d93d7_8ec869bb",
+        "filename": "src/jami/callmanager_interface.h",
+        "patchSetId": 11
+      },
+      "lineNbr": 258,
+      "author": {
+        "id": 225
+      },
+      "writtenOn": "2026-12-01T20:06:39Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "08ff4999_bbdfd1b1",
+      "range": {
+        "startLine": 254,
+        "startChar": 0,
+        "endLine": 258,
+        "endChar": 3
+      },
+      "revId": "0966c8a851b5fa5d3b8f4bca566e6720ed4ac629",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
   ]
 }
