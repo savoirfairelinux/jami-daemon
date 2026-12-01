@@ -985,6 +985,12 @@ switchInput(const std::string& accountId, const std::string& callId, const std::
 }
 
 void
+setCallAudioRoute(const std::string& output)
+{
+    jami::Manager::instance().setCallAudioRoute(output);
+}
+
+void
 sendTextMessage(const std::string& accountId,
                 const std::string& callId,
                 const std::map<std::string, std::string>& messages,
