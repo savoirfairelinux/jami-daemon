@@ -1,0 +1,27 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "08ff4999_bbdfd1b1",
+        "filename": "src/jami/callmanager_interface.h",
+        "patchSetId": 11
+      },
+      "lineNbr": 258,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-01T16:20:21Z",
+      "side": 1,
+      "message": "this could be simplified and more explicit about why this is a useful API",
+      "range": {
+        "startLine": 254,
+        "startChar": 0,
+        "endLine": 258,
+        "endChar": 3
+      },
+      "revId": "0966c8a851b5fa5d3b8f4bca566e6720ed4ac629",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
