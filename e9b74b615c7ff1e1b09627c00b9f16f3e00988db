@@ -34,6 +34,24 @@
       "parentUuid": "cd9cca88_039ecfeb",
       "revId": "e9b74b615c7ff1e1b09627c00b9f16f3e00988db",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "a2e27b0b_d0e3b383",
+        "filename": "BUILD.md",
+        "patchSetId": 1
+      },
+      "lineNbr": 190,
+      "author": {
+        "id": 225
+      },
+      "writtenOn": "2026-12-01T20:03:10Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "a3406832_9eaa0d61",
+      "revId": "e9b74b615c7ff1e1b09627c00b9f16f3e00988db",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
   ]
 }
