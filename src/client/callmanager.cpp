@@ -468,27 +468,25 @@ startExternalMediaConference(const std::string& accountId,
         jami::Manager::instance().hangupConference(accountId, confId);
         return false;
     }
-    media->start(sdpOffer,
-                 [weakRegistry, key, confId](const std::string& answer) {
-                     if (auto registry = weakRegistry.lock(); registry && registry->contains(key, confId))
-                         jami::emitSignal<CallSignal::ExternalMediaConferenceHostAnswer>(key.first,
-                                                                                         key.second,
-                                                                                         confId,
-                                                                                         answer);
-                 },
-                 [weakRegistry, key, confId](const std::string& reason) {
-                     if (auto registry = weakRegistry.lock()) {
-                         auto host = registry->take(key, confId);
-                         if (!host || !host->media)
-                             return;
-                         jami::emitSignal<CallSignal::ExternalMediaConferenceHostFailure>(key.first, key.second, reason);
-                         jami::Manager::instance().hangupConference(key.first, confId);
-                     }
-                 },
-                 [weakRegistry, key, confId] {
-                     if (auto registry = weakRegistry.lock(); registry && registry->contains(key, confId))
-                         jami::emitSignal<CallSignal::ExternalMediaConferenceHostReady>(key.first, key.second, confId);
-                 });
+    media->start(
+        sdpOffer,
+        [weakRegistry, key, confId](const std::string& answer) {
+            if (auto registry = weakRegistry.lock(); registry && registry->contains(key, confId))
+                jami::emitSignal<CallSignal::ExternalMediaConferenceHostAnswer>(key.first, key.second, confId, answer);
+        },
+        [weakRegistry, key, confId](const std::string& reason) {
+            if (auto registry = weakRegistry.lock()) {
+                auto host = registry->take(key, confId);
+                if (!host || !host->media)
+                    return;
+                jami::emitSignal<CallSignal::ExternalMediaConferenceHostFailure>(key.first, key.second, reason);
+                jami::Manager::instance().hangupConference(key.first, confId);
+            }
+        },
+        [weakRegistry, key, confId] {
+            if (auto registry = weakRegistry.lock(); registry && registry->contains(key, confId))
+                jami::emitSignal<CallSignal::ExternalMediaConferenceHostReady>(key.first, key.second, confId);
+        });
     return true;
 }
 
@@ -657,9 +655,7 @@ requestExternalMediaDemotion(const std::string& accountId,
 }
 
 bool
-completeExternalMediaDemotion(const std::string& accountId,
-                              const std::string& callId,
-                              const std::string& requestId)
+completeExternalMediaDemotion(const std::string& accountId, const std::string& callId, const std::string& requestId)
 {
     auto account = jami::Manager::instance().getAccount(accountId);
     auto call = account ? std::dynamic_pointer_cast<jami::SIPCall>(account->getCall(callId)) : nullptr;
