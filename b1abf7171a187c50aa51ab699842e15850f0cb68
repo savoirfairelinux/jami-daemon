@@ -16,6 +16,24 @@
       "message": "[warning] Line 175: 🟡 `inputEnabled_` is assigned before `setupInputBus()` completes. If input-bus setup fails (or aborts partway through), the state can report input as enabled even though the bus is not actually configured, which then affects `startStream`/`stopStream` decisions. Set `inputEnabled_ \u003d true` only after successful `setupInputBus()`, and ensure it is reset to `false` in teardown (`destroyAudioLayer`).",
       "revId": "b1abf7171a187c50aa51ab699842e15850f0cb68",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "7222d24d_288c60ed",
+        "filename": "src/media/audio/coreaudio/ios/corelayer.mm",
+        "patchSetId": 1
+      },
+      "lineNbr": 175,
+      "author": {
+        "id": 225
+      },
+      "writtenOn": "2026-12-01T14:28:46Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "21287e1c_e1af9b78",
+      "revId": "b1abf7171a187c50aa51ab699842e15850f0cb68",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
   ]
 }
