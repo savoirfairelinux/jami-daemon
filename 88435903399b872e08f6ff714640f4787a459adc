@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "0d0c1846_d9e89994",
+        "filename": "test/unitTest/conversation/conversationRequest.cpp",
+        "patchSetId": 3
+      },
+      "lineNbr": 664,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-01T19:30:53Z",
+      "side": 1,
+      "message": "[warning] Line 664: 🟡 `added.wait_for(0s)` makes this test timing-sensitive: `ConversationAdded` can be delivered asynchronously, so a zero-time wait can fail spuriously under load. Synchronize on the callback with a bounded wait (e.g., `wait_for(5s)`), or use the existing condition-variable helper pattern before asserting and reading the future.",
+      "revId": "88435903399b872e08f6ff714640f4787a459adc",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
