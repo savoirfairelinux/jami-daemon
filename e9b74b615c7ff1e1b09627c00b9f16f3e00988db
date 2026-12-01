@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "cd9cca88_039ecfeb",
+        "filename": "BUILD.md",
+        "patchSetId": 1
+      },
+      "lineNbr": 190,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-01T19:48:33Z",
+      "side": 1,
+      "message": "[warning] Line 190: 🟡 The new ZIP codec limitation is documented only under the macOS section, but `MZ_ZSTD\u003dOFF` is set in `contrib/src/minizip/rules.mak` and therefore affects contrib builds generally. Please either move this note to a cross-platform contrib/build section or clarify it is specifically about macOS packaging guidance to avoid misleading Linux contrib users.",
+      "revId": "e9b74b615c7ff1e1b09627c00b9f16f3e00988db",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
