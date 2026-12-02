@@ -4712,8 +4712,10 @@ ConversationRepository::voteUnban(const std::string& uri, const std::string_view
     }
     voteFile.close();
 
-    auto toAdd = fileutils::getFullPath(relativeVotePath, adminUri).string();
-    if (!pimpl_->add(toAdd.c_str()))
+    // Use a repository-relative path with '/' separators: git_index_add_bypath()
+    // rejects native Windows separators, which made the unban vote silently fail.
+    auto toAdd = fmt::format("{}/{}", relativeVotePath, adminUri);
+    if (!pimpl_->add(toAdd))
         return {};
 
     auto message = CommitMessage::vote(uri);
