@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "1a7f716d_21fac42b",
+        "filename": "src/jamidht/conversationrepository.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 4714,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-02T09:03:10Z",
+      "side": 1,
+      "message": "[warning] Line 4714: 🟡 This fixes the Windows separator bug correctly, but there is no regression test coverage for this path-staging behavior. Please add or extend a test around `voteUnban()` to assert the staged path uses repository-relative `/` separators on Windows, so this platform-specific failure does not regress.",
+      "revId": "8d830d42952a6c952cd2c0f7388d33210aeff988",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
