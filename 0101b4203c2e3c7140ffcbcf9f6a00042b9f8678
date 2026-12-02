@@ -16,6 +16,24 @@
       "message": "[error] Line 3685: 🔴 `createdMs` is only added when `conv-\u003einfo.created !\u003d TimePoint {}` in the `syncingMetadatas_` branch. That can still return metadata without `createdMs`, which conflicts with the stated behavior to expose persisted `createdMs` while syncing regardless of invitation metadata cache state. Add a fallback to the persisted conversation info (`convInfos_`) when `conv-\u003einfo.created` is unset, so `createdMs` is always present for listed syncing conversations.",
       "revId": "0101b4203c2e3c7140ffcbcf9f6a00042b9f8678",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "dad2f1c1_25c0a664",
+        "filename": "src/jamidht/conversation_module.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 3685,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-02T20:55:38Z",
+      "side": 1,
+      "message": "No",
+      "parentUuid": "718653a8_0cc3a95b",
+      "revId": "0101b4203c2e3c7140ffcbcf9f6a00042b9f8678",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
   ]
 }
