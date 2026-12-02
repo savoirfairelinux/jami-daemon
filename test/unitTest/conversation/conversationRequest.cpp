@@ -636,6 +636,11 @@ ConversationRequestTest::testSyncLeftFeedInvitation()
     accepted.c[left.id] = active;
     module->onSyncData(accepted, bobUri, "");
     CPPUNIT_ASSERT_EQUAL(1, additions->load());
+    const auto infos = libjami::conversationInfos(bobId, left.id);
+    CPPUNIT_ASSERT_EQUAL("true"s, infos.at("syncing"));
+    CPPUNIT_ASSERT_EQUAL(std::to_string(toSecondsSinceEpoch(invitation.received)), infos.at("created"));
+    CPPUNIT_ASSERT(infos.contains("createdMs"));
+    CPPUNIT_ASSERT_EQUAL(std::to_string(toMillisecondsSinceEpoch(active.created)), infos.at("createdMs"));
     module->onSyncData(accepted, bobUri, "");
     module->onSyncData(msg, bobUri, "");
     CPPUNIT_ASSERT_EQUAL(1, additions->load());
@@ -670,6 +675,8 @@ ConversationRequestTest::testSyncConversationInfosBeforeClone()
     const auto infos = added.get();
     CPPUNIT_ASSERT_EQUAL(std::to_string(static_cast<int>(info.mode)), infos.at(ConversationMapKeys::MODE));
     CPPUNIT_ASSERT_EQUAL("true"s, infos.at("syncing"));
+    CPPUNIT_ASSERT(infos.contains("createdMs"));
+    CPPUNIT_ASSERT_EQUAL(std::to_string(toMillisecondsSinceEpoch(info.created)), infos.at("createdMs"));
 
     msg.c[info.id].removed = info.created + 1ms;
     module->onSyncData(msg, bobUri, deviceId);
