@@ -3680,15 +3680,24 @@ ConversationModule::conversationInfos(const std::string& conversationId) const
         std::lock_guard lk(conv->mtx);
         auto syncingMetadatasIt = pimpl_->syncingMetadatas_.find(conversationId);
         if (!conv->conversation) {
-            if (syncingMetadatasIt != pimpl_->syncingMetadatas_.end())
-                return syncingMetadatasIt->second;
+            if (syncingMetadatasIt != pimpl_->syncingMetadatas_.end()) {
+                auto infos = syncingMetadatasIt->second;
+                if (conv->info.created != TimePoint {})
+                    infos[ConversationMapKeys::CREATED_MS] = std::to_string(
+                        toMillisecondsSinceEpoch(conv->info.created));
+                return infos;
+            }
             lkRequests.unlock();
 
             std::lock_guard lkInfos(pimpl_->convInfosMtx_);
             const auto it = pimpl_->convInfos_.find(conversationId);
             if (it == pimpl_->convInfos_.end() || !Impl::isListedConversation(it->second))
                 return {};
-            return {{ConversationMapKeys::MODE, std::to_string(static_cast<int>(it->second.mode))}, {"syncing", "true"}};
+            return {
+                {ConversationMapKeys::MODE, std::to_string(static_cast<int>(it->second.mode))},
+                {ConversationMapKeys::CREATED_MS, std::to_string(toMillisecondsSinceEpoch(it->second.created))},
+                {"syncing", "true"},
+            };
         }
         if (syncingMetadatasIt != pimpl_->syncingMetadatas_.end()) {
             pimpl_->syncingMetadatas_.erase(syncingMetadatasIt);

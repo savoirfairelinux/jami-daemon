@@ -81,8 +81,9 @@ LIBJAMI_PUBLIC std::vector<std::map<std::string, std::string>> getActiveCalls(co
 LIBJAMI_PUBLIC void updateConversationInfos(const std::string& accountId,
                                             const std::string& conversationId,
                                             const std::map<std::string, std::string>& infos);
-// For listed conversations without a repository or cached invitation metadata,
-// returns the known mode and "syncing" set to "true".
+// Listed conversations without a repository include "syncing" set to "true"
+// and the persisted conversation timestamp ("createdMs", epoch milliseconds).
+// Without cached invitation metadata, only these fields and the mode are returned.
 LIBJAMI_PUBLIC std::map<std::string, std::string> conversationInfos(const std::string& accountId,
                                                                     const std::string& conversationId);
 LIBJAMI_PUBLIC void setConversationPreferences(const std::string& accountId,
