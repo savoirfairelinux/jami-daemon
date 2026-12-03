@@ -111,6 +111,10 @@ h264LevelFor(int width, int height, const rational<int>& frameRate)
 MediaEncoder::MediaEncoder()
     : outputCtx_(avformat_alloc_context())
 {
+#if defined(ENABLE_VIDEO) && defined(__APPLE__) && defined(__aarch64__)
+    // libswscale has no arm64 fast-bilinear path; area averaging runs on NEON.
+    scaler_.setScalingAlgorithm(SWS_AREA);
+#endif
     JAMI_LOG("[{}] New instance created", fmt::ptr(this));
 }
 
