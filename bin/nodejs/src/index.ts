@@ -275,6 +275,10 @@ export interface JamiSwig {
   getConversations(accountId: string): StringVect
   conversationInfos(accountId: string, conversationId: string): StringMap
   getConversationMembers(accountId: string, conversationId: string): VectMap
+  openCollaborativeDocument(accountId: string, conversationId: string, documentId: string): Buffer
+  closeCollaborativeDocument(accountId: string, conversationId: string, documentId: string): void
+  collaborativeAttachment(accountId: string, conversationId: string, documentId: string, attachmentId: string): Buffer
+  getCollaborativeDocuments(accountId: string, conversationId: string): VectMap
   removeConversation(accountId: string, conversationId: string): void
   updateConversationInfos(accountId: string, conversationId: string, infos: StringMap): void
   searchConversation(
