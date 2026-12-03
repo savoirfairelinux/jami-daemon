@@ -814,6 +814,25 @@ collaborativeDocumentRenamed(const std::string& accountId,
 }
 
 void
+collaborativeDocumentUpdate(const std::string& accountId,
+                            const std::string& conversationId,
+                            const std::string& documentId,
+                            const std::vector<uint8_t>& update)
+{
+    std::lock_guard lock(pendingSignalsLock);
+    pendingSignals.emplace([accountId, conversationId, documentId, update]() {
+        napi_value buffer;
+        if (napi_create_buffer_copy(g_env, update.size(), update.data(), nullptr, &buffer) != napi_ok) {
+            std::fprintf(stderr, "Cannot create collaborative document update buffer\n");
+            return;
+        }
+        napi_value args[] = {napiString(accountId), napiString(conversationId), napiString(documentId), buffer};
+        callCallback("CollaborativeDocumentUpdate", 4, args);
+    });
+    uv_async_send(&signalAsync);
+}
+
+void
 conversationProfileUpdated(const std::string& accountId,
                            const std::string& conversationId,
                            const std::map<std::string, std::string>& profile)
@@ -1280,6 +1299,8 @@ initJami(napi_env env, napi_value callbackMap, uint16_t flags = libjami::LIBJAMI
                bind(&conversationProfileUpdated, _1, _2, _3)),
            exportable_callback<ConversationSignal::CollaborativeDocumentRenamed>(
                bind(&collaborativeDocumentRenamed, _1, _2, _3, _4)),
+           exportable_callback<ConversationSignal::CollaborativeDocumentUpdate>(
+               bind(&collaborativeDocumentUpdate, _1, _2, _3, _4)),
            exportable_callback<ConversationSignal::ConversationRequestReceived>(
                bind(&conversationRequestReceived, _1, _2, _3)),
            exportable_callback<ConversationSignal::ConversationRequestDeclined>(

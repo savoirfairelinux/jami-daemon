@@ -74,12 +74,25 @@ struct SwarmMessage
   std::vector<std::map<std::string, std::string>> getConversationMembers(const std::string& accountId, const std::string& conversationId);
   std::vector<std::string> getConversationPermissions(const std::string& accountId, const std::string& conversationId);
 
-  %typemap(out) std::vector<uint8_t> openCollaborativeDocument, std::vector<uint8_t> collaborativeAttachment {
+  %typemap(out) std::vector<uint8_t> openCollaborativeDocument,
+                std::vector<uint8_t> collaborativeAttachment,
+                std::vector<uint8_t> collaborativeDocumentState {
     const std::vector<uint8_t>& bytes = $1;
     $result = Napi::Buffer<uint8_t>::Copy(info.Env(), bytes.data(), bytes.size());
   }
   std::vector<uint8_t> openCollaborativeDocument(const std::string& accountId, const std::string& conversationId, const std::string& documentId);
   void closeCollaborativeDocument(const std::string& accountId, const std::string& conversationId, const std::string& documentId);
+  // Updates are produced on every keystroke; taking a Buffer avoids copying them byte by byte through a Blob.
+  %typemap(in) const std::vector<uint8_t>& update (std::vector<uint8_t> bytes) {
+    if (!$input.IsTypedArray() || $input.As<Napi::TypedArray>().TypedArrayType() != napi_uint8_array) {
+      SWIG_exception_fail(SWIG_TypeError, "in method '$symname', argument $argnum is not a Uint8Array");
+    }
+    Napi::Uint8Array array = $input.As<Napi::Uint8Array>();
+    bytes.assign(array.Data(), array.Data() + array.ElementLength());
+    $1 = &bytes;
+  }
+  void applyCollaborativeUpdate(const std::string& accountId, const std::string& conversationId, const std::string& documentId, const std::vector<uint8_t>& update);
+  std::vector<uint8_t> collaborativeDocumentState(const std::string& accountId, const std::string& conversationId, const std::string& documentId);
   std::vector<uint8_t> collaborativeAttachment(const std::string& accountId, const std::string& conversationId, const std::string& documentId, const std::string& attachmentId);
   std::string collaborativeDocumentName(const std::string& accountId, const std::string& conversationId, const std::string& documentId);
   void setCollaborativeDocumentName(const std::string& accountId, const std::string& conversationId, const std::string& documentId, const std::string& name);
