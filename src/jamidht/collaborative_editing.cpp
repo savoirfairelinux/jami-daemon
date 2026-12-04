@@ -737,8 +737,10 @@ CollaborativeEditing::closeDocument(const std::string& conversationId, const std
     if (!session)
         return;
     {
-        std::lock_guard<std::mutex> lk(mutex_);
+        std::scoped_lock lk(mutex_, session->protocolMutex);
         session->open = false;
+        // A reopened editor needs to hear each peer's initial state again, even at the same clock.
+        session->awareness.clear();
     }
     // Flush pending edits, but keep the in-memory CRDT replica so that reopening
     // the document shows its current content. The session stays consistent via
@@ -1070,7 +1072,9 @@ CollaborativeEditing::onAwarenessPayload(const std::shared_ptr<Session>& session
     bool contested = false;
     const auto now = std::chrono::steady_clock::now();
     {
-        std::lock_guard<std::mutex> lk(session->protocolMutex);
+        std::scoped_lock lk(mutex_, session->protocolMutex);
+        if (!session->open)
+            return;
         for (const auto& entry : entries) {
             if (entry.state.size() > MAX_AWARENESS_SIZE)
                 continue; // a presence state, not a payload

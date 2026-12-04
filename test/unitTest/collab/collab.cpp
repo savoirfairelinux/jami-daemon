@@ -1453,6 +1453,21 @@ CollabTest::testAwareness()
         return !states.empty() && states.back() == state;
     }));
 
+    // Reopening must report a peer who has kept the document open, even if
+    // their new channel advertises the same clock as the old one.
+    libjami::closeCollaborativeDocument(bobId, convId, docId);
+    {
+        std::lock_guard<std::mutex> lock(mtx);
+        bobData.awareness[docId].clear();
+    }
+    libjami::openCollaborativeDocument(bobId, convId, docId);
+    CPPUNIT_ASSERT(poll(
+        [&] {
+            std::lock_guard<std::mutex> lock(mtx);
+            return !bobData.awareness[docId].empty();
+        },
+        5s));
+
     // Closing withdraws it.
     libjami::closeCollaborativeDocument(aliceId, convId, docId);
     CPPUNIT_ASSERT(poll([&] {
