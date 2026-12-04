@@ -850,6 +850,46 @@ collaborativeDocumentUpdate(const std::string& accountId,
 }
 
 void
+collaborativeAwarenessChanged(const std::string& accountId,
+                              const std::string& conversationId,
+                              const std::string& documentId,
+                              const std::string& peerId,
+                              uint64_t clientId,
+                              const std::string& state)
+{
+    std::lock_guard lock(pendingSignalsLock);
+    pendingSignals.emplace([accountId, conversationId, documentId, peerId, clientId, state]() {
+        napi_value args[] = {napiString(accountId),
+                             napiString(conversationId),
+                             napiString(documentId),
+                             napiString(peerId),
+                             napiString(std::to_string(clientId)),
+                             napiString(state)};
+        callCallback("CollaborativeAwarenessChanged", 6, args);
+    });
+    uv_async_send(&signalAsync);
+}
+
+void
+collaborativeParticipantLeft(const std::string& accountId,
+                             const std::string& conversationId,
+                             const std::string& documentId,
+                             const std::string& peerId,
+                             uint64_t clientId)
+{
+    std::lock_guard lock(pendingSignalsLock);
+    pendingSignals.emplace([accountId, conversationId, documentId, peerId, clientId]() {
+        napi_value args[] = {napiString(accountId),
+                             napiString(conversationId),
+                             napiString(documentId),
+                             napiString(peerId),
+                             napiString(std::to_string(clientId))};
+        callCallback("CollaborativeParticipantLeft", 5, args);
+    });
+    uv_async_send(&signalAsync);
+}
+
+void
 conversationProfileUpdated(const std::string& accountId,
                            const std::string& conversationId,
                            const std::map<std::string, std::string>& profile)
@@ -1320,6 +1360,10 @@ initJami(napi_env env, napi_value callbackMap, uint16_t flags = libjami::LIBJAMI
                bind(&collaborativeAttachmentAdded, _1, _2, _3, _4)),
            exportable_callback<ConversationSignal::CollaborativeDocumentUpdate>(
                bind(&collaborativeDocumentUpdate, _1, _2, _3, _4)),
+           exportable_callback<ConversationSignal::CollaborativeAwarenessChanged>(
+               bind(&collaborativeAwarenessChanged, _1, _2, _3, _4, _5, _6)),
+           exportable_callback<ConversationSignal::CollaborativeParticipantLeft>(
+               bind(&collaborativeParticipantLeft, _1, _2, _3, _4, _5)),
            exportable_callback<ConversationSignal::ConversationRequestReceived>(
                bind(&conversationRequestReceived, _1, _2, _3)),
            exportable_callback<ConversationSignal::ConversationRequestDeclined>(

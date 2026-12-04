@@ -82,6 +82,7 @@ struct SwarmMessage
   }
   std::vector<uint8_t> openCollaborativeDocument(const std::string& accountId, const std::string& conversationId, const std::string& documentId);
   void closeCollaborativeDocument(const std::string& accountId, const std::string& conversationId, const std::string& documentId);
+  void setCollaborativeAwareness(const std::string& accountId, const std::string& conversationId, const std::string& documentId, const std::string& state);
   // Updates are produced on every keystroke; taking a Buffer avoids copying them byte by byte through a Blob.
   %typemap(in) const std::vector<uint8_t>& update (std::vector<uint8_t> bytes) {
     if (!$input.IsTypedArray() || $input.As<Napi::TypedArray>().TypedArrayType() != napi_uint8_array) {
