@@ -287,6 +287,8 @@ export interface JamiSwig {
   collaborativeDocumentName(accountId: string, conversationId: string, documentId: string): string
   setCollaborativeDocumentName(accountId: string, conversationId: string, documentId: string, name: string): void
   getCollaborativeDocuments(accountId: string, conversationId: string): VectMap
+  getCollaborativeDocumentHistory(accountId: string, conversationId: string, documentId: string, max: number): VectMap
+  collaborativeDocumentStateAt(accountId: string, conversationId: string, documentId: string, commitId: string): Buffer
   removeConversation(accountId: string, conversationId: string): void
   updateConversationInfos(accountId: string, conversationId: string, infos: StringMap): void
   searchConversation(

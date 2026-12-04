@@ -76,7 +76,8 @@ struct SwarmMessage
 
   %typemap(out) std::vector<uint8_t> openCollaborativeDocument,
                 std::vector<uint8_t> collaborativeAttachment,
-                std::vector<uint8_t> collaborativeDocumentState {
+                std::vector<uint8_t> collaborativeDocumentState,
+                std::vector<uint8_t> collaborativeDocumentStateAt {
     const std::vector<uint8_t>& bytes = $1;
     $result = Napi::Buffer<uint8_t>::Copy(info.Env(), bytes.data(), bytes.size());
   }
@@ -101,6 +102,8 @@ struct SwarmMessage
   std::string collaborativeDocumentName(const std::string& accountId, const std::string& conversationId, const std::string& documentId);
   void setCollaborativeDocumentName(const std::string& accountId, const std::string& conversationId, const std::string& documentId, const std::string& name);
   std::vector<std::map<std::string, std::string>> getCollaborativeDocuments(const std::string& accountId, const std::string& conversationId);
+  std::vector<std::map<std::string, std::string>> getCollaborativeDocumentHistory(const std::string& accountId, const std::string& conversationId, const std::string& documentId, uint32_t max);
+  std::vector<uint8_t> collaborativeDocumentStateAt(const std::string& accountId, const std::string& conversationId, const std::string& documentId, const std::string& commitId);
 
   // Message send/load
   void sendMessage(const std::string& accountId, const std::string& conversationId, const std::string& message, const std::string& replyTo, const int32_t& flag);
