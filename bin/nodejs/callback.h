@@ -814,6 +814,20 @@ collaborativeDocumentRenamed(const std::string& accountId,
 }
 
 void
+collaborativeDocumentRemoved(const std::string& accountId,
+                             const std::string& conversationId,
+                             const std::string& documentId,
+                             bool everywhere)
+{
+    std::lock_guard lock(pendingSignalsLock);
+    pendingSignals.emplace([accountId, conversationId, documentId, everywhere]() {
+        napi_value args[] = {napiString(accountId), napiString(conversationId), napiString(documentId), napiBool(everywhere)};
+        callCallback("CollaborativeDocumentRemoved", 4, args);
+    });
+    uv_async_send(&signalAsync);
+}
+
+void
 collaborativeAttachmentAdded(const std::string& accountId,
                              const std::string& conversationId,
                              const std::string& documentId,
@@ -1356,6 +1370,8 @@ initJami(napi_env env, napi_value callbackMap, uint16_t flags = libjami::LIBJAMI
                bind(&conversationProfileUpdated, _1, _2, _3)),
            exportable_callback<ConversationSignal::CollaborativeDocumentRenamed>(
                bind(&collaborativeDocumentRenamed, _1, _2, _3, _4)),
+           exportable_callback<ConversationSignal::CollaborativeDocumentRemoved>(
+               bind(&collaborativeDocumentRemoved, _1, _2, _3, _4)),
            exportable_callback<ConversationSignal::CollaborativeAttachmentAdded>(
                bind(&collaborativeAttachmentAdded, _1, _2, _3, _4)),
            exportable_callback<ConversationSignal::CollaborativeDocumentUpdate>(

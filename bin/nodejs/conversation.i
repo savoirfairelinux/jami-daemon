@@ -100,6 +100,7 @@ struct SwarmMessage
   std::vector<uint8_t> collaborativeDocumentState(const std::string& accountId, const std::string& conversationId, const std::string& documentId);
   std::vector<uint8_t> collaborativeAttachment(const std::string& accountId, const std::string& conversationId, const std::string& documentId, const std::string& attachmentId);
   std::string collaborativeDocumentName(const std::string& accountId, const std::string& conversationId, const std::string& documentId);
+  bool removeCollaborativeDocument(const std::string& accountId, const std::string& conversationId, const std::string& documentId);
   void setCollaborativeDocumentName(const std::string& accountId, const std::string& conversationId, const std::string& documentId, const std::string& name);
   std::vector<std::map<std::string, std::string>> getCollaborativeDocuments(const std::string& accountId, const std::string& conversationId);
   std::vector<std::map<std::string, std::string>> getCollaborativeDocumentHistory(const std::string& accountId, const std::string& conversationId, const std::string& documentId, uint32_t max);

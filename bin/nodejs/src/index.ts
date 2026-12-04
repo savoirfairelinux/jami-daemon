@@ -100,6 +100,7 @@ export enum JamiSignal {
   ReactionRemoved = 'ReactionRemoved',
   ConversationProfileUpdated = 'ConversationProfileUpdated',
   CollaborativeDocumentRenamed = 'CollaborativeDocumentRenamed',
+  CollaborativeDocumentRemoved = 'CollaborativeDocumentRemoved',
   CollaborativeAttachmentAdded = 'CollaborativeAttachmentAdded',
   CollaborativeDocumentUpdate = 'CollaborativeDocumentUpdate',
   ConversationRequestReceived = 'ConversationRequestReceived',
@@ -285,6 +286,7 @@ export interface JamiSwig {
   collaborativeDocumentState(accountId: string, conversationId: string, documentId: string): Buffer
   collaborativeAttachment(accountId: string, conversationId: string, documentId: string, attachmentId: string): Buffer
   collaborativeDocumentName(accountId: string, conversationId: string, documentId: string): string
+  removeCollaborativeDocument(accountId: string, conversationId: string, documentId: string): boolean
   setCollaborativeDocumentName(accountId: string, conversationId: string, documentId: string, name: string): void
   getCollaborativeDocuments(accountId: string, conversationId: string): VectMap
   getCollaborativeDocumentHistory(accountId: string, conversationId: string, documentId: string, max: number): VectMap
