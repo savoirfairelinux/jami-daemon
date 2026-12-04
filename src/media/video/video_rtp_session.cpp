@@ -50,7 +50,8 @@ using std::string;
 
 static constexpr unsigned MAX_REMB_DEC {1};
 static constexpr uint64_t BITS_PER_KILOBIT {1000};
-static constexpr double CONFERENCE_START_BITS_PER_PIXEL {0.08};
+// Above the encoder's 0.06 bits per pixel, so a sender starts at its full size.
+static constexpr double START_BITS_PER_PIXEL {0.08};
 static constexpr float REMB_DECREASE_RATIO {0.85f};
 static constexpr float REMB_INCREASE_RATIO {1.05f};
 // Pace RTP output above the encoder target so transient overshoots
@@ -191,14 +192,16 @@ VideoRtpSession::seedVideoBitrate(unsigned pixels)
     if (not codecVideo)
         return;
 
-    const auto frameRate = videoMixer_ ? videoMixer_->getStream("Video Sender").frameRate.real() : 0;
-    const auto initialBitrate = videoMixer_
-                                    ? static_cast<unsigned>(pixels * frameRate * CONFERENCE_START_BITS_PER_PIXEL
-                                                            / BITS_PER_KILOBIT)
-                                    : static_cast<unsigned>(pixels * 0.001);
-    videoBitrateInfo_.videoBitrateCurrent = std::max(initialBitrate, SystemCodecInfo::DEFAULT_VIDEO_BITRATE);
+    auto frameRate = videoMixer_ ? videoMixer_->getStream("Video Sender").frameRate.real()
+                                 : localVideoParams_.framerate.real();
+    if (frameRate <= 0)
+        frameRate = 30;
+    const auto initialBitrate = static_cast<unsigned>(pixels * frameRate * START_BITS_PER_PIXEL / BITS_PER_KILOBIT);
     uncappedVideoBitrateMax_ = std::max((unsigned int) (pixels * 0.0015), SystemCodecInfo::DEFAULT_MAX_BITRATE);
     videoBitrateInfo_.videoBitrateMax = uncappedVideoBitrateMax_;
+    videoBitrateInfo_.videoBitrateCurrent = std::clamp(initialBitrate,
+                                                       SystemCodecInfo::DEFAULT_VIDEO_BITRATE,
+                                                       uncappedVideoBitrateMax_);
     bitrateSeeded_ = true;
     seededPixels_ = pixels;
     seededCodecId_ = codecVideo->id;
