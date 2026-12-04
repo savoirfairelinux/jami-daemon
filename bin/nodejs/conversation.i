@@ -92,6 +92,9 @@ struct SwarmMessage
     $1 = &bytes;
   }
   void applyCollaborativeUpdate(const std::string& accountId, const std::string& conversationId, const std::string& documentId, const std::vector<uint8_t>& update);
+  %apply const std::vector<uint8_t>& update { const std::vector<uint8_t>& data };
+  std::string addCollaborativeAttachment(const std::string& accountId, const std::string& conversationId, const std::string& documentId, const std::vector<uint8_t>& data);
+  %clear const std::vector<uint8_t>& data;
   std::vector<uint8_t> collaborativeDocumentState(const std::string& accountId, const std::string& conversationId, const std::string& documentId);
   std::vector<uint8_t> collaborativeAttachment(const std::string& accountId, const std::string& conversationId, const std::string& documentId, const std::string& attachmentId);
   std::string collaborativeDocumentName(const std::string& accountId, const std::string& conversationId, const std::string& documentId);
