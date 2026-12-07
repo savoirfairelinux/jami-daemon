@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "cbd65eb4_76d67e1b",
+        "filename": "bin/nodejs/src/index.ts",
+        "patchSetId": 1
+      },
+      "lineNbr": 292,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-07T19:50:02Z",
+      "side": 1,
+      "message": "[warning] Line 292: 🟡 `max` is exposed as an unconstrained `number` but is forwarded to a native `uint32_t`. In JS, negative, fractional, `NaN`, or very large values can coerce unexpectedly and may trigger oversized history fetches. Add input validation in the Node wrapper (finite integer, `\u003e\u003d 0`, and a sane upper bound) before invoking the native call, and reject invalid values explicitly.",
+      "revId": "23e43a6a9d571e77b40f4c8d99ac3d8aa479012f",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
