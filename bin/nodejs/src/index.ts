@@ -114,6 +114,8 @@ export enum JamiSignal {
   CollaborativeDocumentRemoved = 'CollaborativeDocumentRemoved',
   CollaborativeAttachmentAdded = 'CollaborativeAttachmentAdded',
   CollaborativeDocumentUpdate = 'CollaborativeDocumentUpdate',
+  CollaborativeAwarenessChanged = 'CollaborativeAwarenessChanged',
+  CollaborativeParticipantLeft = 'CollaborativeParticipantLeft',
   ConversationRequestReceived = 'ConversationRequestReceived',
   ConversationRequestDeclined = 'ConversationRequestDeclined',
   ConversationAdded = 'ConversationAdded',
@@ -296,6 +298,7 @@ export interface JamiSwig {
   createCollaborativeDocument(accountId: string, conversationId: string, name: string, mimeType: string): Promise<string>
   openCollaborativeDocument(accountId: string, conversationId: string, documentId: string): Buffer
   closeCollaborativeDocument(accountId: string, conversationId: string, documentId: string): void
+  setCollaborativeAwareness(accountId: string, conversationId: string, documentId: string, state: string): void
   applyCollaborativeUpdate(accountId: string, conversationId: string, documentId: string, update: Uint8Array): void
   addCollaborativeAttachment(accountId: string, conversationId: string, documentId: string, data: Uint8Array): string
   collaborativeDocumentState(accountId: string, conversationId: string, documentId: string): Buffer
