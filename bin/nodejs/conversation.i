@@ -42,6 +42,56 @@ public:
 
 %feature("director") ConversationCallback;
 
+%wrapper %{
+// The daemon waits for the announcement commit; keep that wait off Node's event loop.
+class CreateCollaborativeDocumentWorker final : public Napi::AsyncWorker {
+public:
+    explicit CreateCollaborativeDocumentWorker(const Napi::CallbackInfo& info)
+        : Napi::AsyncWorker(info.Env())
+        , deferred_(Napi::Promise::Deferred::New(info.Env()))
+        , accountId_(info[0].As<Napi::String>().Utf8Value())
+        , conversationId_(info[1].As<Napi::String>().Utf8Value())
+        , name_(info[2].As<Napi::String>().Utf8Value())
+        , mimeType_(info[3].As<Napi::String>().Utf8Value())
+    {}
+
+    Napi::Promise promise() const { return deferred_.Promise(); }
+
+    void Execute() override {
+        try {
+            documentId_ = libjami::createCollaborativeDocument(accountId_, conversationId_, name_, mimeType_);
+        } catch (const std::exception& e) {
+            SetError(e.what());
+        }
+    }
+
+    void OnOK() override { deferred_.Resolve(Napi::String::New(Env(), documentId_)); }
+    void OnError(const Napi::Error& error) override { deferred_.Reject(error.Value()); }
+
+private:
+    Napi::Promise::Deferred deferred_;
+    std::string accountId_, conversationId_, name_, mimeType_, documentId_;
+};
+
+static Napi::Value _wrap_native_create_collaborative_document(const Napi::CallbackInfo& info) {
+    if (info.Length() != 4 || !info[0].IsString() || !info[1].IsString() || !info[2].IsString() || !info[3].IsString()) {
+        Napi::TypeError::New(info.Env(), "Expected account ID, conversation ID, name and MIME type").ThrowAsJavaScriptException();
+        return info.Env().Undefined();
+    }
+    auto* worker = new CreateCollaborativeDocumentWorker(info);
+    auto promise = worker->promise();
+    worker->Queue();
+    return promise;
+}
+%}
+
+%init %{
+do {
+    auto pd = Napi::PropertyDescriptor::Function("createCollaborativeDocument", _wrap_native_create_collaborative_document);
+    NAPI_CHECK_MAYBE(exports.DefineProperties({ pd }));
+} while (0);
+%}
+
 namespace libjami {
 
 struct SwarmMessage

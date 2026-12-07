@@ -279,6 +279,7 @@ export interface JamiSwig {
   getConversations(accountId: string): StringVect
   conversationInfos(accountId: string, conversationId: string): StringMap
   getConversationMembers(accountId: string, conversationId: string): VectMap
+  createCollaborativeDocument(accountId: string, conversationId: string, name: string, mimeType: string): Promise<string>
   openCollaborativeDocument(accountId: string, conversationId: string, documentId: string): Buffer
   closeCollaborativeDocument(accountId: string, conversationId: string, documentId: string): void
   applyCollaborativeUpdate(accountId: string, conversationId: string, documentId: string, update: Uint8Array): void
