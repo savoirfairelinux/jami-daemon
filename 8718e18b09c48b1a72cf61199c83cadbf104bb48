@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "44df062f_1ce0fd68",
+        "filename": "bin/nodejs/conversation.i",
+        "patchSetId": 1
+      },
+      "lineNbr": 78,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-07T19:44:51Z",
+      "side": 1,
+      "message": "[warning] Line 78: 🟡 This typemap always uses `Napi::Buffer::Copy`, which duplicates the whole document/attachment payload in memory. For large collaborative documents or attachments, this creates avoidable peak-memory and CPU overhead in the Node binding layer. Prefer returning an external buffer (e.g., `Napi::Buffer::New` with an ownership/finalizer strategy) or a chunked API so the payload is not copied twice.",
+      "revId": "8718e18b09c48b1a72cf61199c83cadbf104bb48",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
