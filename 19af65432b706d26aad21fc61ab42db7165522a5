@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "ca7d7902_6bcb860b",
+        "filename": "src/media/media_encoder.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 114,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-07T21:35:08Z",
+      "side": 1,
+      "message": "[warning] Line 114: 🟡 This forces `SWS_AREA` for every scaler use in `MediaEncoder` on Apple arm64, while the commit rationale is specifically about **downscaling** performance/quality. If this scaler path can also be used for upscales or 1:1 conversions, this may regress quality/perf in those cases. Consider selecting `SWS_AREA` conditionally only when destination size is smaller than source (keep fast-bilinear/previous default otherwise), or document why all resize directions are intended to switch.",
+      "revId": "19af65432b706d26aad21fc61ab42db7165522a5",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
