@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "800e5940_eaa6cafb",
+        "filename": "bin/nodejs/callback.h",
+        "patchSetId": 1
+      },
+      "lineNbr": 821,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-07T19:46:53Z",
+      "side": 1,
+      "message": "[warning] Line 821: 🟡 `update` is copied into the lambda capture and then copied again by `napi_create_buffer_copy`, which adds avoidable overhead on a per-keystroke hot path. Consider taking `update` by value in `collaborativeDocumentUpdate(...)` and moving into the capture (`[update \u003d std::move(update)]`) to remove one full copy while preserving behavior.",
+      "revId": "840a2845415cd1bf6399250a63bcc26c109e55b3",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "27e1e1f1_aca4a155",
+        "filename": "bin/nodejs/conversation.i",
+        "patchSetId": 1
+      },
+      "lineNbr": 88,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-07T19:46:53Z",
+      "side": 1,
+      "message": "[warning] Line 88: 🟡 The `%typemap(in)` currently accepts only `Uint8Array` via `IsTypedArray()`, but this change is documented as passing updates as **Buffer** objects. In Node-API, `Buffer` handling is distinct and can fail this check depending on runtime binding behavior. Accept `Buffer` explicitly (e.g., `if ($input.IsBuffer()) { ... } else if ($input.IsTypedArray() ... )`) so Node clients using `Buffer` do not hit a runtime type error.",
+      "revId": "840a2845415cd1bf6399250a63bcc26c109e55b3",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
