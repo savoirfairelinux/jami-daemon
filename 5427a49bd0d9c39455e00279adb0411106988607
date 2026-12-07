@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "c38f8d37_4f350d9b",
+        "filename": "bin/nodejs/src/index.ts",
+        "patchSetId": 1
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-07T19:45:48Z",
+      "side": 1,
+      "message": "[warning] 🟡 Public Node bindings were added (`collaborativeDocumentName`, `setCollaborativeDocumentName`, and `CollaborativeDocumentRenamed`) but this change does not add/adjust Node-side tests to verify the new methods and callback wiring. Please add coverage that exercises rename, asserts the returned name, and validates callback payload ordering so future refactors don’t silently break the API contract.",
+      "revId": "5427a49bd0d9c39455e00279adb0411106988607",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
