@@ -287,6 +287,7 @@ export interface JamiSwig {
 
   // Conversations
   startConversation(accountId: string): string
+  startFeedConversation(accountId: string, profile: StringMap, inviteAllContacts: boolean): string
   getConversations(accountId: string): StringVect
   conversationInfos(accountId: string, conversationId: string): StringMap
   getConversationMembers(accountId: string, conversationId: string): VectMap
