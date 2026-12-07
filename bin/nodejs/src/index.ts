@@ -38,6 +38,15 @@ export enum DataTransferError {
   invalid_argument = 3,
 }
 
+/** Flags that may be combined in the options passed to init(). */
+export enum JamiInitFlag {
+  Debug = 1 << 0,
+  ConsoleLog = 1 << 1,
+  NoLocalAudio = 1 << 6,
+  NoLocalVideo = 1 << 7,
+  NoLocalMedia = NoLocalAudio | NoLocalVideo,
+}
+
 /**
  * Signals emitted by the Jami daemon.
  *
@@ -49,6 +58,7 @@ export enum JamiSignal {
   AccountDetailsChanged = 'AccountDetailsChanged',
   AccountMetadataChanged = 'AccountMetadataChanged',
   ContactMetadataChanged = 'ContactMetadataChanged',
+  ActiveCallsChanged = 'ActiveCallsChanged',
   AccountProfileReceived = 'AccountProfileReceived',
   RegistrationStateChanged = 'RegistrationStateChanged',
   ComposingStatusChanged = 'ComposingStatusChanged',
@@ -71,6 +81,7 @@ export enum JamiSignal {
 
   // libjami::CallSignal
   StateChange = 'StateChange',
+  CallStateChanged = 'CallStateChanged',
   IncomingMessage = 'IncomingMessage',
   IncomingCall = 'IncomingCall',
   IncomingCallWithMedia = 'IncomingCallWithMedia',
@@ -279,6 +290,8 @@ export interface JamiSwig {
   getConversations(accountId: string): StringVect
   conversationInfos(accountId: string, conversationId: string): StringMap
   getConversationMembers(accountId: string, conversationId: string): VectMap
+  getConversationPermissions(accountId: string, conversationId: string): StringVect
+  getActiveCalls(accountId: string, conversationId: string): VectMap
   createCollaborativeDocument(accountId: string, conversationId: string, name: string, mimeType: string): Promise<string>
   openCollaborativeDocument(accountId: string, conversationId: string, documentId: string): Buffer
   closeCollaborativeDocument(accountId: string, conversationId: string, documentId: string): void
@@ -337,8 +350,17 @@ export interface JamiSwig {
   acceptWithExternalMedia(accountId: string, callId: string, sdpAnswer: string): boolean
   answerMediaChangeRequestWithExternalMedia(accountId: string, callId: string, sdpAnswer: string): boolean
   setVideoOrientation(accountId: string, callId: string, streamIdx: number, rotation: number): boolean
+  muteLocalMedia(accountId: string, callId: string, mediaType: string, muted: boolean): boolean
   refuse(accountId: string, callId: string): boolean
   hangUp(accountId: string, callId: string): boolean
+  joinParticipant(accountId: string, selectedCallId: string, account2Id: string, draggedCallId: string): boolean
+  addParticipant(accountId: string, callId: string, account2Id: string, conferenceId: string): boolean
+  detachParticipant(accountId: string, callId: string): boolean
+  getConferenceList(accountId: string): StringVect
+  getParticipantList(accountId: string, conferenceId: string): StringVect
+  getConferenceId(accountId: string, callId: string): string
+  getConferenceDetails(accountId: string, conferenceId: string): StringMap
+  getConferenceInfos(accountId: string, conferenceId: string): VectMap
   startExternalMediaConference(accountId: string, conversationId: string, requestId: string, sdp: string): boolean
   cancelExternalMediaConference(accountId: string, requestId: string): boolean
   getExternalMediaPromotionState(accountId: string, callId: string): 'AUDIO_ONLY' | 'AUDIO_VIDEO' | 'UNSUPPORTED_MEDIA' | 'UNAVAILABLE'
