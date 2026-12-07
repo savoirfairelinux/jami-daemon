@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "59f07f63_35999d11",
+        "filename": "bin/nodejs/conversation.i",
+        "patchSetId": 1
+      },
+      "lineNbr": 61,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-07T19:51:45Z",
+      "side": 1,
+      "message": "[warning] Line 61: 🟡 `Execute()` only catches `std::exception`. If `libjami::createCollaborativeDocument(...)` throws a non-`std::exception`, the worker thread can terminate abnormally and the Promise may never reject cleanly. Add a final `catch (...)` that calls `SetError(\"Unknown error while creating collaborative document\")` to guarantee deterministic JS-side failure handling.",
+      "revId": "7f7a99167627f5c456448ff0850a1e0ca1009624",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
