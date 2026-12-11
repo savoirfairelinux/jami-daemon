@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "444920f9_266dec98",
+        "filename": "doc/adr/ADR-015-support-silent-feed-invitations.md",
+        "patchSetId": 1
+      },
+      "lineNbr": 5,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-11T22:03:46Z",
+      "side": 1,
+      "message": "[warning] Line 5: 🟡 `Decision date` is set to `Unknown`, which weakens ADR traceability. Use a concrete date (or the same date as `Recorded` while proposed) and keep it consistent with the index entry so chronology remains auditable.",
+      "revId": "c0f68547f20da5a99ac594bfc1acdf6fa34fbd82",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "9bf9e16c_18b744ca",
+        "filename": "doc/adr/INDEX.md",
+        "patchSetId": 1
+      },
+      "lineNbr": 24,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-11T22:03:46Z",
+      "side": 1,
+      "message": "[warning] Line 24: 🟡 The ADR-015 table row uses `Unknown` in the date column. Prefer a concrete date format consistent with other entries (e.g., `2026-12-11` or `2026-12`) to keep sorting/filtering and historical tracking reliable.",
+      "revId": "c0f68547f20da5a99ac594bfc1acdf6fa34fbd82",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
