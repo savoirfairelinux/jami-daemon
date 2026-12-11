@@ -23,3 +23,4 @@ Open only the records relevant to your task. Authoring rules:
 | [ADR-012](ADR-012-explicit-swarm-permissions.md) | Make Swarm Permissions Explicit | Accepted | Contemporary | 2026-10 |
 | [ADR-013](ADR-013-retain-feed-invitations-after-leaving.md) | Retain Feed Invitations after Leaving | Accepted | Contemporary | 2026-11-11 |
 | [ADR-014](ADR-014-client-metadata.md) | Support Private Client Metadata | Accepted | Contemporary | 2026-11 |
+| [ADR-015](ADR-015-support-silent-feed-invitations.md) | Support Silent Feed Invitations | Proposed | Contemporary | Unknown |
