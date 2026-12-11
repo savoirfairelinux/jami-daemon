@@ -418,10 +418,12 @@ public:
      * @param conversationId
      * @param contactUri
      * @param sendRequest   If we need to inform the peer (used for tests)
+     * @param silent        Suppress recipient alerts for a feed invitation
      */
     void addConversationMember(const std::string& conversationId,
                                const dht::InfoHash& contactUri,
-                               bool sendRequest = true);
+                               bool sendRequest = true,
+                               bool silent = false);
     /**
      * Remove a member from a conversation (this will trigger a member event + new message on success)
      * @param conversationId

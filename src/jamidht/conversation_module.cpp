@@ -2645,9 +2645,9 @@ ConversationModule::onNeedConversationRequest(const std::string& from, const std
     bool needsPersist = it == conv->info.invited.end();
     auto sent = needsPersist ? nowMs() : it->second;
     if (needsPersist)
-        conv->info.invited[from] = sent;
+        conv->info.setInvitation(from, sent);
     auto info = needsPersist ? conv->info : ConvInfo {};
-    auto invite = conv->conversation->generateInvitation(sent);
+    auto invite = conv->conversation->generateInvitation(sent, feedInvite && conv->info.silentInvites.contains(from));
     lk.unlock();
     if (needsPersist) {
         // convInfosMtx_ must not be taken while conv->mtx is held.
@@ -3237,19 +3237,13 @@ ConversationModule::onSyncData(const SyncMsg& msg, const std::string& peerId, co
             if (convInfo.mode == ConversationMode::FEED) {
                 // Other publisher devices may have invited different contacts,
                 // or sent their snapshot before this device's last invitation.
-                auto invites = std::move(conv->info.invited);
+                auto merged = convInfo;
                 const bool newAudience = convInfo.inviteAllContacts && !conv->info.inviteAllContacts;
-                const bool inviteAllContacts = convInfo.inviteAllContacts || conv->info.inviteAllContacts;
-                bool receivedInvite = false;
-                for (const auto& [uri, sent] : convInfo.invited) {
-                    if (auto& previous = invites[uri]; sent > previous) {
-                        previous = sent;
-                        receivedInvite = true;
-                    }
-                }
-                conv->info = convInfo;
-                conv->info.invited = std::move(invites);
-                conv->info.inviteAllContacts = inviteAllContacts;
+                merged.inviteAllContacts |= conv->info.inviteAllContacts;
+                const bool receivedInvite = conv->info.mergeInvitations(convInfo);
+                merged.invited = std::move(conv->info.invited);
+                merged.silentInvites = std::move(conv->info.silentInvites);
+                conv->info = std::move(merged);
                 updateInfo = newAudience || receivedInvite;
                 listChanged |= updateInfo;
                 if (newAudience && conv->conversation)
@@ -3505,7 +3499,8 @@ ConversationModule::fetchNewCommits(const std::string& peer,
 void
 ConversationModule::addConversationMember(const std::string& conversationId,
                                           const dht::InfoHash& contactUri,
-                                          bool sendRequest)
+                                          bool sendRequest,
+                                          bool silent)
 {
     auto conv = pimpl_->getConversation(conversationId);
     if (!conv) {
@@ -3519,7 +3514,9 @@ ConversationModule::addConversationMember(const std::string& conversationId,
     }
 
     auto contactUriStr = contactUri.toString();
-    if (conv->conversation->mode() == ConversationMode::FEED && sendRequest) {
+    const bool feedInvite = conv->conversation->mode() == ConversationMode::FEED && sendRequest;
+    silent = silent && feedInvite;
+    if (feedInvite) {
         if (!pimpl_->canInviteToFeed(*conv) || contactUriStr == pimpl_->username_) {
             JAMI_WARNING("Cannot invite {} to feed {}", contactUriStr, conversationId);
             return;
@@ -3527,9 +3524,9 @@ ConversationModule::addConversationMember(const std::string& conversationId,
         // Explicit re-add of a banned peer still uses the normal unban flow.
         if (!conv->conversation->isMemberBanned(contactUriStr)) {
             auto sent = nowMs();
-            conv->info.invited[contactUriStr] = sent;
+            conv->info.setInvitation(contactUriStr, sent, silent);
             pimpl_->addConvInfo(conv->info);
-            auto invite = conv->conversation->generateInvitation(sent);
+            auto invite = conv->conversation->generateInvitation(sent, silent);
             lk.unlock();
             pimpl_->needsSyncingCb_({});
             pimpl_->sendMsgCb_(contactUriStr, {}, std::move(invite), 0);
@@ -3541,9 +3538,9 @@ ConversationModule::addConversationMember(const std::string& conversationId,
         // Note: This should not be necessary, but if for whatever reason the other side didn't
         // join we should not forbid new invites
         auto sent = nowMs();
-        conv->info.invited[contactUriStr] = sent;
+        conv->info.setInvitation(contactUriStr, sent, silent);
         auto info = conv->info;
-        auto invite = conv->conversation->generateInvitation(sent);
+        auto invite = conv->conversation->generateInvitation(sent, silent);
         lk.unlock();
         // convInfosMtx_ must not be taken while conv->mtx is held
         // so update convInfos_/save only after unlocking conv->mtx.
@@ -3557,8 +3554,12 @@ ConversationModule::addConversationMember(const std::string& conversationId,
     }
 
     conv->conversation->addMember(contactUriStr,
-                                  [this, conv, conversationId, sendRequest, contactUriStr](bool ok,
-                                                                                           const std::string& commitId) {
+                                  [this,
+                                   conv,
+                                   conversationId,
+                                   sendRequest,
+                                   silent,
+                                   contactUriStr](bool ok, const std::string& commitId) {
                                       if (ok) {
                                           std::unique_lock lk(conv->mtx);
                                           pimpl_->sendMessageNotification(*conv->conversation,
@@ -3566,9 +3567,9 @@ ConversationModule::addConversationMember(const std::string& conversationId,
                                                                           commitId); // For the other members
                                           if (sendRequest) {
                                               auto sent = nowMs();
-                                              conv->info.invited[contactUriStr] = sent;
+                                              conv->info.setInvitation(contactUriStr, sent, silent);
                                               auto info = conv->info;
-                                              auto invite = conv->conversation->generateInvitation(sent);
+                                              auto invite = conv->conversation->generateInvitation(sent, silent);
                                               lk.unlock();
                                               // convInfosMtx_ must be taken after releasing conv->mtx
                                               {
@@ -3910,10 +3911,10 @@ ConversationModule::Impl::inviteContactsToFeed(const std::shared_ptr<SyncedConve
             continue;
         // The same contact addition on different devices is the same invitation.
         auto sent = std::max(conv->info.created, contact.added);
-        auto& previous = conv->info.invited[uri];
-        if (previous >= sent)
+        if (auto previous = conv->info.invited.find(uri);
+            previous != conv->info.invited.end() && previous->second >= sent)
             continue;
-        previous = sent;
+        conv->info.setInvitation(uri, sent);
         invitations.emplace_back(std::move(uri), sent);
     }
     if (invitations.empty())

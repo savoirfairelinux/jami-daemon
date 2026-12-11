@@ -320,6 +320,8 @@ ConvInfoSerializationTest::testConvInfoMsgpackRoundtrip()
     info.members = {"alice", "bob"};
     info.parent = "parent-conversation";
     info.inviteAllContacts = true;
+    info.setInvitation("alice", info.created, true);
+    info.setInvitation("bob", info.created);
 
     auto out = repack<ConvInfo>(info);
     CPPUNIT_ASSERT(out.created == info.created);
@@ -328,10 +330,27 @@ ConvInfoSerializationTest::testConvInfoMsgpackRoundtrip()
     CPPUNIT_ASSERT(out.members == info.members);
     CPPUNIT_ASSERT_EQUAL(info.parent, out.parent);
     CPPUNIT_ASSERT(out.inviteAllContacts);
+    CPPUNIT_ASSERT(out.silentInvites.contains("alice"));
+    CPPUNIT_ASSERT(!out.silentInvites.contains("bob"));
     msgpack::zone zone;
     msgpack::object object(info, zone);
     CPPUNIT_ASSERT_EQUAL(info.parent, object.as<ConvInfo>().parent);
     CPPUNIT_ASSERT(object.as<ConvInfo>().inviteAllContacts);
+    CPPUNIT_ASSERT(object.as<ConvInfo>().silentInvites.contains("alice"));
+
+    ConvInfo legacySnapshot;
+    legacySnapshot.setInvitation("alice", info.created);
+    CPPUNIT_ASSERT(!out.mergeInvitations(legacySnapshot));
+    CPPUNIT_ASSERT(out.silentInvites.contains("alice"));
+    CPPUNIT_ASSERT(legacySnapshot.mergeInvitations(info));
+    CPPUNIT_ASSERT(legacySnapshot.silentInvites.contains("alice"));
+
+    ConvInfo newer;
+    newer.setInvitation("alice", info.removed);
+    CPPUNIT_ASSERT(out.mergeInvitations(newer));
+    CPPUNIT_ASSERT(out.invited.at("alice") == info.removed);
+    CPPUNIT_ASSERT(!out.silentInvites.contains("alice"));
+    CPPUNIT_ASSERT(!out.mergeInvitations(info));
 }
 
 void
@@ -343,6 +362,7 @@ ConvInfoSerializationTest::testConvInfoJson()
     info.members = {"alice"};
     info.parent = "parent-conversation";
     info.inviteAllContacts = true;
+    info.setInvitation("alice", info.created, true);
 
     // Round-trip via JSON preserves ms
     ConvInfo fromJson(info.toJson());
@@ -350,6 +370,8 @@ ConvInfoSerializationTest::testConvInfoJson()
     CPPUNIT_ASSERT(fromJson.removed == info.removed);
     CPPUNIT_ASSERT_EQUAL(info.parent, fromJson.parent);
     CPPUNIT_ASSERT(fromJson.inviteAllContacts);
+    CPPUNIT_ASSERT(fromJson.silentInvites.contains("alice"));
+    CPPUNIT_ASSERT(fromJson.invited.at("alice") == info.created);
 
     // Legacy JSON (seconds only, e.g. an old account archive) still loads
     Json::Value legacy;
@@ -402,13 +424,28 @@ ConvInfoSerializationTest::testRequestMsgpackRoundtrip()
     ConversationRequest req;
     req.conversationId = "conv1";
     req.from = "alice";
-    req.metadatas = {{"title", "test"}};
+    req.metadatas = {{"title", "test"}, {"mode", std::to_string(static_cast<int>(ConversationMode::FEED))}};
     req.received = timePointFromMilliseconds(1700000001123);
+    req.silent = true;
 
     auto out = repack<ConversationRequest>(req);
     CPPUNIT_ASSERT(out.received == req.received);
     CPPUNIT_ASSERT(out.declined == req.declined);
     CPPUNIT_ASSERT(out.metadatas == req.metadatas);
+    CPPUNIT_ASSERT(out.silent);
+    msgpack::zone zone;
+    CPPUNIT_ASSERT(msgpack::object(req, zone).as<ConversationRequest>().silent);
+    CPPUNIT_ASSERT_EQUAL(std::string("true"), out.toMap().at("silent"));
+
+    auto json = out.toJson();
+    CPPUNIT_ASSERT(ConversationRequest(json).silent);
+    json["silent"] = "true";
+    json["metadatas"]["silent"] = "true";
+    auto invalid = ConversationRequest(json).toMap();
+    CPPUNIT_ASSERT(!invalid.contains("silent"));
+    json["silent"] = true;
+    json["metadatas"]["mode"] = "0";
+    CPPUNIT_ASSERT(!ConversationRequest(json).silent);
 }
 
 void

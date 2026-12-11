@@ -80,6 +80,7 @@ struct SwarmMessage
 
   // Member management
   void addConversationMember(const std::string& accountId, const std::string& conversationId, const std::string& contactUri);
+  void addConversationMemberWithOptions(const std::string& accountId, const std::string& conversationId, const std::string& contactUri, bool silent);
   void removeConversationMember(const std::string& accountId, const std::string& conversationId, const std::string& contactUri);
   std::vector<std::map<std::string, std::string>> getConversationMembers(const std::string& accountId, const std::string& conversationId);
   std::vector<std::string> getConversationPermissions(const std::string& accountId, const std::string& conversationId);

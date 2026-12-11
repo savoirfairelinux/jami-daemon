@@ -95,6 +95,11 @@ LIBJAMI_PUBLIC std::map<std::string, std::string> getConversationPreferences(con
 LIBJAMI_PUBLIC void addConversationMember(const std::string& accountId,
                                           const std::string& conversationId,
                                           const std::string& contactUri);
+// For feed invitations, silent requests suppression of recipient alerts.
+LIBJAMI_PUBLIC void addConversationMemberWithOptions(const std::string& accountId,
+                                                     const std::string& conversationId,
+                                                     const std::string& contactUri,
+                                                     bool silent);
 LIBJAMI_PUBLIC void removeConversationMember(const std::string& accountId,
                                              const std::string& conversationId,
                                              const std::string& contactUri);

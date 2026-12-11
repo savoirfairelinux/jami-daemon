@@ -2265,6 +2265,16 @@
             <arg type="s" name="contactUri" direction="in"/>
         </method>
 
+        <method name="addConversationMemberWithOptions" tp:name-for-bindings="addConversationMemberWithOptions">
+            <tp:docstring>
+               Add a member to a conversation. For feed invitations, silent requests suppression of recipient alerts.
+            </tp:docstring>
+            <arg type="s" name="accountId" direction="in"/>
+            <arg type="s" name="conversationId" direction="in"/>
+            <arg type="s" name="contactUri" direction="in"/>
+            <arg type="b" name="silent" direction="in"/>
+        </method>
+
         <method name="removeConversationMember" tp:name-for-bindings="removeConversationMember">
             <tp:added version="10.0.0"/>
             <tp:docstring>

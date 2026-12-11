@@ -690,6 +690,14 @@ public:
         libjami::removeConversationMember(accountId, conversationId, contactUri);
     }
 
+    void addConversationMemberWithOptions(const std::string& accountId,
+                                          const std::string& conversationId,
+                                          const std::string& contactUri,
+                                          const bool& silent) override
+    {
+        libjami::addConversationMemberWithOptions(accountId, conversationId, contactUri, silent);
+    }
+
     std::vector<std::map<std::string, std::string>> getConversationMembers(const std::string& accountId,
                                                                            const std::string& conversationId)
     {

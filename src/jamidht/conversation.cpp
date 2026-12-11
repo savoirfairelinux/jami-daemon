@@ -104,6 +104,39 @@ ConvInfo::ConvInfo(const Json::Value& json)
         for (const auto& uri : invitedJson.getMemberNames())
             invited[uri] = timePointFromMilliseconds(invitedJson[uri].asLargestInt());
     }
+    if (const auto& peers = json[ConversationMapKeys::SILENT_INVITES]; peers.isArray()) {
+        for (const auto& peer : peers) {
+            if (peer.isString() && invited.contains(peer.asString()))
+                silentInvites.insert(peer.asString());
+        }
+    }
+}
+
+void
+ConvInfo::setInvitation(const std::string& uri, TimePoint sent, bool silent)
+{
+    invited[uri] = sent;
+    if (silent)
+        silentInvites.insert(uri);
+    else
+        silentInvites.erase(uri);
+}
+
+bool
+ConvInfo::mergeInvitations(const ConvInfo& other)
+{
+    bool changed = false;
+    for (const auto& [uri, sent] : other.invited) {
+        const auto previous = invited.find(uri);
+        const bool silent = other.silentInvites.contains(uri);
+        // Prefer silence for the same invitation if an older device lost the flag.
+        if (previous == invited.end() || sent > previous->second
+            || (sent == previous->second && silent && !silentInvites.contains(uri))) {
+            setInvitation(uri, sent, silent);
+            changed = true;
+        }
+    }
+    return changed;
 }
 
 Json::Value
@@ -138,6 +171,8 @@ ConvInfo::toJson() const
             invitedJson[uri] = Json::Int64(toMillisecondsSinceEpoch(t));
         json[ConversationMapKeys::INVITED] = std::move(invitedJson);
     }
+    for (const auto& uri : silentInvites)
+        json[ConversationMapKeys::SILENT_INVITES].append(uri);
     return json;
 }
 
@@ -150,6 +185,7 @@ ConvInfo::msgpack_unpack(const msgpack::object& o)
     std::optional<int64_t> createdMs, removedMs, erasedMs;
     std::map<std::string, int64_t> invitedMs;
     inviteAllContacts = false;
+    silentInvites.clear();
     for (uint32_t i = 0; i < o.via.map.size; ++i) {
         const auto& kv = o.via.map.ptr[i];
         if (kv.key.type != msgpack::type::STR)
@@ -181,6 +217,8 @@ ConvInfo::msgpack_unpack(const msgpack::object& o)
             kv.val.convert(invitedMs);
         else if (key == ConversationMapKeys::INVITE_ALL_CONTACTS)
             kv.val.convert(inviteAllContacts);
+        else if (key == ConversationMapKeys::SILENT_INVITES)
+            kv.val.convert(silentInvites);
     }
     created = resolveTimePoint(createdMs, createdSec);
     removed = resolveTimePoint(removedMs, removedSec);
@@ -188,6 +226,7 @@ ConvInfo::msgpack_unpack(const msgpack::object& o)
     invited.clear();
     for (const auto& [uri, ms] : invitedMs)
         invited[uri] = timePointFromMilliseconds(ms);
+    std::erase_if(silentInvites, [this](const auto& uri) { return !invited.contains(uri); });
 }
 
 void
@@ -227,7 +266,9 @@ ConvInfo::msgpack_object(msgpack::object* o, msgpack::zone& z) const
                                    ConversationMapKeys::INVITED,
                                    invitedMs,
                                    ConversationMapKeys::INVITE_ALL_CONTACTS,
-                                   inviteAllContacts)
+                                   inviteAllContacts,
+                                   ConversationMapKeys::SILENT_INVITES,
+                                   silentInvites)
         .msgpack_object(o, z);
 }
 
@@ -242,6 +283,8 @@ ConversationRequest::ConversationRequest(const Json::Value& json)
     for (const auto& member : md.getMemberNames()) {
         metadatas.emplace(member, md[member].asString());
     }
+    const auto& flag = json[ConversationMapKeys::SILENT];
+    silent = mode() == ConversationMode::FEED && flag.isBool() && flag.asBool();
 }
 
 Json::Value
@@ -252,6 +295,8 @@ ConversationRequest::toJson() const
     json[ConversationMapKeys::FROM] = from;
     json[ConversationMapKeys::RECEIVED] = Json::Int64(toSecondsSinceEpoch(received));
     json[ConversationMapKeys::RECEIVED_MS] = Json::Int64(toMillisecondsSinceEpoch(received));
+    if (silent)
+        json[ConversationMapKeys::SILENT] = true;
     if (declined != TimePoint {}) {
         json[ConversationMapKeys::DECLINED] = Json::Int64(toSecondsSinceEpoch(declined));
         json[ConversationMapKeys::DECLINED_MS] = Json::Int64(toMillisecondsSinceEpoch(declined));
@@ -266,6 +311,10 @@ std::map<std::string, std::string>
 ConversationRequest::toMap() const
 {
     auto result = metadatas;
+    if (silent && mode() == ConversationMode::FEED)
+        result[ConversationMapKeys::SILENT] = "true";
+    else
+        result.erase(ConversationMapKeys::SILENT);
     result[ConversationMapKeys::ID] = conversationId;
     result[ConversationMapKeys::FROM] = from;
     if (declined != TimePoint {})
@@ -281,6 +330,7 @@ ConversationRequest::msgpack_unpack(const msgpack::object& o)
         throw msgpack::type_error();
     int64_t receivedSec = 0, declinedSec = 0;
     std::optional<int64_t> receivedMs, declinedMs;
+    silent = false;
     for (uint32_t i = 0; i < o.via.map.size; ++i) {
         const auto& kv = o.via.map.ptr[i];
         if (kv.key.type != msgpack::type::STR)
@@ -300,9 +350,12 @@ ConversationRequest::msgpack_unpack(const msgpack::object& o)
             receivedMs = kv.val.as<int64_t>();
         else if (key == ConversationMapKeys::DECLINED_MS)
             declinedMs = kv.val.as<int64_t>();
+        else if (key == ConversationMapKeys::SILENT && kv.val.type == msgpack::type::BOOLEAN)
+            silent = kv.val.as<bool>();
     }
     received = resolveTimePoint(receivedMs, receivedSec);
     declined = resolveTimePoint(declinedMs, declinedSec);
+    silent = silent && mode() == ConversationMode::FEED;
 }
 
 void
@@ -325,7 +378,9 @@ ConversationRequest::msgpack_object(msgpack::object* o, msgpack::zone& z) const
                                    ConversationMapKeys::RECEIVED_MS,
                                    receivedMs,
                                    ConversationMapKeys::DECLINED_MS,
-                                   declinedMs)
+                                   declinedMs,
+                                   ConversationMapKeys::SILENT,
+                                   silent)
         .msgpack_object(o, z);
 }
 
@@ -2954,7 +3009,7 @@ Conversation::sync(const std::string& member, const std::string& deviceId, OnPul
 }
 
 std::map<std::string, std::string>
-Conversation::generateInvitation(TimePoint sent) const
+Conversation::generateInvitation(TimePoint sent, bool silent) const
 {
     // Invite the new member to the conversation
     Json::Value root;
@@ -2969,6 +3024,8 @@ Conversation::generateInvitation(TimePoint sent) const
     root[ConversationMapKeys::CONVERSATIONID] = id();
     root[ConversationMapKeys::RECEIVED] = Json::Int64(toSecondsSinceEpoch(sent));
     root[ConversationMapKeys::RECEIVED_MS] = Json::Int64(toMillisecondsSinceEpoch(sent));
+    if (silent)
+        root[ConversationMapKeys::SILENT] = true;
     return {{"application/invite+json", json::toString(root)}};
 }
 
