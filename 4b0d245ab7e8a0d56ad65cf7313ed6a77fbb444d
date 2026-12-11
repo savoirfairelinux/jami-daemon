@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "4bfd0780_b3ea18dd",
+        "filename": "src/jamidht/conversation.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 220,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-11T22:04:58Z",
+      "side": 1,
+      "message": "[warning] Line 220: 🟡 `ConvInfo::msgpack_unpack` directly `convert`s `silentInvites` without validating the msgpack type/content first. Because this field is synchronized from peers, a malformed payload can raise `msgpack::type_error` and abort processing of an otherwise recoverable sync item. Parse this field defensively (check for ARRAY, validate each element is a string, and ignore/log invalid entries) to avoid remote-triggered deserialization failures.",
+      "revId": "4b0d245ab7e8a0d56ad65cf7313ed6a77fbb444d",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
