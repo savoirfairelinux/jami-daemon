@@ -1,0 +1,26 @@
+--- a/drng/src/meson.build
++++ b/drng/src/meson.build
+@@ -112,6 +112,6 @@
+ 	      get_option('seedsource') == 'cpu')
+ 		src += files([ 'seeded_rng_cpu.c' ])
+ 	else
+-		if (host_machine.system() == 'linux')
++		if host_machine.system() in ['linux', 'android']
+ 			src += files([ 'seeded_rng_linux.c' ])
+ 		endif
+--- a/drng/src/seeded_rng_linux.h
++++ b/drng/src/seeded_rng_linux.h
+@@ -28,7 +28,12 @@
++/* Android's libc did not expose getrandom until API 28. */
++#if defined(__ANDROID__) && __ANDROID_API__ < 28
++#undef USE_GLIBC_GETRANDOM
++#endif
++
+ #ifdef USE_GLIBC_GETRANDOM
+ #include <sys/random.h>
+ #else
+-#define _GNU_SOURCE
+ #include <unistd.h>
++#include <linux/random.h>
+ #include <sys/syscall.h>
+ #endif

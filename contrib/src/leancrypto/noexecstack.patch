@@ -1,0 +1,15 @@
+--- a/meson.build
++++ b/meson.build
+@@ -549,6 +549,12 @@
+ 	add_project_link_arguments('-Wl,-z,now', language : 'c')
+ endif
+ 
++# Static library consumers do not inherit the link argument below: mark the
++# assembler objects themselves as not requiring an executable stack.
++if host_machine.system() in ['linux', 'android']
++	add_global_arguments('-Wa,--noexecstack', language : 'c')
++endif
++
+ if (host_machine.system() == 'linux')
+ 	add_project_link_arguments('-Wl,-z,noexecstack', language : 'c')
+ endif

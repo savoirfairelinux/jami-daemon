@@ -10,7 +10,7 @@ ifeq ($(call need_pkg,"gnutls >= 3.7.4"),)
 PKGS_FOUND += gnutls
 endif
 
-DEPS_gnutls = nettle gmp iconv zlib libtasn1
+DEPS_gnutls = nettle gmp iconv zlib libtasn1 leancrypto
 
 $(TARBALLS)/gnutls-$(GNUTLS_VERSION).tar.xz:
 	$(call download,$(GNUTLS_URL))
@@ -41,6 +41,7 @@ GNUTLS_CONF := \
 	--without-idn \
 	--without-brotli \
 	--without-zstd \
+	--with-leancrypto \
 	$(HOSTCONF)
 
 ifdef HAVE_IOS
