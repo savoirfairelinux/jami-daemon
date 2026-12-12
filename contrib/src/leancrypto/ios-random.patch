@@ -1,0 +1,44 @@
+--- a/drng/src/seeded_rng_darwin.c
++++ b/drng/src/seeded_rng_darwin.c
+@@ -17,13 +17,21 @@
+  * DAMAGE.
+  */
+ 
++#include <TargetConditionals.h>
++/* The iOS SDK does not provide getentropy. */
++#if TARGET_OS_IPHONE
++#include <CommonCrypto/CommonCryptoError.h>
++#include <CommonCrypto/CommonRandom.h>
++#else
+ #include <sys/random.h>
++#endif
+ 
+ #include "ext_headers_internal.h"
+ #include "lc_memcpy_secure.h"
+ #include "math_helper.h"
+ #include "seeded_rng.h"
+ 
++#if !TARGET_OS_IPHONE
+ static inline ssize_t __getentropy(uint8_t *buffer, size_t bufferlen)
+ {
+ 	ssize_t ret, totallen = 0;
+@@ -44,10 +52,19 @@
+ 
+ 	return totallen;
+ }
++#endif
+ 
+ ssize_t get_full_entropy(uint8_t *buffer, size_t bufferlen)
+ {
++#if TARGET_OS_IPHONE
++	if (bufferlen > INT_MAX)
++		return -EINVAL;
++	if (CCRandomGenerateBytes(buffer, bufferlen) != kCCSuccess)
++		return -EIO;
++	return (ssize_t)bufferlen;
++#else
+ 	return __getentropy(buffer, bufferlen);
++#endif
+ }
+ 
+ void seeded_rng_noise_fini(void)

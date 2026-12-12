@@ -1,0 +1,20 @@
+--- a/meson.build
++++ b/meson.build
+@@ -1147,7 +1147,7 @@
+ # meson under Windows does not resolve the script directory properly - thus
+ # under Windows the convenience include file of leancrypto.h is not yet
+ # available
+-if (host_machine.system() != 'windows')
++if (build_machine.system() != 'windows')
+ 	run_command(header_script,
+ 		    autogen_header,
+ 		    leancrypto_header_subdir,
+@@ -1369,7 +1369,7 @@
+ 				include_directories: include_dirs)
+ 
+ install_headers(include_files, subdir: leancrypto_header_subdir)
+-if (host_machine.system() != 'windows')
++if (build_machine.system() != 'windows')
+ 	# TODO: reenable
+ 	install_headers(autogen_header)
+ endif
