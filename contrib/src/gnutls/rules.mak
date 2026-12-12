@@ -1,6 +1,6 @@
 # GnuTLS
 
-GNUTLS_VERSION := 3.8.13
+GNUTLS_VERSION := 3.8.14
 PKG_CPE += cpe:2.3:a:gnu:gnutls:$(GNUTLS_VERSION):*:*:*:*:*:*:*
 GNUTLS_URL := https://www.gnupg.org/ftp/gcrypt/gnutls/v3.8/gnutls-$(GNUTLS_VERSION).tar.xz
 
@@ -10,7 +10,7 @@ ifeq ($(call need_pkg,"gnutls >= 3.7.4"),)
 PKGS_FOUND += gnutls
 endif
 
-DEPS_gnutls = nettle gmp iconv zlib
+DEPS_gnutls = nettle gmp iconv zlib libtasn1
 
 $(TARBALLS)/gnutls-$(GNUTLS_VERSION).tar.xz:
 	$(call download,$(GNUTLS_URL))
@@ -23,7 +23,6 @@ gnutls: gnutls-$(GNUTLS_VERSION).tar.xz .sum-gnutls
 ifndef HAVE_IOS
 	$(APPLY) $(SRC)/gnutls/mac-keychain-lookup.patch
 endif
-	$(call pkg_static,"lib/gnutls.pc.in")
 	$(UPDATE_AUTOCONFIG)
 	$(MOVE)
 
@@ -34,7 +33,6 @@ GNUTLS_CONF := \
 	--without-p11-kit \
 	--disable-cxx \
 	--disable-srp-authentication \
-	--with-included-libtasn1 \
 	--with-included-unistring \
 	--disable-openssl-compatibility \
 	--disable-guile \
@@ -71,4 +69,5 @@ endif
 endif
 	cd $</gl && $(MAKE) install
 	cd $</lib && $(MAKE) install
+	$(SRC)/pkg-static.sh "$(PREFIX)/lib/pkgconfig/gnutls.pc"
 	touch $@
