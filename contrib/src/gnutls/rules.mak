@@ -43,6 +43,11 @@ GNUTLS_CONF := \
 	--without-zstd \
 	$(HOSTCONF)
 
+ifdef HAVE_ANDROID
+DEPS_gnutls += leancrypto
+GNUTLS_CONF += --with-leancrypto
+endif
+
 ifdef HAVE_IOS
 GNUTLS_CONF += --disable-hardware-acceleration
 endif
