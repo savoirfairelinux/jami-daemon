@@ -64,6 +64,7 @@ pjproject: pjproject-$(PJPROJECT_VERSION).tar.gz .sum-pjproject $(wildcard $(SRC
 	$(APPLY) $(SRC)/pjproject/0005-sdp-limits.patch
 ifdef HAVE_ANDROID
 	$(APPLY) $(SRC)/pjproject/0001-android.patch
+	$(APPLY) $(SRC)/pjproject/0006-android-gnutls-transport-callbacks.patch
 endif
 ifdef HAVE_IOS
 	$(APPLY) $(SRC)/pjproject/0003-disable-ios-pointtopoint.patch
