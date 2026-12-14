@@ -227,6 +227,8 @@ private:
     void genericNackRetransmitsRtp();
     void missingNackPacketRequestsKeyframe();
     void transportCcFeedbackPreservesUnreportedPackets();
+    void transportCcReportKeepsReceiveDeltaWithoutSendHistory();
+    void transportCcReportUnwrapsReferenceTime();
     void stoppedReadIsCancelled();
     void rtcpWaitWakesOncePerReport();
 
@@ -243,6 +245,8 @@ private:
     CPPUNIT_TEST(genericNackRetransmitsRtp);
     CPPUNIT_TEST(missingNackPacketRequestsKeyframe);
     CPPUNIT_TEST(transportCcFeedbackPreservesUnreportedPackets);
+    CPPUNIT_TEST(transportCcReportKeepsReceiveDeltaWithoutSendHistory);
+    CPPUNIT_TEST(transportCcReportUnwrapsReferenceTime);
     CPPUNIT_TEST(stoppedReadIsCancelled);
     CPPUNIT_TEST(rtcpWaitWakesOncePerReport);
     CPPUNIT_TEST_SUITE_END();
@@ -670,6 +674,109 @@ RtcpCryptoTest::missingNackPacketRequestsKeyframe()
     remoteRtcp.sendTo(localRtcpPort, genericNack(42));
     CPPUNIT_ASSERT(avio_read_partial(ioHandle->getContext(), buffer.data(), static_cast<int>(buffer.size())) > 0);
     CPPUNIT_ASSERT_EQUAL(1u, keyframeRequests.load());
+}
+
+void
+RtcpCryptoTest::transportCcReportKeepsReceiveDeltaWithoutSendHistory()
+{
+    UdpSocket remoteRtp;
+    UdpSocket remoteRtcp;
+    const auto localRtpPort = reserveEphemeralPort();
+    const auto localRtcpPort = reserveEphemeralPort();
+    SocketPair socketPair(dhtnet::IpAddr {fmt::format("127.0.0.1:{}", remoteRtp.port())},
+                          dhtnet::IpAddr {fmt::format("127.0.0.1:{}", remoteRtcp.port())},
+                          localRtpPort,
+                          localRtcpPort);
+    socketPair.setTransportCcExtension(3, 3);
+    socketPair.setReadBlockingMode(true);
+    std::unique_ptr<MediaIOHandle> ioHandle {socketPair.createIOContext(1500)};
+
+    // Transport-wide sequence numbers 0 to 3.
+    for (uint16_t sequence = 0; sequence < 4; ++sequence) {
+        const auto packet = rtpPacket(sequence);
+        avio_write(ioHandle->getContext(), packet.data(), static_cast<int>(packet.size()));
+        avio_flush(ioHandle->getContext());
+        remoteRtp.receive();
+    }
+
+    const auto deliverFeedback = [&](TransportCcFeedback feedback) {
+        feedback.senderSsrc = 0x55667788;
+        feedback.mediaSsrc = 0x11223344;
+        feedback.referenceTime = 100;
+        remoteRtcp.sendTo(localRtcpPort, createTransportCcFeedbackPacket(feedback));
+        std::vector<uint8_t> buffer(2048);
+        CPPUNIT_ASSERT(avio_read_partial(ioHandle->getContext(), buffer.data(), static_cast<int>(buffer.size())) > 0);
+    };
+
+    // 1 is reported lost, which consumes the send history of 0 to 2.
+    TransportCcFeedback first;
+    first.baseSequenceNumber = 0;
+    first.packets = {{0, TransportCcPacketStatus::SmallDelta, 4},
+                     {1, TransportCcPacketStatus::NotReceived, 0},
+                     {2, TransportCcPacketStatus::SmallDelta, 8}};
+    deliverFeedback(first);
+
+    // 1 then arrives late and the receiver reports it again ahead of 3.
+    TransportCcFeedback second;
+    second.feedbackPacketCount = 1;
+    second.baseSequenceNumber = 1;
+    second.packets = {{1, TransportCcPacketStatus::SmallDelta, 40},
+                      {2, TransportCcPacketStatus::NotReceived, 0},
+                      {3, TransportCcPacketStatus::SmallDelta, 20}};
+    deliverFeedback(second);
+
+    const auto reports = socketPair.getRtcpTransportCcReports();
+    CPPUNIT_ASSERT_EQUAL(size_t(2), reports.size());
+    const auto& report = reports.back();
+    CPPUNIT_ASSERT_EQUAL(size_t(2), report.missingSendHistoryPackets);
+    CPPUNIT_ASSERT_EQUAL(size_t(1), report.packets.size());
+    CPPUNIT_ASSERT_EQUAL(uint16_t(3), report.packets.front().sequenceNumber);
+    CPPUNIT_ASSERT_EQUAL(int64_t(100) * 64000 + (40 + 20) * TRANSPORT_CC_DELTA_UNIT_US,
+                         report.packets.front().receiveTimeOffsetUs);
+}
+
+void
+RtcpCryptoTest::transportCcReportUnwrapsReferenceTime()
+{
+    UdpSocket remoteRtp;
+    UdpSocket remoteRtcp;
+    const auto localRtpPort = reserveEphemeralPort();
+    const auto localRtcpPort = reserveEphemeralPort();
+    SocketPair socketPair(dhtnet::IpAddr {fmt::format("127.0.0.1:{}", remoteRtp.port())},
+                          dhtnet::IpAddr {fmt::format("127.0.0.1:{}", remoteRtcp.port())},
+                          localRtpPort,
+                          localRtcpPort);
+    socketPair.setTransportCcExtension(3, 3);
+    socketPair.setReadBlockingMode(true);
+    std::unique_ptr<MediaIOHandle> ioHandle {socketPair.createIOContext(1500)};
+
+    for (uint16_t sequence = 0; sequence < 3; ++sequence) {
+        const auto packet = rtpPacket(sequence);
+        avio_write(ioHandle->getContext(), packet.data(), static_cast<int>(packet.size()));
+        avio_flush(ioHandle->getContext());
+        remoteRtp.receive();
+    }
+
+    // The 24-bit, 64 ms reference time wraps between the feedback for 1 and 2, which is reordered.
+    for (const auto& [sequence, referenceTime] :
+         {std::pair {uint16_t(0), 0xfffffeu}, std::pair {uint16_t(2), 0x000000u}, std::pair {uint16_t(1), 0xffffffu}}) {
+        TransportCcFeedback feedback;
+        feedback.senderSsrc = 0x55667788;
+        feedback.mediaSsrc = 0x11223344;
+        feedback.baseSequenceNumber = sequence;
+        feedback.referenceTime = referenceTime;
+        feedback.feedbackPacketCount = static_cast<uint8_t>(sequence);
+        feedback.packets = {{sequence, TransportCcPacketStatus::SmallDelta, 0}};
+        remoteRtcp.sendTo(localRtcpPort, createTransportCcFeedbackPacket(feedback));
+        std::vector<uint8_t> buffer(2048);
+        CPPUNIT_ASSERT(avio_read_partial(ioHandle->getContext(), buffer.data(), static_cast<int>(buffer.size())) > 0);
+    }
+
+    std::vector<int64_t> receiveTimesUs;
+    for (const auto& report : socketPair.getRtcpTransportCcReports())
+        receiveTimesUs.push_back(report.packets.at(0).receiveTimeOffsetUs);
+    CPPUNIT_ASSERT(receiveTimesUs
+                   == (std::vector<int64_t> {0xfffffeLL * 64000, 0x1000000LL * 64000, 0xffffffLL * 64000}));
 }
 
 void
