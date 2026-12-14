@@ -413,7 +413,8 @@ private:
     // Requires callMutex_ and the dialog lock.
     bool isPendingReinviteLocked(pj_int32_t cseq) const;
     // Answers only the matching pending re-INVITE when a CSeq is supplied.
-    void rejectPendingReinviteLocked(std::optional<pj_int32_t> cseq = std::nullopt);
+    void rejectPendingReinviteLocked(std::optional<pj_int32_t> cseq = std::nullopt,
+                                     int statusCode = PJSIP_SC_REQUEST_PENDING);
     void requestIceRestart(const std::shared_ptr<SipTransport>& transport);
     void sendRecoveryProbeLocked(const std::shared_ptr<SipTransport>& transport);
     void scheduleRecoveryProbeLocked();
