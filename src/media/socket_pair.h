@@ -314,6 +314,8 @@ private:
 
     std::shared_ptr<PacketState> packetState_;
     std::shared_ptr<BundleContext> bundleContext_;
+    // Standalone ICE also uses a BundleContext; only a shared one carries several streams.
+    bool sharedBundle_ {false};
 
     int rtpHandle_ {-1};
     int rtcpHandle_ {-1};
@@ -342,7 +344,6 @@ private:
     std::list<rtcpRRHeader> listRtcpRRHeader_;
     std::list<rtcpREMBHeader> listRtcpREMBHeader_;
     std::list<TransportCcFeedback> listRtcpTransportCc_;
-    std::list<TransportCcReport> listRtcpTransportCcReports_;
     std::mutex rtcpInfo_mutex_;
     bool rtcpReceivedSinceLastWait_ {false};
     std::condition_variable cvRtcpPacketReadyToRead_;
