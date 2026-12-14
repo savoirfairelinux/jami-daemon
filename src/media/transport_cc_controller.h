@@ -108,6 +108,13 @@ struct TransportCcControllerEstimate
     TransportCcFeedbackState feedbackState {TransportCcFeedbackState::Normal};
 };
 
+struct TransportCcDelayAnchor
+{
+    uint16_t sequenceNumber {};
+    int64_t sendTimeUs {};
+    int64_t receiveTimeUs {};
+};
+
 class TransportCcController
 {
 public:
@@ -183,6 +190,7 @@ private:
     bool hasMinAccumulatedDelay_ {false};
     size_t nextDelayTrendSampleIndex_ {};
     std::optional<int64_t> lastDelayTrendReceiveTimeUs_ {};
+    std::optional<TransportCcDelayAnchor> delayAnchor_ {};
     std::deque<AcknowledgedBitrateSample> acknowledgedBitrateWindow_ {};
     std::optional<int64_t> lastAcknowledgedBitrateReceiveTimeUs_ {};
     std::optional<uint8_t> lastFeedbackPacketCount_ {};
