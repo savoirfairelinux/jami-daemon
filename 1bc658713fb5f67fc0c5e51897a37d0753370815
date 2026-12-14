@@ -1,0 +1,72 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "3055e73f_24cb8837",
+        "filename": "src/sip/sdp.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 736,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-14T23:54:31Z",
+      "side": 1,
+      "message": "[info] Line 736: `validateRtcpMuxAnswer` is non-trivial and relies on indexing `offer-\u003emedia[i]` and `answer-\u003emedia[i]` by the same index. Add a short comment on the supported assumptions (media order is preserved per RFC 3264), and note that `validateLocalRtcpMuxPayloadTypes(answer)` rejects any unsafe PT in the answer even for media where mux was not negotiated; confirm this is only applied to mux media.",
+      "revId": "1bc658713fb5f67fc0c5e51897a37d0753370815",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "851e86da_56d1496e",
+        "filename": "src/sip/sdp.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 1996,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-14T23:54:31Z",
+      "side": 1,
+      "message": "[warning] Line 1996: In the active-session branch, `answer` is dereferenced (`answer-\u003emedia_count`) without a null check, and `counterpart-\u003emedia[i]` is used in the formats loop below without checking `i \u003c counterpart-\u003emedia_count`. If the answer session has fewer media than the offer, this reads out of bounds. Add bounds/null checks (the previous code guarded `i \u003c counterpart-\u003emedia_count`).",
+      "revId": "1bc658713fb5f67fc0c5e51897a37d0753370815",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "c420a591_bdec0a9e",
+        "filename": "src/sip/sdp.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 2051,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-14T23:54:31Z",
+      "side": 1,
+      "message": "[warning] Line 2051: The format filtering loop calls `pjmedia_sdp_neg_fmt_match` per offered format against every answer format, with pool allocation on each call (`memPool_`). This is O(n*m) and allocates from the long-lived pool on every getMediaDescriptions call. Consider a lighter-weight comparison, or a temporary pool.",
+      "revId": "1bc658713fb5f67fc0c5e51897a37d0753370815",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "ce40b65d_97f7b9ba",
+        "filename": "src/sip/sipcall.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 1647,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-14T23:54:31Z",
+      "side": 1,
+      "message": "[info] Line 1647: `startNegotiation(false)` is invoked in answer() only when `rtcpMuxEnabled_`; mux-only offers are rejected via processIncomingOffer, but a failed `processIncomingOffer` now hangs up even when `getRemoteSdpSession()` is non-null and previously the return value was ignored. Verify that hangup with 488 does not double-release resources or break the existing late-offer path.",
+      "revId": "1bc658713fb5f67fc0c5e51897a37d0753370815",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
