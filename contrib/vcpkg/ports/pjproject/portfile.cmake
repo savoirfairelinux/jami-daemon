@@ -2,10 +2,12 @@ vcpkg_check_linkage(ONLY_STATIC_LIBRARY)
 
 vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
-    REPO savoirfairelinux/pjproject
-    REF 48a63353a378e88a169551e265f33eae59ebd26c
-    SHA512 b5630241f996b49636bab38da6c9842d7db2143c87a6036530be4b3ffc824b7061b87797a64c5340c72d57b76c34f68ccba4747e13aaabfa5b2101a057e7c92f
-    HEAD_REF master
+    REPO pjsip/pjproject
+    REF bce9f5a79cd228101741559d1391748c0c5494aa
+    SHA512 484652553d9d30e0c72d459e5c6f584db0777c636ab48ef5d0315f7b4e4b0f20ea6b1dc1810e8ff06953c16577c67ed85fec1108ca437e393acde31e632bd865
+    PATCHES
+        ../../../src/pjproject/0000-sfl-delta.patch
+        ../../../src/pjproject/0005-sdp-limits.patch
 )
 
 # Jami config_site.h settings for Windows (THIRD_PARTY_MEDIA left out, unused
@@ -18,12 +20,9 @@ file(APPEND "${SOURCE_PATH}/pjlib/include/pj/config_site.h" [[
 #define PJ_OS_HAS_CHECK_STACK                   0
 #define PJ_HAS_SSL_SOCK                         1
 #define PJ_SSL_SOCK_IMP                         PJ_SSL_SOCK_IMP_GNUTLS
+/* vcpkg consumers link GnuTLS via libpjproject.pc, not libgnutls.lib. */
+#define PJ_AUTO_LINK_SSL_LIBS                   0
 ]])
-
-# The autolink pragma names libgnutls.lib; vcpkg's is gnutls.lib and
-# consumers get it from pkg-config (libpjproject.pc Requires.private: gnutls).
-vcpkg_replace_string("${SOURCE_PATH}/pjlib/src/pj/ssl_sock_gtls.c"
-    [[#  pragma comment( lib, "libgnutls")]] "")
 
 set(PJ_PROJECTS pjlib pjlib_util pjnath pjmedia pjmedia_codec pjsip_core pjsip_simple pjsip_ua pjsua_lib pjsua2_lib)
 list(JOIN PJ_PROJECTS "," PJ_TARGETS)
@@ -57,11 +56,19 @@ endforeach()
 file(REMOVE_RECURSE "${CURRENT_PACKAGES_DIR}/include/pj/compat/os_auto.h.in")
 file(REMOVE_RECURSE "${CURRENT_PACKAGES_DIR}/include/pj/config_site_sample.h.orig")
 
-file(STRINGS "${SOURCE_PATH}/version.mak" ver_lines REGEX "^export PJ_VERSION_(MAJOR|MINOR|REV) *:=")
+file(STRINGS "${SOURCE_PATH}/version.mak" ver_lines REGEX "^export PJ_VERSION_(MAJOR|MINOR|REV|SUFFIX)[ \t]*:=")
 foreach(line IN LISTS ver_lines)
-    string(REGEX MATCH "PJ_VERSION_([A-Z]+) *:= *([0-9]+)" _ "${line}")
+    string(REGEX MATCH "PJ_VERSION_([A-Z]+)[ \t]*:=[ \t]*([^ \t]*)" _ "${line}")
     set(PJ_VERSION_${CMAKE_MATCH_1} "${CMAKE_MATCH_2}")
 endforeach()
+if(NOT PJ_VERSION_MAJOR MATCHES "^[0-9]+$" OR NOT PJ_VERSION_MINOR MATCHES "^[0-9]+$")
+    message(FATAL_ERROR "Invalid pjproject version in ${SOURCE_PATH}/version.mak")
+endif()
+set(PJ_VERSION "${PJ_VERSION_MAJOR}.${PJ_VERSION_MINOR}")
+if(NOT "${PJ_VERSION_REV}" STREQUAL "")
+    string(APPEND PJ_VERSION ".${PJ_VERSION_REV}")
+endif()
+string(APPEND PJ_VERSION "${PJ_VERSION_SUFFIX}")
 
 set(PJ_LIBS "-lpjsua2-lib -lpjsua-lib -lpjsip-ua -lpjsip-simple -lpjsip-core -lpjmedia-codec -lpjmedia -lpjnath -lpjlib-util -lpjlib")
 set(PJ_SYSLIBS "-lws2_32 -liphlpapi -lole32 -ldsound -ldxguid -lnetapi32 -lmswsock -lwinmm -lodbc32 -lodbccp32")
@@ -84,7 +91,7 @@ includedir=\${prefix}/${inc_up}include
 Name: libpjproject
 Description: Multimedia communication library
 URL: http://www.pjsip.org
-Version: ${PJ_VERSION_MAJOR}.${PJ_VERSION_MINOR}.${PJ_VERSION_REV}
+Version: ${PJ_VERSION}
 Requires.private: gnutls
 Libs: -L\${libdir} ${PJ_LIBS}
 Libs.private: ${PJ_SYSLIBS}
