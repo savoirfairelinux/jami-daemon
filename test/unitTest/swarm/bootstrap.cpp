@@ -22,6 +22,7 @@
 #include <condition_variable>
 #include <msgpack.hpp>
 #include <filesystem>
+#include <future>
 
 #include "../../test_runner.h"
 #include "account_const.h"
@@ -76,6 +77,7 @@ private:
     void testBootstrapNeverNewDevice();
     void testBootstrapCompat();
     void testBootstrapAfterReactivation();
+    void testSwarmMaintenancePushPolicy();
     void testKeepTrackingOnlyPeer();
 
     CPPUNIT_TEST_SUITE(BootstrapTest);
@@ -84,6 +86,7 @@ private:
     CPPUNIT_TEST(testBootstrapNeverNewDevice);
     CPPUNIT_TEST(testBootstrapCompat);
     CPPUNIT_TEST(testBootstrapAfterReactivation);
+    CPPUNIT_TEST(testSwarmMaintenancePushPolicy);
     CPPUNIT_TEST(testKeepTrackingOnlyPeer);
     CPPUNIT_TEST_SUITE_END();
 };
@@ -415,6 +418,90 @@ BootstrapTest::testBootstrapAfterReactivation()
 
     CPPUNIT_ASSERT(
         cv.wait_for(lk, 60s, [&]() { return aliceData.bootstrap == Conversation::BootstrapStatus::SUCCESS; }));
+}
+
+static void
+checkPushPriority(JamiAccount& alice, JamiAccount& bob, const std::string& type, unsigned expected)
+{
+    // Use the accounts' policy on a private DHT. The priority is on the
+    // encrypted envelope stored by the bootstrap node, not the plaintext.
+    dht::DhtRunner bootstrap;
+    bootstrap.run(0);
+    auto localConfig = [&](JamiAccount& account) {
+        const auto source = account.connectionManager().getConfig();
+        auto config = std::make_shared<dhtnet::ConnectionManager::Config>();
+        config->id = source->id;
+        config->certStore = source->certStore;
+        config->factory = source->factory;
+        config->ioContext = source->ioContext;
+        config->cachePath = source->cachePath / "push-test";
+        config->maintenanceConnectionTypes = source->maintenanceConnectionTypes;
+        config->upnpEnabled = false;
+        config->dht = std::make_shared<dht::DhtRunner>();
+        config->dht->run(0, config->id);
+        config->dht->bootstrap("127.0.0.1", std::to_string(bootstrap.getBoundPort(AF_INET)));
+        return config;
+    };
+
+    dhtnet::ConnectionManager sender(localConfig(alice));
+    dhtnet::ConnectionManager receiver(localConfig(bob));
+    receiver.onICERequest([](const auto&) { return true; });
+    receiver.onChannelRequest([](const auto&, const auto&) { return true; });
+    receiver.dhtStarted();
+    sender.dhtStarted();
+
+    auto connected = std::make_shared<std::promise<bool>>();
+    auto result = connected->get_future();
+    sender.connectDevice(bob.identity().second,
+                         "swarm://priority",
+                         [connected](const auto& socket, const auto&) { connected->set_value(socket != nullptr); },
+                         {.connType = type});
+    CPPUNIT_ASSERT(result.wait_for(20s) == std::future_status::ready);
+    CPPUNIT_ASSERT(result.get());
+
+    const auto values = bootstrap.exportValues();
+    auto checkEnvelope = [&](const JamiAccount& peer, const std::string& pushType) {
+        const auto key = dht::InfoHash::get("peer:" + std::string(peer.currentDeviceId()));
+        std::vector<dht::Value> envelopes;
+        for (const auto& [hash, data] : values) {
+            if (hash != key)
+                continue;
+            auto packed = msgpack::unpack(reinterpret_cast<const char*>(data.data()), data.size());
+            for (const auto& record : packed.get().as<std::vector<std::vector<msgpack::object>>>())
+                envelopes.emplace_back(record.at(1));
+        }
+        CPPUNIT_ASSERT_EQUAL(size_t(1), envelopes.size());
+        CPPUNIT_ASSERT_EQUAL_MESSAGE(type, expected, envelopes.front().priority);
+        CPPUNIT_ASSERT_EQUAL(pushType, envelopes.front().pushType);
+    };
+    checkEnvelope(bob, type);
+    checkEnvelope(alice, "");
+}
+
+void
+BootstrapTest::testSwarmMaintenancePushPolicy()
+{
+    auto account = Manager::instance().getAccount<JamiAccount>(aliceData.accountId);
+    const auto config = account->connectionManager().getConfig();
+    CPPUNIT_ASSERT(config->isMaintenanceConnection("swarm-maintenance"));
+    for (const auto* type : {"",
+                             "audioCall",
+                             "videoCall",
+                             "application/invite",
+                             "application/invite+json",
+                             "application/im-gitmessage-id",
+                             "application/im-gitmessage-id/conversation",
+                             "sync",
+                             "swarm-maintenance/unknown"}) {
+        CPPUNIT_ASSERT_MESSAGE(type, !config->isMaintenanceConnection(type));
+    }
+
+    auto bob = Manager::instance().getAccount<JamiAccount>(bobData.accountId);
+    bob->certStore().pinCertificate(account->identity().second);
+    account->certStore().pinCertificate(bob->identity().second);
+    checkPushPriority(*account, *bob, "swarm-maintenance", 1);
+    checkPushPriority(*account, *bob, "application/im-gitmessage-id/conversation", 0);
+    checkPushPriority(*account, *bob, "", 0);
 }
 
 void

@@ -1,0 +1,2 @@
+# vcpkg applies this patch directly from a Windows checkout.
+maintenance-push.patch -text

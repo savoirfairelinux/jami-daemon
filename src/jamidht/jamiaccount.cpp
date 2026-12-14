@@ -120,6 +120,7 @@ namespace jami {
 static constexpr const char MIME_TYPE_IMDN[] {"message/imdn+xml"};
 static constexpr const char MIME_TYPE_PIDF[] {"application/pidf+xml"};
 static constexpr const char MIME_TYPE_INVITE_JSON[] {"application/invite+json"};
+static constexpr const char SWARM_MAINTENANCE[] {"swarm-maintenance"};
 static constexpr const char DEVICE_ID_PATH[] {"ring_device"};
 static constexpr auto TREATED_PATH = "treatedImMessages"sv;
 
@@ -2803,7 +2804,8 @@ JamiAccount::onConversationNeedSwarmSocket(const std::string& convId,
         DeviceId device(deviceId);
         auto swarmUri = fmt::format("swarm://{}", convId);
         dhtnet::ConnectDeviceOptions opts;
-        opts.connType = "";
+        // Routing-table maintenance is distinct from a new-message Git notification.
+        opts.connType = SWARM_MAINTENANCE;
         opts.noNewSocket = noNewSocket;
         opts.uniqueName = true;
         shared->connectionManager_->connectDevice(
@@ -5193,6 +5195,7 @@ JamiAccount::initConnectionManager()
         connectionManagerConfig->turnCache = turnCache_;
         connectionManagerConfig->rng = std::make_unique<std::mt19937_64>(dht::crypto::getDerivedRandomEngine(rand));
         connectionManagerConfig->legacyMode = dhtnet::LegacyMode::Disabled;
+        connectionManagerConfig->maintenanceConnectionTypes.insert(SWARM_MAINTENANCE);
         connectionManager_ = std::make_unique<dhtnet::ConnectionManager>(connectionManagerConfig);
         channelHandlers_[Uri::Scheme::SWARM] = std::make_unique<SwarmChannelHandler>(shared(),
                                                                                      *connectionManager_.get());
