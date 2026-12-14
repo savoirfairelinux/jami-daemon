@@ -76,6 +76,7 @@ private:
     void testBootstrapNeverNewDevice();
     void testBootstrapCompat();
     void testBootstrapAfterReactivation();
+    void testSwarmMaintenancePushPolicy();
     void testKeepTrackingOnlyPeer();
 
     CPPUNIT_TEST_SUITE(BootstrapTest);
@@ -84,6 +85,7 @@ private:
     CPPUNIT_TEST(testBootstrapNeverNewDevice);
     CPPUNIT_TEST(testBootstrapCompat);
     CPPUNIT_TEST(testBootstrapAfterReactivation);
+    CPPUNIT_TEST(testSwarmMaintenancePushPolicy);
     CPPUNIT_TEST(testKeepTrackingOnlyPeer);
     CPPUNIT_TEST_SUITE_END();
 };
@@ -415,6 +417,25 @@ BootstrapTest::testBootstrapAfterReactivation()
 
     CPPUNIT_ASSERT(
         cv.wait_for(lk, 60s, [&]() { return aliceData.bootstrap == Conversation::BootstrapStatus::SUCCESS; }));
+}
+
+void
+BootstrapTest::testSwarmMaintenancePushPolicy()
+{
+    auto account = Manager::instance().getAccount<JamiAccount>(aliceData.accountId);
+    const auto config = account->connectionManager().getConfig();
+    CPPUNIT_ASSERT(config->isMaintenanceConnection("swarm-maintenance"));
+    for (const auto* type : {"",
+                             "audioCall",
+                             "videoCall",
+                             "application/invite",
+                             "application/invite+json",
+                             "application/im-gitmessage-id",
+                             "application/im-gitmessage-id/conversation",
+                             "sync",
+                             "swarm-maintenance/unknown"}) {
+        CPPUNIT_ASSERT_MESSAGE(type, !config->isMaintenanceConnection(type));
+    }
 }
 
 void

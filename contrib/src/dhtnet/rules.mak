@@ -23,8 +23,9 @@ $(TARBALLS)/dhtnet-$(DHTNET_VERSION).tar.gz:
 	$(warning $@ not implemented)
 	touch $@
 
-dhtnet: dhtnet-$(DHTNET_VERSION).tar.gz
+dhtnet: dhtnet-$(DHTNET_VERSION).tar.gz $(SRC)/dhtnet/maintenance-push.patch
 	$(UNPACK)
+	$(APPLY) $(SRC)/dhtnet/maintenance-push.patch
 	$(MOVE)
 
 CMAKE_PKGS += dhtnet

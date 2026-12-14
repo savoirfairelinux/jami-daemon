@@ -1,0 +1,382 @@
+diff --git a/include/connectionmanager.h b/include/connectionmanager.h
+index c9b16fe..acd1193 100644
+--- a/include/connectionmanager.h
++++ b/include/connectionmanager.h
+@@ -28,10 +28,13 @@
+ #include <opendht/sockaddr.h>
+ #include <opendht/logger.h>
+
++#include <functional>
+ #include <memory>
+ #include <optional>
+-#include <vector>
++#include <set>
+ #include <string>
++#include <string_view>
++#include <vector>
+
+ namespace dhtnet {
+
+@@ -347,6 +350,14 @@ struct ConnectionManager::Config
+     std::unique_ptr<std::mt19937_64> rng;
+
+     LegacyMode legacyMode {LegacyMode::Disabled};
++
++    /// Connection types whose DHT requests and replies can tolerate delayed push delivery.
++    std::set<std::string, std::less<>> maintenanceConnectionTypes {};
++
++    bool isMaintenanceConnection(std::string_view type) const
++    {
++        return !type.empty() && maintenanceConnectionTypes.count(type) != 0;
++    }
+ };
+
+ } // namespace dhtnet
+\ No newline at end of file
+diff --git a/src/connectionmanager.cpp b/src/connectionmanager.cpp
+index d343a22..eb7b6b1 100644
+--- a/src/connectionmanager.cpp
++++ b/src/connectionmanager.cpp
+@@ -217,6 +217,14 @@ struct DeviceInfo
+
+     inline bool empty() const { return info.empty() && connecting.empty() && waiting.empty(); }
+
++    bool needsUrgentConnection(const ConnectionManager::Config& config, std::string_view type) const
++    {
++        return !connecting.empty() && !config.isMaintenanceConnection(type)
++               && std::all_of(connecting.begin(), connecting.end(), [&](const auto& entry) {
++                      return config.isMaintenanceConnection(entry.second.connType);
++                  });
++    }
++
+     dht::Value::Id newId(std::mt19937_64& rand, std::mutex& mtx) const
+     {
+         std::lock_guard lkr(mtx);
+@@ -269,17 +277,29 @@ struct DeviceInfo
+             // If sock is nullptr, execute if it's the last connecting operation
+             // If accepted is false, it means that underlying socket is OK, but channel is declined
+             if (!sock && connecting.empty() && accepted) {
+-                for (auto& [vid, cb] : waiting)
+-                    ret.emplace_back(std::move(cb));
+-                waiting.clear();
+-                for (auto& [vid, cb] : connecting)
+-                    ret.emplace_back(std::move(cb));
+-                connecting.clear();
++                for (auto it = waiting.begin(); it != waiting.end();) {
++                    if (it->second.requested) {
++                        ++it;
++                        continue;
++                    }
++                    ret.emplace_back(std::move(it->second));
++                    it = waiting.erase(it);
++                }
+             }
+         }
+         return ret;
+     }
+
++    std::vector<PendingCb> failNegotiation(dht::Value::Id vid)
++    {
++        // A different negotiation may already have sent this channel request.
++        // In that case only the winning socket owns its completion.
++        auto it = connecting.find(vid);
++        if (it == connecting.end() || it->second.requested)
++            return {};
++        return extractPendingOperations(vid, nullptr);
++    }
++
+     /*
+      * A socket failed. Return failure callbacks and reset operations that can be retried.
+      * Sets noNewSocket to true for retryable operations, because we should never open more than one socket
+@@ -289,40 +309,21 @@ struct DeviceInfo
+     {
+         std::vector<PendingCb> ret;
+         bool retry = false;
+-        if (ops.empty()) {
+-            return {ret, retry};
+-        }
+-        for (auto it = connecting.begin(); it != connecting.end();) {
+-            auto& [vid, cb] = *it;
+-            if (ops.find(vid) != ops.end()) {
+-                if (cb.requested && !cb.noNewSocket) {
+-                    cb.requested = false;
+-                    cb.noNewSocket = true;
+-                    retry = true;
+-                    ++it;
+-                } else {
+-                    ret.emplace_back(std::move(cb));
+-                    it = connecting.erase(it);
+-                }
+-            } else {
+-                ++it;
+-            }
+-        }
+-        for (auto it = waiting.begin(); it != waiting.end();) {
+-            auto& [vid, cb] = *it;
+-            if (ops.find(vid) != ops.end()) {
+-                if (cb.requested && !cb.noNewSocket) {
+-                    cb.requested = false;
+-                    cb.noNewSocket = true;
+-                    retry = true;
+-                    ++it;
+-                } else {
+-                    ret.emplace_back(std::move(cb));
+-                    it = waiting.erase(it);
+-                }
+-            } else {
+-                ++it;
+-            }
++        for (auto vid : ops) {
++            auto pending = connecting.extract(vid);
++            if (!pending)
++                pending = waiting.extract(vid);
++            if (!pending)
++                continue;
++            auto& cb = pending.mapped();
++            if (cb.requested && !cb.noNewSocket) {
++                cb.requested = false;
++                cb.noNewSocket = true;
++                // Select a single new negotiation only after all channels are queued.
++                waiting.insert(std::move(pending));
++                retry = true;
++            } else
++                ret.emplace_back(std::move(cb));
+         }
+         return {ret, retry};
+     }
+@@ -590,10 +591,7 @@ public:
+     /*
+      * Triggered when a PeerConnectionRequest comes from the DHT
+      */
+-    void answerTo(IceTransport& ice,
+-                  const dht::Value::Id& id,
+-                  const std::shared_ptr<dht::crypto::PublicKey>& fromPk,
+-                  bool legacyMode);
++    void answerTo(IceTransport& ice, const PeerConnectionRequest& request, bool legacyMode);
+     bool onRequestStartIce(const std::shared_ptr<ConnectionInfo>& info,
+                            const PeerConnectionRequest& req,
+                            bool legacyMode);
+@@ -762,6 +760,8 @@ ConnectionManager::Impl::connectDeviceStartIce(const std::shared_ptr<ConnectionI
+     auto value = std::make_shared<dht::Value>(std::move(val));
+     value->user_type = "peer_request";
+     value->pushType = connType;
++    if (config_->isMaintenanceConnection(connType))
++        value->priority = 1;
+
+     info->onConnected_ = std::move(onConnected);
+     info->responseReceived_ = false;
+@@ -938,7 +938,7 @@ ConnectionManager::Impl::connectDevice(const std::shared_ptr<dht::crypto::Certif
+                                         name = std::move(name),
+                                         cert = std::move(cert),
+                                         cb = std::move(cb),
+-                                        options] {
++                                        options]() mutable {
+         auto devicePk = cert->getSharedPublicKey();
+         auto deviceId = devicePk->getLongId();
+         auto sthis = w.lock();
+@@ -952,24 +952,41 @@ ConnectionManager::Impl::connectDevice(const std::shared_ptr<dht::crypto::Certif
+             di->cert = cert;
+         }
+
+-        // If uniqueName, check for an existing pending op with the same name
+-        // and chain onto it rather than creating a new channel request.
++        // A normal push may be deferred beyond the ICE timeout. Let the first
++        // urgent channel start a negotiation; subsequent channels can share it.
++        auto info = options.ignoreConnectedSockets ? nullptr : di->getConnectedInfo();
++        const bool promote = !info && !options.noNewSocket
++                             && di->needsUrgentConnection(*sthis->config_, options.connType);
++
++        PendingCb pending {.name = name,
++                           .connType = options.connType,
++                           .cb = std::move(cb),
++                           .noNewSocket = options.noNewSocket,
++                           .ignoreConnectedSockets = options.ignoreConnectedSockets,
++                           .upnpMappingTimeout = options.upnpMappingTimeout};
+         if (options.uniqueName) {
+             auto chainOntoPending = [&](std::map<dht::Value::Id, PendingCb>& map) -> bool {
+-                for (auto& [id, pc] : map) {
+-                    if (pc.name == name) {
+-                        auto origCb = std::move(pc.cb);
+-                        pc.cb = [origCb = std::move(origCb),
+-                                 cb = std::move(cb)](const std::shared_ptr<ChannelSocket>& sock, const DeviceId& did) {
+-                            origCb(sock, did);
+-                            cb(sock, did);
+-                        };
+-                        return true;
+-                    }
++                for (auto it = map.begin(); it != map.end(); ++it) {
++                    auto& pc = it->second;
++                    if (pc.name != name)
++                        continue;
++                    auto both = [first = std::move(pc.cb),
++                                 next = std::move(pending.cb)](const std::shared_ptr<ChannelSocket>& sock,
++                                                               const DeviceId& did) {
++                        first(sock, did);
++                        next(sock, did);
++                    };
++                    // Only one operation may request this channel, whichever socket wins.
++                    if (promote) {
++                        pending.cb = std::move(both);
++                        map.erase(it);
++                    } else
++                        pc.cb = std::move(both);
++                    return true;
+                 }
+                 return false;
+             };
+-            if (chainOntoPending(di->connecting) || chainOntoPending(di->waiting)) {
++            if ((chainOntoPending(di->connecting) || chainOntoPending(di->waiting)) && !promote) {
+                 lk.unlock();
+                 if (sthis->config_->logger)
+                     sthis->config_->logger->debug("[device {}] uniqueName: chaining callback for '{}'", deviceId, name);
+@@ -980,22 +997,16 @@ ConnectionManager::Impl::connectDevice(const std::shared_ptr<dht::crypto::Certif
+         dht::Value::Id vid = di->newId(sthis->rand_, sthis->randMutex_);
+
+         // Check if already connecting
+-        auto isConnectingToDevice = di->isConnecting();
++        const bool waitForConnection = di->isConnecting() && !options.forceNewSocket && !options.ignoreConnectedSockets
++                                       && !promote;
+         // NOTE: We can be in a state where first
+         // socket is negotiated and first channel is pending
+         // so return only after we checked the info
+-        auto& diw = (isConnectingToDevice && !options.forceNewSocket && !options.ignoreConnectedSockets)
+-                        ? di->waiting[vid]
+-                        : di->connecting[vid];
+-        diw = PendingCb {.name = name,
+-                         .connType = options.connType,
+-                         .cb = std::move(cb),
+-                         .noNewSocket = options.noNewSocket,
+-                         .ignoreConnectedSockets = options.ignoreConnectedSockets,
+-                         .upnpMappingTimeout = options.upnpMappingTimeout};
++        auto& diw = waitForConnection ? di->waiting[vid] : di->connecting[vid];
++        diw = std::move(pending);
+
+         // Check if already negotiated
+-        if (auto info = di->getConnectedInfo(); info && !options.ignoreConnectedSockets) {
++        if (info) {
+             std::unique_lock lkc(info->mutex_);
+             if (auto sock = info->socket_) {
+                 // If uniqueName, check if a channel with that name already exists
+@@ -1026,7 +1037,7 @@ ConnectionManager::Impl::connectDevice(const std::shared_ptr<dht::crypto::Certif
+             }
+         }
+
+-        if (isConnectingToDevice && !options.forceNewSocket && !options.ignoreConnectedSockets) {
++        if (waitForConnection) {
+             if (sthis->config_->logger)
+                 sthis->config_->logger->debug("[device {}] Already connecting, wait for ICE negotiation", deviceId);
+             return;
+@@ -1057,7 +1068,7 @@ ConnectionManager::Impl::startConnection(const std::shared_ptr<DeviceInfo>& di,
+             if (it != di->info.end()) {
+                 // destroy at the end of the scope to avoid blocking the mutex
+                 auto ci_node = di->info.extract(it);
+-                auto ops = di->extractPendingOperations(vid, nullptr);
++                auto ops = di->failNegotiation(vid);
+                 if (di->empty()) {
+                     if (auto shared = w.lock())
+                         shared->infos_.removeDeviceInfo(di->deviceId);
+@@ -1408,14 +1419,17 @@ ConnectionManager::Impl::onTlsNegotiationDone(const std::shared_ptr<DeviceInfo>&
+                             deviceId,
+                             name,
+                             vid);
+-            dinfo->executePendingOperations(vid, nullptr);
+         }
+
+         std::unique_lock lk(dinfo->mutex_);
++        auto failed = isDhtRequest ? std::vector<PendingCb> {} : dinfo->failNegotiation(vid);
+         dinfo->info.erase(vid);
+         if (dinfo->empty()) {
+             infos_.removeDeviceInfo(dinfo->deviceId);
+         }
++        lk.unlock();
++        for (auto& op : failed)
++            op.cb(nullptr, deviceId);
+     } else {
+         // The socket is ready, store it
+         if (config_->logger) {
+@@ -1467,11 +1481,9 @@ ConnectionManager::Impl::onTlsNegotiationDone(const std::shared_ptr<DeviceInfo>&
+ }
+
+ void
+-ConnectionManager::Impl::answerTo(IceTransport& ice,
+-                                  const dht::Value::Id& id,
+-                                  const std::shared_ptr<dht::crypto::PublicKey>& from,
+-                                  bool legacyMode)
++ConnectionManager::Impl::answerTo(IceTransport& ice, const PeerConnectionRequest& request, bool legacyMode)
+ {
++    const auto& from = request.owner;
+     // NOTE: This is a shortest version of a real SDP message to save some bits
+     auto iceAttributes = ice.getLocalAttributes();
+     std::ostringstream icemsg;
+@@ -1483,11 +1495,13 @@ ConnectionManager::Impl::answerTo(IceTransport& ice,
+
+     // Send PeerConnection response
+     PeerConnectionRequest val;
+-    val.id = id;
++    val.id = request.id;
+     val.ice_msg = icemsg.str();
+     val.isAnswer = true;
+     auto value = std::make_shared<dht::Value>(std::move(val));
+     value->user_type = "peer_request";
++    if (config_->isMaintenanceConnection(request.connType))
++        value->priority = 1;
+
+     if (config_->logger)
+         config_->logger->debug("[device {}] Connection accepted, DHT reply", from->getLongId());
+@@ -1521,7 +1535,7 @@ ConnectionManager::Impl::onRequestStartIce(const std::shared_ptr<ConnectionInfo>
+     }
+
+     auto sdp = ice->parseIceCandidates(req.ice_msg);
+-    answerTo(*ice, req.id, req.owner, legacyMode);
++    answerTo(*ice, req, legacyMode);
+     if (not ice->startIce({sdp.rem_ufrag, sdp.rem_pwd}, std::move(sdp.rem_candidates))) {
+         if (config_->logger)
+             config_->logger->error("[device {}] Start ICE failed", deviceId);
+@@ -1764,14 +1778,8 @@ ConnectionManager::Impl::addNewMultiplexedSocket(const std::weak_ptr<DeviceInfo>
+                     }
+                     lkc.unlock();
+                     if (retry) {
+-                        if (auto sthis = w.lock()) {
+-                            // Reset state and ID of the connecting channel
+-                            if (auto connecting = deviceInfo->connecting.extract(vid)) {
+-                                dht::Value::Id vid = deviceInfo->newId(sthis->rand_, sthis->randMutex_);
+-                                deviceInfo->waiting[vid] = std::move(connecting.mapped());
+-                            }
++                        if (auto sthis = w.lock())
+                             sthis->retryOnError(deviceInfo, lkd);
+-                        }
+                     }
+                     if (lkd)
+                         lkd.unlock();
+@@ -1806,13 +1814,25 @@ ConnectionManager::Impl::retryOnError(const std::shared_ptr<DeviceInfo>& deviceI
+         for (const auto& [id, name] : ops)
+             sendChannelRequest(deviceInfo, i, i->socket_, name, id);
+     } else {
+-        if (deviceInfo->connecting.empty()) {
+-            // move first waiting to connecting
+-            auto it = deviceInfo->waiting.begin();
+-            deviceInfo->connecting[it->first] = std::move(it->second);
+-            deviceInfo->waiting.erase(it);
++        auto& waiting = deviceInfo->waiting;
++        auto next = waiting.end();
++        for (auto it = waiting.begin(); it != waiting.end(); ++it) {
++            if (it->second.requested)
++                continue;
++            next = it;
++            if (!config_->isMaintenanceConnection(it->second.connType))
++                break;
+         }
+-        auto it = deviceInfo->connecting.begin();
++        if (next == waiting.end())
++            return;
++        if (!needNewSocket && !deviceInfo->connecting.empty()
++            && !deviceInfo->needsUrgentConnection(*config_, next->second.connType))
++            return;
++
++        const auto vid = deviceInfo->newId(rand_, randMutex_);
++        auto pending = waiting.extract(next);
++        pending.key() = vid;
++        auto it = deviceInfo->connecting.insert(std::move(pending)).position;
+         startConnection(deviceInfo,
+                         it->second.name,
+                         it->first,
