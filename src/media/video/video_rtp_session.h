@@ -33,7 +33,6 @@ class CongestionControlTest;
 class CongestionControl;
 class Conference;
 class MediaRecorder;
-class TransportCcController;
 struct TransportCcControllerEstimate;
 } // namespace jami
 
@@ -230,7 +229,6 @@ private:
     std::atomic_bool legacyRembEnabled_ {false};
 
     std::unique_ptr<CongestionControl> cc;
-    std::unique_ptr<TransportCcController> transportCcController_;
 
     std::function<void(void)> cbKeyFrameRequest_;
 

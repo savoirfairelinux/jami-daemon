@@ -1,6 +1,6 @@
 # ADR-016: Own Transport-cc Feedback per BUNDLE Transport
 
-**Status:** Proposed
+**Status:** Accepted
 **Origin:** Contemporary
 **Decision date:** 2026-12-16
 **Recorded:** 2026-12-16
