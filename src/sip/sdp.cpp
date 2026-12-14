@@ -1787,6 +1787,39 @@ Sdp::startNegotiation(bool publish)
     return true;
 }
 
+pjmedia_sdp_session*
+Sdp::createRejectedAnswer(pj_pool_t* pool, const pjmedia_sdp_session* offer)
+{
+    auto* answer = PJ_POOL_ZALLOC_T(pool, pjmedia_sdp_session);
+    answer->name = sip_utils::CONST_PJ_STR("-");
+    answer->origin.user = sip_utils::CONST_PJ_STR("-");
+    pj_time_val now {};
+    pj_gettimeofday(&now);
+    answer->origin.id = answer->origin.version = now.sec;
+    answer->origin.net_type = sip_utils::CONST_PJ_STR("IN");
+    answer->origin.addr_type = sip_utils::CONST_PJ_STR("IP4");
+    answer->origin.addr = sip_utils::CONST_PJ_STR("0.0.0.0");
+    answer->conn = PJ_POOL_ZALLOC_T(pool, pjmedia_sdp_conn);
+    answer->conn->net_type = answer->origin.net_type;
+    answer->conn->addr_type = answer->origin.addr_type;
+    answer->conn->addr = answer->origin.addr;
+    answer->time = offer->time;
+    for (unsigned i = 0; i < offer->media_count; ++i) {
+        auto* media = pjmedia_sdp_media_clone_deactivate(pool, offer->media[i]);
+        if (!media)
+            return nullptr;
+        if (const auto* mid = pjmedia_sdp_attr_find2(offer->media[i]->attr_count,
+                                                     offer->media[i]->attr,
+                                                     "mid",
+                                                     nullptr)) {
+            if (pjmedia_sdp_media_add_attr(media, pjmedia_sdp_attr_clone(pool, mid)) != PJ_SUCCESS)
+                return nullptr;
+        }
+        answer->media[answer->media_count++] = media;
+    }
+    return answer;
+}
+
 std::string
 Sdp::getFilteredSdp(const pjmedia_sdp_session* session, unsigned media_keep, unsigned pt_keep)
 {
