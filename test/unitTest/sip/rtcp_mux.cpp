@@ -216,6 +216,7 @@ private:
     void answerSkipsBundleWhenOfferDoesNotAdvertiseIt();
     void answerSkipsRtcpMuxWhenOfferDoesNotAdvertiseIt();
     void answerAdvertisesRtcpMuxWhenOfferDoes();
+    void localOffersRequireMuxSafePayloads();
     void negotiatedMediaFallsBackToSeparateRtcp();
     void negotiatedMediaPreservesExplicitRtcpFallback();
     void negotiatedMediaKeepsAcceptedRtcpMux();
@@ -252,6 +253,7 @@ private:
     CPPUNIT_TEST(answerSkipsBundleWhenOfferDoesNotAdvertiseIt);
     CPPUNIT_TEST(answerSkipsRtcpMuxWhenOfferDoesNotAdvertiseIt);
     CPPUNIT_TEST(answerAdvertisesRtcpMuxWhenOfferDoes);
+    CPPUNIT_TEST(localOffersRequireMuxSafePayloads);
     CPPUNIT_TEST(negotiatedMediaFallsBackToSeparateRtcp);
     CPPUNIT_TEST(negotiatedMediaPreservesExplicitRtcpFallback);
     CPPUNIT_TEST(negotiatedMediaKeepsAcceptedRtcpMux);
@@ -1508,6 +1510,40 @@ RtcpMuxSdpTest::answerAdvertisesRtcpMuxWhenOfferDoes()
     CPPUNIT_ASSERT_EQUAL(static_cast<size_t>(1), descriptions.size());
     CPPUNIT_ASSERT(descriptions[0].rtcp_mux);
     CPPUNIT_ASSERT_EQUAL(static_cast<uint16_t>(TEST_AUDIO_RTP_PORT), descriptions[0].rtcp_addr.getPort());
+}
+
+void
+RtcpMuxSdpTest::localOffersRequireMuxSafePayloads()
+{
+    MediaAttribute audio(MEDIA_AUDIO);
+    audio.enabled_ = true;
+    audio.label_ = "audio_0";
+
+    for (const bool mux : {false, true}) {
+        for (const unsigned payload : {63u, 64u, 95u, 96u}) {
+            const auto allowed = !mux || payload < 64 || payload > 95;
+            Sdp sdp("local-mux-payloads");
+            sdp.setPublishedIP("127.0.0.1", pj_AF_INET());
+            sdp.setLocalPublishedAudioPorts(TEST_AUDIO_RTP_PORT, 0);
+            sdp.enableRtcpMux(mux);
+            const auto codec = std::make_shared<SystemAudioCodecInfo>(*std::static_pointer_cast<SystemAudioCodecInfo>(
+                account_->getActiveAccountCodecInfoList(MEDIA_AUDIO).front()));
+            codec->payloadType = payload;
+            sdp.setLocalMediaCapabilities(MEDIA_AUDIO, {codec});
+            CPPUNIT_ASSERT_EQUAL(allowed, sdp.createOffer({audio}));
+
+            const auto raw = fmt::format("v=0\r\n"
+                                         "o=- 0 0 IN IP4 127.0.0.1\r\n"
+                                         "s=-\r\n"
+                                         "c=IN IP4 127.0.0.1\r\n"
+                                         "t=0 0\r\n"
+                                         "m=audio 5004 RTP/AVP {0}\r\n"
+                                         "a=rtpmap:{0} opus/48000/2\r\n{1}",
+                                         payload,
+                                         mux ? "a=rtcp-mux\r\n" : "");
+            CPPUNIT_ASSERT_EQUAL(allowed, sdp.createOfferFromExternalSdp(raw));
+        }
+    }
 }
 
 void

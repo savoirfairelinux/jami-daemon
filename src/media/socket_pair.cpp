@@ -1405,6 +1405,7 @@ SocketPair::createRtcpTransportCcFeedback(uint32_t senderSsrc, uint32_t mediaSsr
 bool
 SocketPair::isRtcpPacket(const uint8_t* buf, size_t len)
 {
+    // On muxed transports, RFC 5761 excludes RTP payload types 64-95.
     return len > 1 && RTP_PT_IS_RTCP(buf[1]);
 }
 

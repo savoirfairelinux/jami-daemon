@@ -61,6 +61,12 @@ hasRtcpMuxAttribute(const pjmedia_sdp_media* media)
     return media and pjmedia_sdp_attr_find2(media->attr_count, media->attr, "rtcp-mux", nullptr) != nullptr;
 }
 
+static bool
+isRtcpMuxPayloadType(unsigned payload)
+{
+    return payload < 64 || payload > 95;
+}
+
 static std::optional<unsigned>
 findOfferedPayloadType(const pjmedia_sdp_media* media, std::string_view codecName, unsigned clockRate)
 {
@@ -401,6 +407,31 @@ getBundleDtlsMediaIndex(const pjmedia_sdp_session* session,
     }
     JAMI_ERROR("BUNDLE tag {} does not identify an active media section", mids.front());
     return std::nullopt;
+}
+
+bool
+validateLocalRtcpMuxPayloadTypes(const pjmedia_sdp_session* session)
+{
+    for (unsigned i = 0; i < session->media_count; ++i) {
+        const auto* media = session->media[i];
+        if (pj_stricmp2(&media->desc.media, "audio") != 0 && pj_stricmp2(&media->desc.media, "video") != 0)
+            continue;
+        if (!media->desc.port && !pjmedia_sdp_attr_find2(media->attr_count, media->attr, "bundle-only", nullptr))
+            continue;
+        const auto transport = getBundleDtlsMediaIndex(session, i);
+        if (!transport)
+            return false;
+        if (!hasRtcpMuxAttribute(media) && !hasRtcpMuxAttribute(session->media[*transport]))
+            continue;
+        for (unsigned j = 0; j < media->desc.fmt_count; ++j) {
+            const auto payload = pj_strtoul(&media->desc.fmt[j]);
+            if (!isRtcpMuxPayloadType(payload)) {
+                JAMI_ERROR("Local media #{} uses RTP payload type {} forbidden with rtcp-mux (RFC 5761)", i, payload);
+                return false;
+            }
+        }
+    }
+    return true;
 }
 
 unsigned
@@ -1456,7 +1487,7 @@ Sdp::createOffer(const std::vector<MediaAttribute>& mediaList,
 
     addBundleGroupAttribute();
 
-    if (validateSession() != PJ_SUCCESS) {
+    if (validateSession() != PJ_SUCCESS || !validateLocalRtcpMuxPayloadTypes(localSession_)) {
         JAMI_ERROR("Failed to add medias");
         return false;
     }
@@ -1516,7 +1547,7 @@ bool
 Sdp::createOfferFromExternalSdp(const std::string& sdp)
 {
     auto* session = parseExternalSdp(memPool_.get(), sdp, SdpDirection::OFFER);
-    if (not session)
+    if (not session || not validateLocalRtcpMuxPayloadTypes(session))
         return false;
 
     sdpDirection_ = SdpDirection::OFFER;
