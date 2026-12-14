@@ -172,7 +172,7 @@ public:
     /**
      * Start the sdp negotiation.
      */
-    bool startNegotiation();
+    bool startNegotiation(bool publish = true);
 
     /**
      * Remove all media in the session media vector.

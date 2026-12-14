@@ -1733,7 +1733,7 @@ Sdp::processIncomingOffer(const std::vector<MediaAttribute>& mediaList)
 }
 
 bool
-Sdp::startNegotiation()
+Sdp::startNegotiation(bool publish)
 {
     JAMI_LOG("Starting media negotiation for [{}]", sessionName_);
 
@@ -1742,8 +1742,8 @@ Sdp::startNegotiation()
         return false;
     }
 
-    const pjmedia_sdp_session* active_local;
-    const pjmedia_sdp_session* active_remote;
+    const pjmedia_sdp_session* active_local {};
+    const pjmedia_sdp_session* active_remote {};
 
     if (pjmedia_sdp_neg_get_state(negotiator_) != PJMEDIA_SDP_NEG_STATE_WAIT_NEGO) {
         JAMI_WARNING("Negotiator not in right state for negotiation");
@@ -1755,13 +1755,9 @@ Sdp::startNegotiation()
         return false;
     }
 
-    if (pjmedia_sdp_neg_get_active_local(negotiator_, &active_local) != PJ_SUCCESS)
+    if (pjmedia_sdp_neg_get_active_local(negotiator_, &active_local) != PJ_SUCCESS || !active_local) {
         JAMI_ERROR("Unable to retrieve local active session");
-
-    setActiveLocalSdpSession(active_local);
-
-    if (active_local != nullptr) {
-        printSession(active_local, "Local active session:", sdpDirection_);
+        return false;
     }
 
     if (pjmedia_sdp_neg_get_active_remote(negotiator_, &active_remote) != PJ_SUCCESS or active_remote == nullptr) {
@@ -1769,14 +1765,24 @@ Sdp::startNegotiation()
         return false;
     }
 
+    const auto* answer = sdpDirection_ == SdpDirection::OFFER ? active_remote : active_local;
+    if (std::none_of(answer->media, answer->media + answer->media_count, [](const auto* media) {
+            return media->desc.port != 0;
+        })) {
+        JAMI_WARNING("SDP answer has no accepted media");
+        return false;
+    }
     if (not validateDtlsAttributes(active_remote,
                                    sdpDirection_ == SdpDirection::OFFER ? SdpDirection::ANSWER : SdpDirection::OFFER,
-                                   sdpDirection_ == SdpDirection::OFFER ? active_remote : active_local))
+                                   answer))
         return false;
 
-    setActiveRemoteSdpSession(active_remote);
-
-    printSession(active_remote, "Remote active session:", sdpDirection_);
+    if (publish) {
+        setActiveLocalSdpSession(active_local);
+        setActiveRemoteSdpSession(active_remote);
+        printSession(active_local, "Local active session:", sdpDirection_);
+        printSession(active_remote, "Remote active session:", sdpDirection_);
+    }
 
     return true;
 }
