@@ -1,0 +1,55 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "03827357_960369c9",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 1244,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-14T22:12:42Z",
+      "side": 1,
+      "message": "[error] Line 1244: 🔴 The new cross-report anchor assumes reconstructed receive times are absolute, but the loop above skips a packet\u0027s receive delta when its send history is missing. For example, a late packet already reported lost followed by a new packet makes the new packet\u0027s timestamp too early, introducing a false cross-report queue delta. Accumulate every received packet\u0027s delta before the history lookup, and test an overlapping report with missing history.",
+      "revId": "00803698895331aaddaf8cfed24889df61aa8cfb",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "1d7d8391_46be3c52",
+        "filename": "src/media/transport_cc_controller.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 163,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-14T22:12:42Z",
+      "side": 1,
+      "message": "[warning] Line 163: 🟡 The anchor is reused even after `estimatorResetIntervalUs`. After a long idle period, a legitimate delay change of, say, 80 ms becomes the first sample of the reset window and can trigger a false overuse decrease, especially with sparse reports. Discard the cross-gap delta and re-anchor when the receive-time gap exceeds the reset interval; cover this with reports that have `sendTimeBaseUs`.",
+      "revId": "00803698895331aaddaf8cfed24889df61aa8cfb",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "07ab3f23_950d36b2",
+        "filename": "src/media/transport_cc_controller.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 164,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-14T22:12:42Z",
+      "side": 1,
+      "message": "[warning] Line 164: 🟡 Receive timestamps use a 24-bit, 64 ms reference that wraps every ~12.4 days of receiver uptime. Across that boundary this subtraction produces a huge negative delta, which is discarded as an outlier, losing the inter-report queue change. Unwrap the reference time across reports (including reordered feedback) before computing the delta, and add a wraparound test.",
+      "revId": "00803698895331aaddaf8cfed24889df61aa8cfb",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
