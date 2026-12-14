@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "8e08d4cc_472defac",
+        "filename": "src/media/transport_cc_controller.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 161,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-14T20:34:30Z",
+      "side": 1,
+      "message": "[warning] Line 161: 🟡 A reordered/duplicate feedback report can move `lastReceivedPacket` backward here even though its packet sequence range predates the current anchor. The next in-order report then measures from stale data, double-counting or misordering delay deltas and potentially biasing congestion decisions. Preserve/advance this anchor only for feedback that is newer than the stored report (and do not let stale reports replace it).",
+      "revId": "06e823684a91e4b30deb9c7bea4feff16ea3c0d7",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
