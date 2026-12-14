@@ -24,6 +24,7 @@
 #include <string>
 
 #include <pj/sock_select.h>
+#include <pjsip-ua/sip_inv.h>
 
 #include "callmanager_interface.h"
 #include "manager.h"
@@ -35,6 +36,7 @@
 #include "account_const.h"
 #include "sip/sipcall.h"
 #include "sip/sdp.h"
+#include "sip/sipvoiplink.h"
 
 using namespace libjami::Account;
 using namespace libjami::Call;
@@ -207,6 +209,8 @@ private:
     void audio_only_test();
     void audio_video_test();
     void rejectsReinviteWithoutEndingCall();
+    void acknowledgesUnacceptableLateOfferBeforeBye();
+    void acknowledgesUnacceptableAnswerBeforeBye();
     void peer_answer_with_all_media_disabled();
     void hold_resume_test();
     void blind_transfer_test();
@@ -216,6 +220,8 @@ private:
     CPPUNIT_TEST(audio_only_test);
     CPPUNIT_TEST(audio_video_test);
     CPPUNIT_TEST(rejectsReinviteWithoutEndingCall);
+    CPPUNIT_TEST(acknowledgesUnacceptableLateOfferBeforeBye);
+    CPPUNIT_TEST(acknowledgesUnacceptableAnswerBeforeBye);
     // Test when the peer answers with all the media disabled (RTP port = 0)
     CPPUNIT_TEST(peer_answer_with_all_media_disabled);
     CPPUNIT_TEST(hold_resume_test);
@@ -234,6 +240,7 @@ private:
     static void onMediaNegotiationStatus(const std::string& callId, const std::string& event, CallData& callData);
 
     // Helpers
+    void rejectsUnacceptableInviteSdp(bool lateOffer);
     bool addTestAccount(const std::string& alias, uint16_t port);
     void audio_video_call(std::vector<MediaAttribute> offer,
                           std::vector<MediaAttribute> answer,
@@ -611,6 +618,88 @@ SipBasicCallTest::rejectsReinviteWithoutEndingCall()
     CPPUNIT_ASSERT(waitForSignal(bob, libjami::CallSignal::StateChange::name, StateEvent::OVER));
     CPPUNIT_ASSERT_MESSAGE(subsequent, hasIce);
     CPPUNIT_ASSERT_MESSAGE(withoutIce, withoutIce.find("\r\na=ice-ufrag:") == std::string::npos);
+}
+
+void
+SipBasicCallTest::acknowledgesUnacceptableLateOfferBeforeBye()
+{
+    rejectsUnacceptableInviteSdp(true);
+}
+
+void
+SipBasicCallTest::acknowledgesUnacceptableAnswerBeforeBye()
+{
+    rejectsUnacceptableInviteSdp(false);
+}
+
+void
+SipBasicCallTest::rejectsUnacceptableInviteSdp(bool lateOffer)
+{
+    configureTest();
+    auto& manager = Manager::instance();
+    auto& alice = callDataMap_.at("ALICE");
+    const auto account = manager.getAccount<SIPAccount>(alice.accountId_);
+    CPPUNIT_ASSERT(account);
+    LoopbackSipPeer peer;
+    const auto target = fmt::format("sip:peer@127.0.0.1:{}", peer.port);
+    auto call = manager.callFactory.newSipCall(account, Call::CallType::OUTGOING, {});
+    CPPUNIT_ASSERT(call);
+    call->setPeerNumber(target);
+    call->setSipTransport(account->getTransport(), account->getContactHeader());
+    call->getSDP().setPublishedIP("127.0.0.1", pj_AF_INET());
+    alice.callId_ = call->getCallId();
+    auto fromText = fmt::format("<sip:ALICE@127.0.0.1:{}>", alice.listeningPort_);
+    auto from = pj_str(fromText.data());
+    auto targetText = target;
+    auto to = pj_str(targetText.data());
+    pjsip_dialog* dialog = nullptr;
+    pjsip_inv_session* session = nullptr;
+    pjmedia_sdp_session* local = nullptr;
+    if (!lateOffer) {
+        const auto offer = muxOffer(1, alice.listeningPort_);
+        CPPUNIT_ASSERT(call->getSDP().createOfferFromExternalSdp(offer));
+        local = call->getSDP().getLocalSdpSession();
+    }
+    CPPUNIT_ASSERT(account->CreateClientDialogAndInvite(&from, &from, &to, nullptr, local, &dialog, &session));
+    session->mod_data[manager.sipVoIPLink().getModId()] = call.get();
+    call->setInviteSession(session);
+    pjsip_tx_data* invite = nullptr;
+    CPPUNIT_ASSERT(pjsip_inv_invite(session, &invite) == PJ_SUCCESS);
+    CPPUNIT_ASSERT(pjsip_inv_send_msg(session, invite) == PJ_SUCCESS);
+    CPPUNIT_ASSERT(call->setState(Call::CallState::ACTIVE, Call::ConnectionState::PROGRESSING));
+
+    const auto request = peer.receive();
+    CPPUNIT_ASSERT_MESSAGE(request, request.starts_with("INVITE "));
+    CPPUNIT_ASSERT_EQUAL(lateOffer, request.find("application/sdp") == std::string::npos);
+    auto sdp = muxOffer(1, peer.port, "unsupported");
+    constexpr std::string_view defaultTiming = "t=0 0\r\n";
+    constexpr std::string_view lateOfferTiming = "t=4100000000 4100003600\r\n";
+    if (lateOffer)
+        sdp.replace(sdp.find(defaultTiming), defaultTiming.size(), lateOfferTiming);
+    peer.send(fmt::format("SIP/2.0 200 OK\r\nVia: {}\r\nFrom: {}\r\nTo: {};tag=late-offer\r\n"
+                          "Call-ID: {}\r\nCSeq: {}\r\nContact: <{}>\r\n"
+                          "Content-Type: application/sdp\r\nContent-Length: {}\r\n\r\n{}",
+                          sipHeader(request, "Via"),
+                          sipHeader(request, "From"),
+                          sipHeader(request, "To"),
+                          sipHeader(request, "Call-ID"),
+                          sipHeader(request, "CSeq"),
+                          target,
+                          sdp.size(),
+                          sdp));
+    auto ack = peer.receive();
+    for (unsigned i = 0; i < 3 && ack.starts_with("INVITE "); ++i)
+        ack = peer.receive();
+    CPPUNIT_ASSERT_MESSAGE(ack, ack.starts_with("ACK "));
+    if (lateOffer) {
+        CPPUNIT_ASSERT_MESSAGE(ack, ack.find("\r\nm=audio 0 RTP/SAVP 104\r\n") != std::string::npos);
+        CPPUNIT_ASSERT_MESSAGE(ack, ack.find(lateOfferTiming) != std::string::npos);
+    } else {
+        CPPUNIT_ASSERT_MESSAGE(ack, ack.find("application/sdp") == std::string::npos);
+    }
+    acknowledgeBye(peer, peer.receive());
+    CPPUNIT_ASSERT(waitForSignal(alice, libjami::CallSignal::StateChange::name, StateEvent::OVER));
+    CPPUNIT_ASSERT(waitForSignal(alice, libjami::CallSignal::StateChange::name, StateEvent::FAILURE));
 }
 
 void

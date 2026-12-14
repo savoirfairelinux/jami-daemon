@@ -224,6 +224,8 @@ public:
     static bool validateDtlsAttributes(const pjmedia_sdp_session* session,
                                        SdpDirection direction = SdpDirection::NONE);
 
+    static pjmedia_sdp_session* createRejectedAnswer(pj_pool_t* pool, const pjmedia_sdp_session* offer);
+
     using MediaSlot = std::pair<MediaDescription, MediaDescription>;
     std::vector<MediaSlot> getMediaSlots() const;
 

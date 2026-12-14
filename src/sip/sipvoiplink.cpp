@@ -80,6 +80,7 @@ static void transaction_state_changed_cb(pjsip_inv_session* inv, pjsip_transacti
 // when we send an empty invite (no SDP). In this case, we should
 // expect an offer in a the 200 OK message
 static void on_rx_offer2(pjsip_inv_session* inv, struct pjsip_inv_on_rx_offer_cb_param* param);
+static void send_invite_ack(pjsip_inv_session* inv, pjsip_rx_data* rdata);
 // Called when a re-invite is received
 static pj_status_t reinvite_received_cb(pjsip_inv_session* inv, const pjmedia_sdp_session* offer, pjsip_rx_data* rdata);
 // Called to request an SDP offer if the peer sent an invite or
@@ -680,7 +681,7 @@ SIPVoIPLink::SIPVoIPLink()
         reinvite_received_cb,
         sdp_create_offer_cb,
         sdp_media_update_cb,
-        nullptr /* on_send_ack */,
+        send_invite_ack,
         nullptr /* on_redirected */,
     };
     TRY(pjsip_inv_usage_init(endpt_, &inv_cb));
@@ -943,7 +944,8 @@ invite_session_state_changed_cb(pjsip_inv_session* inv, pjsip_event* ev)
 
     case PJSIP_INV_STATE_CONFIRMED:
         // After we sent or received a ACK - The connection is established
-        call->onAnswered();
+        if (!call->hasRejectedInviteSdp())
+            call->onAnswered();
         break;
 
     case PJSIP_INV_STATE_DISCONNECTED:
@@ -995,14 +997,66 @@ on_rx_offer2(pjsip_inv_session* inv, struct pjsip_inv_on_rx_offer_cb_param* para
     // response to an empty invite).
     // Here we only handle the second case. The first case is handled
     // in reinvite_received_cb.
-    if (inv->cause != PJSIP_SC_OK) {
-        // Silently ignore if it's not a '200 OK'
+    const auto* msg = param->rdata ? param->rdata->msg_info.msg : nullptr;
+    if (!msg || msg->type != PJSIP_RESPONSE_MSG || msg->line.status.code / 100 != 2)
+        return;
+
+    if (!call->onReceiveOfferIn200OK(param->offer))
+        call->rejectInviteSdp(param->rdata->msg_info.cseq->cseq, SIPCall::RejectedSdp::OFFER);
+}
+
+static void
+send_invite_ack(pjsip_inv_session* inv, pjsip_rx_data* rdata)
+{
+    const auto cseq = rdata->msg_info.cseq->cseq;
+    const auto call = getCallFromInvite(inv);
+    const auto failAck = [inv] {
+        if (inv->state != PJSIP_INV_STATE_DISCONNECTED)
+            pjsip_inv_terminate(inv, PJSIP_SC_INTERNAL_SERVER_ERROR, PJ_TRUE);
+    };
+    pjsip_tx_data* ack = nullptr;
+    if (const auto status = pjsip_inv_create_ack(inv, cseq, &ack); status != PJ_SUCCESS) {
+        JAMI_ERROR("Unable to create INVITE ACK: {}", sip_utils::sip_strerror(status));
+        failAck();
         return;
     }
-
-    if (auto call = getCallFromInvite(inv)) {
-        if (auto const& account = call->getAccount().lock()) {
-            call->onReceiveOfferIn200OK(param->offer);
+    // PJPROJECT may negotiate the pending answer while creating the ACK.
+    const auto rejectedSdp = call ? call->rejectedInviteSdp(cseq) : std::nullopt;
+    if (rejectedSdp == SIPCall::RejectedSdp::OFFER) {
+        const auto* info = pjsip_rdata_get_sdp_info(rdata);
+        auto* answer = info && info->sdp ? Sdp::createRejectedAnswer(ack->pool, info->sdp) : nullptr;
+        if (!answer || pjsip_create_sdp_body(ack->pool, answer, &ack->msg->body) != PJ_SUCCESS) {
+            JAMI_ERROR("Unable to attach a rejecting SDP answer to INVITE ACK");
+            pjsip_tx_data_dec_ref(ack);
+            failAck();
+            return;
+        }
+    }
+    if (const auto status = pjsip_inv_send_msg(inv, ack); status != PJ_SUCCESS) {
+        JAMI_ERROR("Unable to send INVITE ACK: {}", sip_utils::sip_strerror(status));
+        failAck();
+        return;
+    }
+    if (rejectedSdp) {
+        pjsip_tx_data* bye = nullptr;
+        auto reason = PJSIP_SC_NOT_ACCEPTABLE_HERE;
+        if (rejectedSdp == SIPCall::RejectedSdp::NO_NEGOTIATED_MEDIA) {
+            // PJMEDIA can disable incompatible streams; only the wire answer
+            // tells us whether the peer explicitly declined every stream.
+            const auto* info = pjsip_rdata_get_sdp_info(rdata);
+            const auto* answer = info ? info->sdp : nullptr;
+            if (answer && answer->media_count
+                && std::all_of(answer->media, answer->media + answer->media_count, [](const auto* media) {
+                       return media->desc.port == 0;
+                   }))
+                reason = PJSIP_SC_OK;
+        }
+        auto status = pjsip_inv_end_session(inv, reason, nullptr, &bye);
+        if (status == PJ_SUCCESS && bye)
+            status = pjsip_inv_send_msg(inv, bye);
+        if (status != PJ_SUCCESS) {
+            JAMI_ERROR("Unable to end dialog after rejecting INVITE SDP: {}", sip_utils::sip_strerror(status));
+            pjsip_inv_terminate(inv, PJSIP_SC_NOT_ACCEPTABLE_HERE, PJ_TRUE);
         }
     }
 }
@@ -1133,10 +1187,22 @@ static void
 sdp_media_update_cb(pjsip_inv_session* inv, pj_status_t status)
 {
     auto call = getCallFromInvite(inv);
-    if (not call or (call->peerSupportsHandover() and not call->isCurrentMediaNegotiation()))
+    if (!call || call->hasRejectedInviteSdp() || (call->peerSupportsHandover() && !call->isCurrentMediaNegotiation()))
         return;
 
     JAMI_LOG("[call:{}] INVITE@{} media update: status {}", call->getCallId(), fmt::ptr(inv), status);
+
+    auto& sdp = call->getSDP();
+    const auto outgoingOffer = sdp.getSdpDirection() == SdpDirection::OFFER;
+    const auto receivedSdp = outgoingOffer ? SIPCall::RejectedSdp::ANSWER : SIPCall::RejectedSdp::OFFER;
+    const auto reject = [&](int reason, SIPCall::RejectedSdp kind) {
+        const auto* tsx = inv->invite_tsx;
+        if (tsx && tsx->role == PJSIP_ROLE_UAC && tsx->status_code / 100 == 2) {
+            call->rejectInviteSdp(tsx->cseq, kind);
+        } else {
+            call->hangup(reason);
+        }
+    };
 
     if (status != PJ_SUCCESS) {
         const int reason = inv->state != PJSIP_INV_STATE_NULL and inv->state != PJSIP_INV_STATE_CONFIRMED
@@ -1145,7 +1211,9 @@ sdp_media_update_cb(pjsip_inv_session* inv, pj_status_t status)
 
         JAMI_WARNING("[call:{}] SDP offer failed, reason {}", call->getCallId(), reason);
 
-        call->hangup(reason);
+        reject(reason,
+               outgoingOffer && status == PJMEDIA_SDPNEG_ENOMEDIA ? SIPCall::RejectedSdp::NO_NEGOTIATED_MEDIA
+                                                                  : receivedSdp);
         return;
     }
 
@@ -1154,11 +1222,8 @@ sdp_media_update_cb(pjsip_inv_session* inv, pj_status_t status)
     const auto* const remoteSDP = get_active_remote_sdp(inv);
 
     // Update our SDP manager
-    auto& sdp = call->getSDP();
-    if (not Sdp::validateDtlsAttributes(remoteSDP,
-                                        sdp.getSdpDirection() == SdpDirection::OFFER ? SdpDirection::ANSWER
-                                                                                     : SdpDirection::OFFER)) {
-        call->hangup(PJSIP_SC_NOT_ACCEPTABLE_HERE);
+    if (!Sdp::validateDtlsAttributes(remoteSDP, outgoingOffer ? SdpDirection::ANSWER : SdpDirection::OFFER)) {
+        reject(PJSIP_SC_NOT_ACCEPTABLE_HERE, receivedSdp);
         return;
     }
     sdp.setActiveLocalSdpSession(localSDP);
