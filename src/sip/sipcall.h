@@ -269,7 +269,16 @@ public:
     void onClosed();
 
     pj_status_t onReceiveReinvite(const pjmedia_sdp_session* offer, pjsip_rx_data* rdata);
-    void onReceiveOfferIn200OK(const pjmedia_sdp_session* offer);
+    bool onReceiveOfferIn200OK(const pjmedia_sdp_session* offer);
+    enum class RejectedSdp { OFFER, ANSWER, ANSWER_WITHOUT_MEDIA };
+    void rejectInviteSdp(pj_int32_t cseq, RejectedSdp kind) { rejectedInviteSdp_ = RejectedInviteSdp {cseq, kind}; }
+    bool hasRejectedInviteSdp() const { return rejectedInviteSdp_.has_value(); }
+    std::optional<RejectedSdp> rejectedInviteSdp(pj_int32_t cseq) const
+    {
+        if (rejectedInviteSdp_ && rejectedInviteSdp_->cseq == cseq)
+            return rejectedInviteSdp_->kind;
+        return std::nullopt;
+    }
 
     /**
      * Called when the media negotiation (SDP offer/answer) has
@@ -415,6 +424,12 @@ private:
     // Answers only the matching pending re-INVITE when a CSeq is supplied.
     void rejectPendingReinviteLocked(std::optional<pj_int32_t> cseq = std::nullopt,
                                      int statusCode = PJSIP_SC_REQUEST_PENDING);
+    struct RejectedInviteSdp
+    {
+        pj_int32_t cseq;
+        RejectedSdp kind;
+    };
+    std::optional<RejectedInviteSdp> rejectedInviteSdp_;
     void requestIceRestart(const std::shared_ptr<SipTransport>& transport);
     void sendRecoveryProbeLocked(const std::shared_ptr<SipTransport>& transport);
     void scheduleRecoveryProbeLocked();

@@ -4504,38 +4504,36 @@ SIPCall::onReceiveReinvite(const pjmedia_sdp_session* offer, pjsip_rx_data* rdat
     return res;
 }
 
-void
+bool
 SIPCall::onReceiveOfferIn200OK(const pjmedia_sdp_session* offer)
 {
     if (not rtpStreams_.empty()) {
         JAMI_ERROR("[call:{}] Unexpected offer in '200 OK' answer", getCallId());
-        return;
+        return false;
     }
 
     auto acc = getSIPAccount();
     if (not acc) {
         JAMI_ERROR("No account detected");
-        return;
+        return false;
     }
 
     if (not sdp_) {
         JAMI_ERROR("Invalid SDP session");
-        return;
+        return false;
     }
 
     JAMI_DEBUG("[call:{}] Received an offer in '200 OK' answer", getCallId());
 
-    if (not Sdp::validateDtlsAttributes(offer, SdpDirection::OFFER)) {
-        hangup(PJSIP_SC_NOT_ACCEPTABLE_HERE);
-        return;
-    }
+    if (not Sdp::validateDtlsAttributes(offer, SdpDirection::OFFER))
+        return false;
 
     auto mediaList = Sdp::getMediaAttributeListFromSdp(offer);
     // If this method is called, it means we are expecting an offer
     // in the 200OK answer.
     if (mediaList.empty()) {
         JAMI_WARNING("[call:{}] Remote media list is empty, ignoring", getCallId());
-        return;
+        return false;
     }
 
     Sdp::printSession(offer, "Remote session (offer in 200 OK answer)", SdpDirection::OFFER);
@@ -4557,9 +4555,9 @@ SIPCall::onReceiveOfferIn200OK(const pjmedia_sdp_session* offer)
         }
     }
 
+    if (!sdp_->processIncomingOffer(mediaList) || !sdp_->startNegotiation(false))
+        return false;
     initMediaStreams(mediaList);
-
-    sdp_->processIncomingOffer(mediaList);
 
     if (upnp_) {
         openPortsUPnP();
@@ -4569,11 +4567,11 @@ SIPCall::onReceiveOfferIn200OK(const pjmedia_sdp_session* offer)
         setupIceResponse();
     }
 
-    sdp_->startNegotiation();
-
     if (pjsip_inv_set_sdp_answer(inviteSession_.get(), sdp_->getLocalSdpSession()) != PJ_SUCCESS) {
-        JAMI_ERROR("[call:{}] Unable to start media negotiation for a re-invite request", getCallId());
+        JAMI_ERROR("[call:{}] Unable to set the answer to an offer in 200 OK", getCallId());
+        return false;
     }
+    return true;
 }
 
 void
