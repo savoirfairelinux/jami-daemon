@@ -16,6 +16,24 @@
       "message": "[error] 🔴 `PKGS +\u003d libtasn1` is missing, so this package is not registered in the contrib package set. In this build system, registration drives dependency orchestration and package bookkeeping; leaving it out can cause libtasn1 to be skipped or mishandled depending on target selection flow. Add `PKGS +\u003d libtasn1` near the top (as done in other contrib packages) to make the new dependency reliably part of the graph.",
       "revId": "0d3fdf37131781e02db34ab31f78b6b804b0ea24",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "2c3e7928_76831c53",
+        "filename": "contrib/src/libtasn1/rules.mak",
+        "patchSetId": 1
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 6
+      },
+      "writtenOn": "2026-12-14T20:58:14Z",
+      "side": 1,
+      "message": "libtasn1 is not a direct Jami dependency so it must not be listed in PKGS.",
+      "parentUuid": "58ae35e4_683fb5fd",
+      "revId": "0d3fdf37131781e02db34ab31f78b6b804b0ea24",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
   ]
 }
