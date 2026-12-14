@@ -75,6 +75,9 @@ Call::Call(const std::shared_ptr<Account>& account, const std::string& id, Call:
 {
     addStateListener([this](Call::CallState call_state, Call::ConnectionState cnx_state, int code) {
         checkPendingIM();
+        // DISCONNECTED is also the initial state
+        if (cnx_state != ConnectionState::DISCONNECTED)
+            progressed_ = true;
         runOnMainThread([callWkPtr = weak_from_this()] {
             if (auto call = callWkPtr.lock())
                 call->checkAudio();
@@ -132,6 +135,7 @@ Call::removeCall(int code)
     auto this_ = shared_from_this();
     Manager::instance().callFactory.removeCall(*this);
     setState(CallState::OVER, code);
+    Manager::instance().callRemoved();
     if (Recordable::isRecording())
         Recordable::stopRecording();
     if (auto account = account_.lock())
@@ -510,6 +514,11 @@ Call::subcallStateChanged(Call& subcall, Call::CallState new_state, Call::Connec
 
         return;
     }
+
+    // A parent that was hung up must not be set back to ringing by a late
+    // subcall notification: DISCONNECTED is the lowest connection state.
+    if (progressed_ && connectionState_ == ConnectionState::DISCONNECTED)
+        return;
 
     // Copy call/cnx states (forward only)
     if (new_state == CallState::ACTIVE && callState_ == CallState::INACTIVE) {

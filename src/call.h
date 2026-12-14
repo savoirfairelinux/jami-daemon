@@ -30,6 +30,7 @@
 #include <dhtnet/ip_utils.h>
 #include <asio/steady_timer.hpp>
 
+#include <atomic>
 #include <mutex>
 #include <map>
 #include <memory>
@@ -502,6 +503,9 @@ protected:
 
     /** Inactive/Active/Hold/Busy/Error */
     CallState callState_ {CallState::INACTIVE};
+
+    /** True once the connection state has left DISCONNECTED */
+    std::atomic_bool progressed_ {false};
 
     std::string reason_ {};
 
