@@ -1641,7 +1641,15 @@ SIPCall::answer(const std::vector<libjami::MediaMap>& mediaList)
     // Create the SDP answer
     setRtcpMuxEnabled(account->isRtcpMuxEnabled() && remoteOfferSupportsRtcpMux());
     setBundleEnabled(accountSupportsBundle(account) && remoteOfferSupportsBundle());
-    sdp_->processIncomingOffer(mediaAttrList);
+    const auto acceptsMedia = std::any_of(mediaAttrList.begin(), mediaAttrList.end(), [](const auto& media) {
+        return media.enabled_;
+    });
+    if (sdp_->getRemoteSdpSession()
+        && (!sdp_->processIncomingOffer(mediaAttrList)
+            || (rtcpMuxEnabled_ && acceptsMedia && !sdp_->startNegotiation(false)))) {
+        hangup(PJSIP_SC_NOT_ACCEPTABLE_HERE);
+        return;
+    }
 
     if (isIceEnabled() and remoteHasValidIceAttributes()) {
         setupIceResponse();
