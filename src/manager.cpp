@@ -330,6 +330,8 @@ struct Manager::ManagerPimpl
     /** Application wide tone controller */
     ToneControl toneCtrl_;
     std::unique_ptr<AudioDeviceGuard> toneDeviceGuard_;
+    /** Serializes tone start and stop. Always taken before audioLayerMutex_. */
+    std::recursive_mutex toneMutex_;
 
     /** Current Call ID */
     std::string currentCall_;
@@ -459,6 +461,7 @@ Manager::ManagerPimpl::playATone(Tone::ToneId toneId)
     if (not base_.voipPreferences.getPlayTones())
         return;
 
+    std::lock_guard toneLock(toneMutex_);
     std::lock_guard lock(audioLayerMutex_);
     if (not audiodriver_) {
         JAMI_ERROR("[audio] Uninitialized audio layer");
@@ -1214,6 +1217,11 @@ Manager::hangupCall(const std::string& accountId, const std::string& callId)
         JAMI_ERROR("[call:{}] Failed to hangup: {}", call->getCallId(), e.what());
         return false;
     }
+
+    // The tone was stopped above while the call was still ringing: a
+    // ringing notification handled in between may have started it again.
+    if (not incomingCallsWaiting())
+        stopTone();
 
     return true;
 }
@@ -2014,8 +2022,34 @@ void
 Manager::peerRingingCall(Call& call)
 {
     JAMI_LOG("[call:{}] Peer ringing", call.getCallId());
+    // The state of a subcall is copied to its parent, which gets here too.
+    if (call.isSubcall())
+        return;
+    // This runs deferred: the call may have been hung up in the meantime.
+    std::lock_guard toneLock(pimpl_->toneMutex_);
+    if (call.getStateStr() != libjami::Call::StateEvent::RINGING)
+        return;
     if (!hasCurrentCall())
         ringback();
+}
+
+void
+Manager::callRemoved()
+{
+    runOnMainThread([this] {
+        std::lock_guard toneLock(pimpl_->toneMutex_);
+        if (not pimpl_->toneDeviceGuard_)
+            return;
+        for (const auto& call : callFactory.getAllCalls()) {
+            if (call->isSubcall())
+                continue;
+            auto state = call->getStateStr();
+            if (state == libjami::Call::StateEvent::RINGING || state == libjami::Call::StateEvent::INCOMING)
+                return;
+        }
+        // No call is ringing anymore: nothing would stop the tone later.
+        stopTone();
+    });
 }
 
 // THREAD=VoIP Call=Outgoing/Ingoing
@@ -2087,6 +2121,7 @@ Manager::stopTone()
     if (not voipPreferences.getPlayTones())
         return;
 
+    std::lock_guard toneLock(pimpl_->toneMutex_);
     pimpl_->toneCtrl_.stop();
     pimpl_->toneDeviceGuard_.reset();
 }
@@ -2139,6 +2174,7 @@ Manager::playRingtone(const std::string& accountID)
         return;
     }
 
+    std::lock_guard toneLock(pimpl_->toneMutex_);
     if (!account->getRingtoneEnabled()) {
         ringback();
         return;

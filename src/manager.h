@@ -372,6 +372,12 @@ public:
     void peerRingingCall(Call& call);
 
     /**
+     * Stop the tone when a call was removed and no remaining call is
+     * ringing.
+     */
+    void callRemoved();
+
+    /**
      * Put the call in Hungup state, remove the call from the list
      * @param id  The call identifier
      */
