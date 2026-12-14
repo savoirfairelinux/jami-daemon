@@ -1,0 +1,106 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "f3d90293_ee3ad9d5",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 985,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-14T20:38:30Z",
+      "side": 1,
+      "message": "[error] Line 985: 🔴 `bundleContext_` is also populated by the standalone ICE `SocketPair` constructor, so this clears the SSRC for non-bundled ICE calls too. That disables `resetOnFeedbackMediaSsrcChange()` and retains stale congestion state when the media SSRC changes. Track actual bundle membership separately and preserve the SSRC for standalone ICE.",
+      "revId": "f2492d06d65fe042736792981f652408d17e680a",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "b8edc11e_b94d5a2a",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 987,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-14T20:38:30Z",
+      "side": 1,
+      "message": "[error] Line 987: 🔴 Reports only reach this shared queue after the addressed session reads its RTCP. If bundled audio is send-only or on hold, `AudioRtpSession::startReceiver()` creates no reader, so feedback addressed to its SSRC remains in `rtcpDataBuff` and the video controller still misses it. Process transport feedback independently of the addressed media receiver, including SRTCP handling.",
+      "revId": "f2492d06d65fe042736792981f652408d17e680a",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "5a9c207d_88f0da54",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 991,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-14T20:38:30Z",
+      "side": 1,
+      "message": "[error] Line 991: 🔴 Audio and video RTCP are parsed on separate receive threads, so appending in thread scheduling order can put feedback N+1 before N even when the network delivered them in order. The controller then reports false gaps/reordering and processes delay samples backwards. Serialize processing at the transport or reorder feedback by its wrapping counter before delivering it to the controller, including across reads.",
+      "revId": "f2492d06d65fe042736792981f652408d17e680a",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "7aeeb167_b8a1278f",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 991,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-14T20:38:30Z",
+      "side": 1,
+      "message": "[warning] Line 991: 🟡 Enqueuing audio-addressed feedback only notifies the audio session\u0027s condition variable, not the video checker that consumes the shared queue. When video feedback sending is not negotiated, that checker can sleep for four seconds and the ten-report queue can overflow. Notify the transport\u0027s video consumers when a shared report is added.",
+      "revId": "f2492d06d65fe042736792981f652408d17e680a",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "ae0e759c_b95ecc8e",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 1097,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-14T20:38:30Z",
+      "side": 1,
+      "message": "[error] Line 1097: 🔴 This destructively drains the only queue, but a bundle can contain multiple video sessions, each with its own congestion controller. The first checker consumes every report and the others miss feedback or starve. Use one transport-level controller or maintain a report stream/cursor per video controller.",
+      "revId": "f2492d06d65fe042736792981f652408d17e680a",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "c70508f6_fbc41a8e",
+        "filename": "test/unitTest/media/test_transport_cc_bundle.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 208,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-14T20:38:30Z",
+      "side": 1,
+      "message": "[warning] Line 208: 🟡 The fixed sleeps do not guarantee that all RTP or RTCP packets have arrived; `getRemoteSsrc()` only proves that one packet per stream arrived. Under a loaded CI runner, a round can send incomplete feedback or drain before the RTCP arrives, making the final exact packet-count assertion flaky. Wait on observable packet/report counts with a timeout instead.",
+      "revId": "f2492d06d65fe042736792981f652408d17e680a",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
