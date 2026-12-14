@@ -85,8 +85,13 @@ sequenceNumberIsNewer(uint16_t sequenceNumber, uint16_t previousSequenceNumber)
            && static_cast<int16_t>(sequenceNumber - previousSequenceNumber) > 0;
 }
 
+// The anchor is the newest received packet seen so far, so the delay delta between reports is not
+// dropped; that delta is usually the queue draining between frames. Only packets sent after the anchor
+// add delay deltas: stale or overlapping feedback repeats or predates them and must not move it back.
 TransportCcWindowStats
-collectStats(const std::list<TransportCcReport>& reports, const TransportCcControllerConfig& config)
+collectStats(const std::list<TransportCcReport>& reports,
+             const TransportCcControllerConfig& config,
+             std::optional<TransportCcDelayAnchor>& anchor)
 {
     TransportCcWindowStats stats;
     DelayTrendGroup delayGroup;
@@ -105,6 +110,9 @@ collectStats(const std::list<TransportCcReport>& reports, const TransportCcContr
         int64_t previousReceiveTimeUs = 0;
         size_t consecutiveLostPackets = 0;
         bool hasPreviousReceivedPacket = false;
+        std::optional<uint16_t> previousSequenceNumber;
+        if (!report.sendTimeBaseUs)
+            anchor.reset();
         for (const auto& packet : report.packets) {
             if (!reportMaxSequenceNumber || sequenceNumberIsNewer(packet.sequenceNumber, *reportMaxSequenceNumber))
                 reportMaxSequenceNumber = packet.sequenceNumber;
@@ -140,6 +148,20 @@ collectStats(const std::list<TransportCcReport>& reports, const TransportCcContr
                 stats.lastReceiveTimeUs = std::max(stats.lastReceiveTimeUs, packet.receiveTimeOffsetUs);
             }
 
+            if (anchor) {
+                const auto sendTimeUs = *report.sendTimeBaseUs + packet.sendTimeOffsetUs;
+                if (sendTimeUs < anchor->sendTimeUs
+                    || (sendTimeUs == anchor->sendTimeUs
+                        && !sequenceNumberIsNewer(packet.sequenceNumber, anchor->sequenceNumber)))
+                    continue;
+                // After a gap long enough to reset the estimator, the delay change across it is stale.
+                if (!hasPreviousReceivedPacket
+                    && packet.receiveTimeOffsetUs - anchor->receiveTimeUs <= config.estimatorResetIntervalUs) {
+                    previousSendTimeUs = anchor->sendTimeUs - *report.sendTimeBaseUs;
+                    previousReceiveTimeUs = anchor->receiveTimeUs;
+                    hasPreviousReceivedPacket = true;
+                }
+            }
             if (hasPreviousReceivedPacket) {
                 const auto delayDeltaUs = (packet.receiveTimeOffsetUs - previousReceiveTimeUs)
                                           - (packet.sendTimeOffsetUs - previousSendTimeUs);
@@ -147,8 +169,13 @@ collectStats(const std::list<TransportCcReport>& reports, const TransportCcContr
             }
             previousSendTimeUs = packet.sendTimeOffsetUs;
             previousReceiveTimeUs = packet.receiveTimeOffsetUs;
+            previousSequenceNumber = packet.sequenceNumber;
             hasPreviousReceivedPacket = true;
         }
+        if (report.sendTimeBaseUs && previousSequenceNumber)
+            anchor = TransportCcDelayAnchor {*previousSequenceNumber,
+                                             *report.sendTimeBaseUs + previousSendTimeUs,
+                                             previousReceiveTimeUs};
         if (reportMaxSequenceNumber)
             stats.feedbackMaxSequenceNumbers.push_back(*reportMaxSequenceNumber);
     }
@@ -185,7 +212,7 @@ TransportCcController::update(uint64_t currentBitrateBps, const std::list<Transp
 {
     resetOnFeedbackMediaSsrcChange(reports);
 
-    const auto stats = collectStats(reports, config_);
+    const auto stats = collectStats(reports, config_, delayAnchor_);
     if (stats.totalPackets == 0)
         return std::nullopt;
 
@@ -204,18 +231,33 @@ TransportCcController::update(uint64_t currentBitrateBps, const std::list<Transp
     const auto rawPacketLossRatio = static_cast<double>(stats.lostPackets) / static_cast<double>(stats.totalPackets);
     for (const auto& [receiveTimeUs, delayDeltaUs] : stats.delaySamples)
         addDelayTrendSample(receiveTimeUs, delayDeltaUs);
-    const auto averageDelayTrendUs = stats.delayTrendSamples ? static_cast<double>(stats.accumulatedDelayTrendUs)
-                                                                   / static_cast<double>(stats.delayTrendSamples)
-                                                             : 0.0;
+    // Packets received long after the newest delay sample make the queue and trend stale, even if
+    // they add no delay sample themselves.
+    const auto delayTrendStale = stats.hasReceiveTime && lastDelayTrendReceiveTimeUs_
+                                 && stats.lastReceiveTimeUs - *lastDelayTrendReceiveTimeUs_
+                                        > config_.estimatorResetIntervalUs;
+    if (delayTrendStale) {
+        resetDelayTrendWindow();
+        lastDelayTrendReceiveTimeUs_.reset();
+        smoothedDelayTrendUs_ = 0;
+        hasSmoothedDelayTrend_ = false;
+    }
+    const auto averageDelayTrendUs = stats.delayTrendSamples && !delayTrendStale
+                                         ? static_cast<double>(stats.accumulatedDelayTrendUs)
+                                               / static_cast<double>(stats.delayTrendSamples)
+                                         : 0.0;
     const auto rawDelayTrendUs = delayTrendlineUs().value_or(averageDelayTrendUs);
     smoothedLossRatio_ = hasSmoothedLossRatio_
                              ? smooth(smoothedLossRatio_, rawPacketLossRatio, config_.lossSmoothingFactor)
                              : rawPacketLossRatio;
-    smoothedDelayTrendUs_ = hasSmoothedDelayTrend_
-                                ? smooth(smoothedDelayTrendUs_, rawDelayTrendUs, config_.delayTrendSmoothingFactor)
-                                : rawDelayTrendUs;
+    // Stale or duplicate feedback adds no delay samples and must not advance the smoothing either.
+    if (!delayTrendStale && (stats.delayTrendSamples != 0 || !hasSmoothedDelayTrend_)) {
+        smoothedDelayTrendUs_ = hasSmoothedDelayTrend_
+                                    ? smooth(smoothedDelayTrendUs_, rawDelayTrendUs, config_.delayTrendSmoothingFactor)
+                                    : rawDelayTrendUs;
+        hasSmoothedDelayTrend_ = true;
+    }
     hasSmoothedLossRatio_ = true;
-    hasSmoothedDelayTrend_ = true;
 
     estimate.packetLossRatio = smoothedLossRatio_;
     estimate.receivedPackets = stats.receivedPackets;
@@ -369,12 +411,9 @@ TransportCcController::reset()
     recoveryTargetBitrateBps_ = 0;
     cleanRecoveryReports_ = 0;
     increaseCooldownReports_ = 0;
-    delayTrendWindow_.clear();
-    accumulatedDelayUs_ = 0;
-    minAccumulatedDelayUs_ = 0;
-    hasMinAccumulatedDelay_ = false;
-    nextDelayTrendSampleIndex_ = 0;
+    resetDelayTrendWindow();
     lastDelayTrendReceiveTimeUs_.reset();
+    delayAnchor_.reset();
     acknowledgedBitrateWindow_.clear();
     lastAcknowledgedBitrateReceiveTimeUs_.reset();
     lastFeedbackPacketCount_.reset();
@@ -409,17 +448,22 @@ TransportCcController::smooth(double previousValue, double newValue, double smoo
 }
 
 void
+TransportCcController::resetDelayTrendWindow()
+{
+    delayTrendWindow_.clear();
+    accumulatedDelayUs_ = 0;
+    minAccumulatedDelayUs_ = 0;
+    hasMinAccumulatedDelay_ = false;
+    nextDelayTrendSampleIndex_ = 0;
+}
+
+void
 TransportCcController::addDelayTrendSample(int64_t receiveTimeUs, int64_t delayDeltaUs)
 {
     if (lastDelayTrendReceiveTimeUs_
         && (receiveTimeUs < *lastDelayTrendReceiveTimeUs_
-            || receiveTimeUs - *lastDelayTrendReceiveTimeUs_ > config_.estimatorResetIntervalUs)) {
-        delayTrendWindow_.clear();
-        accumulatedDelayUs_ = 0;
-        minAccumulatedDelayUs_ = 0;
-        hasMinAccumulatedDelay_ = false;
-        nextDelayTrendSampleIndex_ = 0;
-    }
+            || receiveTimeUs - *lastDelayTrendReceiveTimeUs_ > config_.estimatorResetIntervalUs))
+        resetDelayTrendWindow();
 
     accumulatedDelayUs_ += static_cast<double>(delayDeltaUs);
     if (!hasMinAccumulatedDelay_) {
