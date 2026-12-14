@@ -559,6 +559,8 @@ struct SocketPair::TransportCcState
     std::vector<SentPacket> sentPackets {};
     // Newest feedback reference time, extended past the 24-bit wrap.
     std::optional<int64_t> latestReferenceTime {};
+    // Shared by bundled sessions: feedback for the transport may arrive on any of them.
+    std::list<TransportCcReport> reports {};
 };
 
 struct SocketPair::BundleContext
@@ -894,6 +896,7 @@ SocketPair::SocketPair(const std::shared_ptr<BundleContext>& bundleContext,
 {
     if (!bundleContext_)
         throw std::runtime_error("Missing shared ICE socket context");
+    sharedBundle_ = true;
 
     packetState_->rtpPayloadType = rtpPayloadType;
     packetState_->transportCcState = bundleContext_->transportCcState_;
@@ -982,9 +985,14 @@ SocketPair::saveRtcpTransportCcPacket(uint8_t* buf, size_t len)
     listRtcpTransportCc_.push_back(std::move(*feedback));
 
     if (report) {
-        if (listRtcpTransportCcReports_.size() >= MAX_LIST_SIZE)
-            listRtcpTransportCcReports_.pop_front();
-        listRtcpTransportCcReports_.push_back(std::move(*report));
+        // Feedback covers the whole bundle transport, whichever stream it names.
+        if (sharedBundle_)
+            report->feedback.mediaSsrc = 0;
+        const auto& state = packetState_->transportCcState;
+        std::lock_guard stateLock(state->mutex);
+        if (state->reports.size() >= MAX_LIST_SIZE)
+            state->reports.pop_front();
+        state->reports.push_back(std::move(*report));
     }
     rtcpReceivedSinceLastWait_ = true;
 
@@ -1088,8 +1096,9 @@ SocketPair::getRtcpTransportCc()
 std::list<TransportCcReport>
 SocketPair::getRtcpTransportCcReports()
 {
-    std::lock_guard lock(rtcpInfo_mutex_);
-    return std::move(listRtcpTransportCcReports_);
+    const auto& state = packetState_->transportCcState;
+    std::lock_guard lock(state->mutex);
+    return std::exchange(state->reports, {});
 }
 
 size_t
