@@ -32,8 +32,10 @@ undeclared, truncating their 64-bit results to `int` (crash when e.g.
 `SSLKEYLOGFILE` is set). To be upstreamed to the fork and to opendht.
 `ports/opendht` follows the contrib version.
 
-`ports/pjproject` builds the SFL fork's library projects with msbuild; Jami's
-Windows settings are `config_site.h` defines.
+`ports/pjproject` builds the same pinned upstream snapshot and ICE-TCP/SDP
+patches as `contrib/src/pjproject`, with MSBuild and GnuTLS. When editing
+these shared patches, bump the overlay's `port-version` to invalidate
+vcpkg's binary cache. Windows-specific settings are added to `config_site.h`.
 
 `ports/natpmp` is Jami's contrib pin and patches (no upstream port).
 

@@ -1,0 +1,2 @@
+# The MSVC overlay applies these same patches with Git on Windows.
+*.patch -text -whitespace
