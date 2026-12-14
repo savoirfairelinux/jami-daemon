@@ -1,0 +1,72 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "9b7acbcf_81b13d71",
+        "filename": "src/sip/sipcall.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 1894,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-14T23:57:31Z",
+      "side": 1,
+      "message": "[error] Line 1894: 🔴 This captures whichever transaction is pending when the asynchronous answer arrives, not the CSeq of the offer that prompted it. If that offer is cancelled or times out and a newer re-INVITE arrives before the client answers, an invalid stale answer can reject the newer transaction with 488. Carry the original CSeq through request delivery and require it to match before changing SDP or rejecting; the external-media answer path needs the same association.",
+      "revId": "dc37975f92b6bfd0111edab227d755dc3a4d5bdf",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "aa4bf248_d0e01bd8",
+        "filename": "src/sip/sipcall.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 1965,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-14T23:57:31Z",
+      "side": 1,
+      "message": "[error] Line 1965: 🔴 The rejection path does not roll back this mutation. For example, a non-mux re-INVITE on a bundled call disables BUNDLE and regenerates/releases ports; if `updateAllMediaStreams` then rejects an oversized media list, `reject()` restores neither the call\u0027s mux/BUNDLE flags nor its ports. Later failures can also leave changed RTP streams or a pending ICE transport. Stage these changes until acceptance or restore the complete media/transport state before sending 488.",
+      "revId": "dc37975f92b6bfd0111edab227d755dc3a4d5bdf",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "a2c65b69_5f38f159",
+        "filename": "src/sip/sipcall.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 1980,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-14T23:57:31Z",
+      "side": 1,
+      "message": "[error] Line 1980: 🔴 This now tests the *previous* active SDP: `remoteHasValidIceAttributes()` prefers `activeRemoteSession_`, which is no longer cleared on receipt. If a re-INVITE introduces ICE, no ICE response is prepared; if it removes ICE, a new ICE transport is prepared unnecessarily. Inspect the pending offer explicitly here while retaining the active SDP for rollback, and cover both transitions.",
+      "revId": "dc37975f92b6bfd0111edab227d755dc3a4d5bdf",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "d4277b67_54521ffb",
+        "filename": "src/sip/sipcall.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 2030,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-14T23:57:31Z",
+      "side": 1,
+      "message": "[error] Line 2030: 🔴 The external-media path still never validates the pending answer with `startNegotiation(false)`: `setLocalAnswerFromExternalSdp` only parses it and creates a negotiator. An otherwise valid answer rejecting every m-line can therefore be sent as 200 instead of 488. Validate the negotiated external answer before setting/sending it, and restore the previous SDP state on rejection.",
+      "revId": "dc37975f92b6bfd0111edab227d755dc3a4d5bdf",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
