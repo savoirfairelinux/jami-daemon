@@ -19,8 +19,12 @@
 #include <cppunit/TestFixture.h>
 #include <cppunit/extensions/HelperMacros.h>
 
+#include <array>
 #include <condition_variable>
 #include <string>
+
+#include <pj/sock_select.h>
+#include <pjsip-ua/sip_inv.h>
 
 #include "callmanager_interface.h"
 #include "manager.h"
@@ -32,12 +36,121 @@
 #include "account_const.h"
 #include "sip/sipcall.h"
 #include "sip/sdp.h"
+#include "sip/sipvoiplink.h"
 
 using namespace libjami::Account;
 using namespace libjami::Call;
 
 namespace jami {
 namespace test {
+
+namespace {
+
+struct LoopbackSipPeer
+{
+    LoopbackSipPeer()
+    {
+        CPPUNIT_ASSERT(pj_sock_socket(pj_AF_INET(), pj_SOCK_DGRAM(), 0, &fd) == PJ_SUCCESS);
+        auto local = loopback(0);
+        CPPUNIT_ASSERT(pj_sock_bind(fd, &local, sizeof(local)) == PJ_SUCCESS);
+        int size = sizeof(local);
+        CPPUNIT_ASSERT(pj_sock_getsockname(fd, &local, &size) == PJ_SUCCESS);
+        port = pj_ntohs(local.sin_port);
+    }
+
+    ~LoopbackSipPeer()
+    {
+        if (fd != PJ_INVALID_SOCKET)
+            pj_sock_close(fd);
+    }
+
+    static pj_sockaddr_in loopback(uint16_t port)
+    {
+        char address[] = "127.0.0.1";
+        const auto host = pj_str(address);
+        pj_sockaddr_in result {};
+        CPPUNIT_ASSERT(pj_sockaddr_in_init(&result, &host, port) == PJ_SUCCESS);
+        return result;
+    }
+
+    void send(std::string_view message)
+    {
+        auto size = static_cast<pj_ssize_t>(message.size());
+        CPPUNIT_ASSERT(pj_sock_sendto(fd, message.data(), &size, 0, &remote, sizeof(remote)) == PJ_SUCCESS);
+    }
+
+    std::string receive()
+    {
+        pj_fd_set_t readable;
+        PJ_FD_ZERO(&readable);
+        PJ_FD_SET(fd, &readable);
+        const pj_time_val timeout {4, 0};
+        CPPUNIT_ASSERT_EQUAL(1, pj_sock_select(static_cast<int>(fd) + 1, &readable, nullptr, nullptr, &timeout));
+        std::array<char, 4096> packet {};
+        auto size = static_cast<pj_ssize_t>(packet.size());
+        int addressSize = sizeof(remote);
+        CPPUNIT_ASSERT(pj_sock_recvfrom(fd, packet.data(), &size, 0, &remote, &addressSize) == PJ_SUCCESS);
+        return {packet.data(), static_cast<size_t>(size)};
+    }
+
+    std::string finalResponse()
+    {
+        for (unsigned i = 0; i < 5; ++i) {
+            auto response = receive();
+            if (!response.starts_with("SIP/2.0 1"))
+                return response;
+        }
+        CPPUNIT_FAIL("No final SIP response");
+        return {};
+    }
+
+    pj_sock_t fd {PJ_INVALID_SOCKET};
+    pj_sockaddr_in remote {};
+    uint16_t port {};
+};
+
+std::string_view
+sipHeader(std::string_view message, std::string_view name)
+{
+    const auto offset = message.find(fmt::format("\r\n{}: ", name));
+    CPPUNIT_ASSERT_MESSAGE(std::string(name), offset != std::string_view::npos);
+    const auto start = offset + name.size() + 4;
+    return message.substr(start, message.find("\r\n", start) - start);
+}
+
+void
+acknowledgeBye(LoopbackSipPeer& peer, std::string_view bye)
+{
+    CPPUNIT_ASSERT_MESSAGE(std::string(bye), bye.starts_with("BYE "));
+    peer.send(fmt::format("SIP/2.0 200 OK\r\nVia: {}\r\nFrom: {}\r\nTo: {}\r\nCall-ID: {}\r\n"
+                          "CSeq: {}\r\nContent-Length: 0\r\n\r\n",
+                          sipHeader(bye, "Via"),
+                          sipHeader(bye, "From"),
+                          sipHeader(bye, "To"),
+                          sipHeader(bye, "Call-ID"),
+                          sipHeader(bye, "CSeq")));
+}
+
+std::string
+muxOffer(unsigned version, uint16_t port, bool usable)
+{
+    return fmt::format("v=0\r\n"
+                       "o=- 1 {} IN IP4 127.0.0.1\r\n"
+                       "s=-\r\n"
+                       "c=IN IP4 127.0.0.1\r\n"
+                       "t=0 0\r\n"
+                       "m=audio {} RTP/SAVP {}\r\n"
+                       "a=rtpmap:{} opus/48000/2\r\n"
+                       "a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\r\n"
+                       "a=rtcp-mux\r\n{}",
+                       version,
+                       port,
+                       usable ? 104 : 77,
+                       usable ? 104 : 77,
+                       usable ? "" : "a=rtcp-mux-only\r\n");
+}
+
+} // namespace
 
 struct CallData
 {
@@ -97,6 +210,9 @@ private:
     void tls_cipher_list_with_separators();
     void audio_only_test();
     void audio_video_test();
+    void rejectsMuxReinviteWithoutEndingCall();
+    void acknowledgesUnacceptableLateOfferBeforeBye();
+    void acknowledgesUnacceptableAnswerBeforeBye();
     void peer_answer_with_all_media_disabled();
     void hold_resume_test();
     void blind_transfer_test();
@@ -105,6 +221,9 @@ private:
     CPPUNIT_TEST(tls_cipher_list_with_separators);
     CPPUNIT_TEST(audio_only_test);
     CPPUNIT_TEST(audio_video_test);
+    CPPUNIT_TEST(rejectsMuxReinviteWithoutEndingCall);
+    CPPUNIT_TEST(acknowledgesUnacceptableLateOfferBeforeBye);
+    CPPUNIT_TEST(acknowledgesUnacceptableAnswerBeforeBye);
     // Test when the peer answers with all the media disabled (RTP port = 0)
     CPPUNIT_TEST(peer_answer_with_all_media_disabled);
     CPPUNIT_TEST(hold_resume_test);
@@ -123,6 +242,7 @@ private:
     static void onMediaNegotiationStatus(const std::string& callId, const std::string& event, CallData& callData);
 
     // Helpers
+    void rejectsUnacceptableInviteSdp(bool lateOffer);
     bool addTestAccount(const std::string& alias, uint16_t port);
     void audio_video_call(std::vector<MediaAttribute> offer,
                           std::vector<MediaAttribute> answer,
@@ -432,6 +552,142 @@ SipBasicCallTest::configureTest()
         }));
 
     libjami::registerSignalHandlers(signalHandlers);
+}
+
+void
+SipBasicCallTest::rejectsMuxReinviteWithoutEndingCall()
+{
+    configureTest();
+    auto& bob = callDataMap_.at("BOB");
+    LoopbackSipPeer peer;
+    peer.remote = LoopbackSipPeer::loopback(bob.listeningPort_);
+    const auto target = fmt::format("sip:{}@127.0.0.1:{}", bob.userName_, bob.listeningPort_);
+    auto to = fmt::format("<{}>", target);
+    const auto send =
+        [&](std::string_view method, unsigned sequence, std::string_view branch, std::string_view body = {}) {
+            peer.send(fmt::format("{} {} SIP/2.0\r\n"
+                                  "Via: SIP/2.0/UDP 127.0.0.1:{};branch=z9hG4bK-{};rport\r\n"
+                                  "From: <sip:peer@127.0.0.1>;tag=mux-test\r\n"
+                                  "To: {}\r\nCall-ID: mux-reinvite@localhost\r\n"
+                                  "CSeq: {} {}\r\nMax-Forwards: 70\r\n"
+                                  "Contact: <sip:peer@127.0.0.1:{}>\r\n"
+                                  "{}Content-Length: {}\r\n\r\n{}",
+                                  method,
+                                  target,
+                                  peer.port,
+                                  branch,
+                                  to,
+                                  sequence,
+                                  method,
+                                  peer.port,
+                                  body.empty() ? "" : "Content-Type: application/sdp\r\n",
+                                  body.size(),
+                                  body));
+        };
+
+    send("INVITE", 1, "initial", muxOffer(1, peer.port, true));
+    CPPUNIT_ASSERT(waitForSignal(bob, libjami::CallSignal::IncomingCall::name));
+    CPPUNIT_ASSERT(libjami::accept(bob.accountId_, bob.callId_));
+    const auto initial = peer.finalResponse();
+    CPPUNIT_ASSERT_MESSAGE(initial, initial.starts_with("SIP/2.0 200 "));
+    to = sipHeader(initial, "To");
+    send("ACK", 1, "ack-initial");
+    CPPUNIT_ASSERT(waitForSignal(bob, libjami::CallSignal::StateChange::name, StateEvent::CURRENT));
+
+    send("INVITE", 2, "invalid", muxOffer(2, peer.port, false));
+    const auto rejection = peer.finalResponse();
+    CPPUNIT_ASSERT_MESSAGE(rejection, rejection.starts_with("SIP/2.0 488 "));
+    send("ACK", 2, "invalid");
+
+    send("INVITE", 3, "valid", muxOffer(3, peer.port, true));
+    const auto subsequent = peer.finalResponse();
+    CPPUNIT_ASSERT_MESSAGE(subsequent, subsequent.starts_with("SIP/2.0 200 "));
+    send("ACK", 3, "ack-valid");
+    CPPUNIT_ASSERT(libjami::hangUp(bob.accountId_, bob.callId_));
+    acknowledgeBye(peer, peer.receive());
+    CPPUNIT_ASSERT(waitForSignal(bob, libjami::CallSignal::StateChange::name, StateEvent::OVER));
+}
+
+void
+SipBasicCallTest::acknowledgesUnacceptableLateOfferBeforeBye()
+{
+    rejectsUnacceptableInviteSdp(true);
+}
+
+void
+SipBasicCallTest::acknowledgesUnacceptableAnswerBeforeBye()
+{
+    rejectsUnacceptableInviteSdp(false);
+}
+
+void
+SipBasicCallTest::rejectsUnacceptableInviteSdp(bool lateOffer)
+{
+    configureTest();
+    auto& manager = Manager::instance();
+    auto& alice = callDataMap_.at("ALICE");
+    const auto account = manager.getAccount<SIPAccount>(alice.accountId_);
+    CPPUNIT_ASSERT(account);
+    LoopbackSipPeer peer;
+    const auto target = fmt::format("sip:peer@127.0.0.1:{}", peer.port);
+    auto call = manager.callFactory.newSipCall(account, Call::CallType::OUTGOING, {});
+    CPPUNIT_ASSERT(call);
+    call->setPeerNumber(target);
+    call->setSipTransport(account->getTransport(), account->getContactHeader());
+    call->getSDP().setPublishedIP("127.0.0.1", pj_AF_INET());
+    alice.callId_ = call->getCallId();
+    auto fromText = fmt::format("<sip:ALICE@127.0.0.1:{}>", alice.listeningPort_);
+    auto from = pj_str(fromText.data());
+    auto targetText = target;
+    auto to = pj_str(targetText.data());
+    pjsip_dialog* dialog = nullptr;
+    pjsip_inv_session* session = nullptr;
+    pjmedia_sdp_session* local = nullptr;
+    if (!lateOffer) {
+        auto offer = muxOffer(1, alice.listeningPort_, true);
+        offer.erase(offer.find("a=rtcp-mux\r\n"));
+        CPPUNIT_ASSERT(call->getSDP().createOfferFromExternalSdp(offer));
+        local = call->getSDP().getLocalSdpSession();
+    }
+    CPPUNIT_ASSERT(account->CreateClientDialogAndInvite(&from, &from, &to, nullptr, local, &dialog, &session));
+    session->mod_data[manager.sipVoIPLink().getModId()] = call.get();
+    call->setInviteSession(session);
+    pjsip_tx_data* invite = nullptr;
+    CPPUNIT_ASSERT(pjsip_inv_invite(session, &invite) == PJ_SUCCESS);
+    CPPUNIT_ASSERT(pjsip_inv_send_msg(session, invite) == PJ_SUCCESS);
+    CPPUNIT_ASSERT(call->setState(Call::CallState::ACTIVE, Call::ConnectionState::PROGRESSING));
+
+    const auto request = peer.receive();
+    CPPUNIT_ASSERT_MESSAGE(request, request.starts_with("INVITE "));
+    CPPUNIT_ASSERT_EQUAL(lateOffer, request.find("application/sdp") == std::string::npos);
+    auto sdp = muxOffer(1, peer.port, !lateOffer);
+    constexpr std::string_view defaultTiming = "t=0 0\r\n";
+    constexpr std::string_view lateOfferTiming = "t=4100000000 4100003600\r\n";
+    if (lateOffer)
+        sdp.replace(sdp.find(defaultTiming), defaultTiming.size(), lateOfferTiming);
+    peer.send(fmt::format("SIP/2.0 200 OK\r\nVia: {}\r\nFrom: {}\r\nTo: {};tag=late-offer\r\n"
+                          "Call-ID: {}\r\nCSeq: {}\r\nContact: <{}>\r\n"
+                          "Content-Type: application/sdp\r\nContent-Length: {}\r\n\r\n{}",
+                          sipHeader(request, "Via"),
+                          sipHeader(request, "From"),
+                          sipHeader(request, "To"),
+                          sipHeader(request, "Call-ID"),
+                          sipHeader(request, "CSeq"),
+                          target,
+                          sdp.size(),
+                          sdp));
+    auto ack = peer.receive();
+    for (unsigned i = 0; i < 3 && ack.starts_with("INVITE "); ++i)
+        ack = peer.receive();
+    CPPUNIT_ASSERT_MESSAGE(ack, ack.starts_with("ACK "));
+    if (lateOffer) {
+        CPPUNIT_ASSERT_MESSAGE(ack, ack.find("\r\nm=audio 0 RTP/SAVP 77\r\n") != std::string::npos);
+        CPPUNIT_ASSERT_MESSAGE(ack, ack.find(lateOfferTiming) != std::string::npos);
+    } else {
+        CPPUNIT_ASSERT_MESSAGE(ack, ack.find("application/sdp") == std::string::npos);
+    }
+    acknowledgeBye(peer, peer.receive());
+    CPPUNIT_ASSERT(waitForSignal(alice, libjami::CallSignal::StateChange::name, StateEvent::OVER));
 }
 
 void

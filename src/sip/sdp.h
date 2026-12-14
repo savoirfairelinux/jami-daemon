@@ -172,7 +172,7 @@ public:
     /**
      * Start the sdp negotiation.
      */
-    bool startNegotiation();
+    bool startNegotiation(bool publish = true);
 
     /**
      * Remove all media in the session media vector.
@@ -223,6 +223,8 @@ public:
     // (RFC 8122/5763) and BUNDLE tag inheritance (RFC 9143).
     static bool validateDtlsAttributes(const pjmedia_sdp_session* session,
                                        SdpDirection direction = SdpDirection::NONE);
+    static bool validateRtcpMuxAnswer(const pjmedia_sdp_session* offer, const pjmedia_sdp_session* answer);
+    static pjmedia_sdp_session* createRejectedAnswer(pj_pool_t* pool, const pjmedia_sdp_session* offer);
 
     using MediaSlot = std::pair<MediaDescription, MediaDescription>;
     std::vector<MediaSlot> getMediaSlots() const;

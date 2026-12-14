@@ -67,8 +67,14 @@ isRtcpMuxPayloadType(unsigned payload)
     return payload < 64 || payload > 95;
 }
 
+static bool
+requiresRtcpMux(const pjmedia_sdp_media* media)
+{
+    return pjmedia_sdp_attr_find2(media->attr_count, media->attr, "rtcp-mux-only", nullptr) != nullptr;
+}
+
 static std::optional<unsigned>
-findOfferedPayloadType(const pjmedia_sdp_media* media, std::string_view codecName, unsigned clockRate)
+findOfferedPayloadType(const pjmedia_sdp_media* media, std::string_view codecName, unsigned clockRate, bool mux = false)
 {
     static constexpr pj_str_t STR_RTPMAP {sip_utils::CONST_PJ_STR("rtpmap")};
 
@@ -76,6 +82,8 @@ findOfferedPayloadType(const pjmedia_sdp_media* media, std::string_view codecNam
         return std::nullopt;
 
     for (unsigned i = 0; i < media->desc.fmt_count; ++i) {
+        if (mux && !isRtcpMuxPayloadType(pj_strtoul(&media->desc.fmt[i])))
+            continue;
         auto* attribute = pjmedia_sdp_media_find_attr(media, &STR_RTPMAP, &media->desc.fmt[i]);
         if (not attribute)
             continue;
@@ -426,7 +434,7 @@ validateLocalRtcpMuxPayloadTypes(const pjmedia_sdp_session* session)
         for (unsigned j = 0; j < media->desc.fmt_count; ++j) {
             const auto payload = pj_strtoul(&media->desc.fmt[j]);
             if (!isRtcpMuxPayloadType(payload)) {
-                JAMI_ERROR("Local media #{} uses RTP payload type {} forbidden with rtcp-mux (RFC 5761)", i, payload);
+                JAMI_ERROR("Media #{} uses RTP payload type {} forbidden with rtcp-mux (RFC 5761)", i, payload);
                 return false;
             }
         }
@@ -727,6 +735,42 @@ Sdp::validateDtlsAttributes(const pjmedia_sdp_session* session,
     return true;
 }
 
+bool
+Sdp::validateRtcpMuxAnswer(const pjmedia_sdp_session* offer, const pjmedia_sdp_session* answer)
+{
+    if (!offer || !answer) {
+        JAMI_ERROR("Cannot validate RTCP mux without both an SDP offer and answer");
+        return false;
+    }
+    for (unsigned i = 0; i < std::min(offer->media_count, answer->media_count); ++i) {
+        const auto* media = answer->media[i];
+        if (!media->desc.port
+            || (pj_stricmp2(&media->desc.media, "audio") != 0 && pj_stricmp2(&media->desc.media, "video") != 0))
+            continue;
+        const auto mid = getMidValue(media);
+        const auto bundled = !mid.empty() && !getBundleMids(answer, mid).empty();
+        const auto tag = getBundleDtlsMediaIndex(answer, i);
+        if (!tag)
+            return false;
+        const auto offeredTag = bundled ? getBundleDtlsMediaIndex(offer, i) : std::nullopt;
+        const auto offeredMux = hasRtcpMuxAttribute(offer->media[i])
+                                || (offeredTag && hasRtcpMuxAttribute(offer->media[*offeredTag]));
+        const auto answeredMux = hasRtcpMuxAttribute(answer->media[*tag]);
+        if (requiresRtcpMux(media) || (answeredMux && !offeredMux)) {
+            JAMI_ERROR("Answer introduced an unsupported RTCP mux attribute for media #{}", i);
+            return false;
+        }
+        if (!answeredMux && (bundled || requiresRtcpMux(offer->media[i]))) {
+            JAMI_ERROR("Answer declined required RTP/RTCP multiplexing for media #{}", i);
+            return false;
+        }
+    }
+
+    // PJMEDIA retains unselected offer formats, and matches PTs below 96
+    // by number. An unsafe offered PT cannot be used by a safe answer.
+    return validateLocalRtcpMuxPayloadTypes(answer);
+}
+
 void
 Sdp::setActiveLocalSdpSession(const pjmedia_sdp_session* sdp)
 {
@@ -905,6 +949,10 @@ Sdp::addMediaDescription(const MediaAttribute& mediaAttr,
                                                ? previousLocalMedia
                                                : nullptr;
     const auto* codecTemplate = remoteMedia ? remoteMedia : previousActiveLocalMedia;
+    const auto offerTag = remoteMedia && useBundle ? getBundleDtlsMediaIndex(remoteSession_, mediaIndex) : std::nullopt;
+    const auto muxAnswer = remoteMedia && rtcpMuxEnabled_
+                           && (hasRtcpMuxAttribute(remoteMedia)
+                               || (offerTag && hasRtcpMuxAttribute(remoteSession_->media[*offerTag])));
 
     JAMI_LOG("Add media description [{}]", mediaAttr.toString(true));
 
@@ -982,8 +1030,13 @@ Sdp::addMediaDescription(const MediaAttribute& mediaAttr,
             rtpmap.clock_rate = 90000;
         }
 
-        if (const auto offeredPayload = findOfferedPayloadType(codecTemplate, enc_name, rtpmap.clock_rate)) {
+        if (const auto offeredPayload = findOfferedPayloadType(codecTemplate, enc_name, rtpmap.clock_rate, muxAnswer)) {
             payload = *offeredPayload;
+        } else if (muxAnswer && findOfferedPayloadType(remoteMedia, enc_name, rtpmap.clock_rate)) {
+            // This codec was offered only under an unsafe payload type.
+            if (type != MediaType::MEDIA_AUDIO || !isOfferedPayloadType(remoteMedia, payload)
+                || !isRtcpMuxPayloadType(payload))
+                continue;
         } else if (type == MediaType::MEDIA_VIDEO) {
             const auto freePayload = nextFreeDynamicPayloadType(dynamic_payload);
             if (not freePayload)
@@ -1045,9 +1098,7 @@ Sdp::addMediaDescription(const MediaAttribute& mediaAttr,
         addRTCPAttribute(med, localVideoRtcpPort_);
     }
 
-    const auto remoteAllowsRtcpMux = sdpDirection_ != SdpDirection::ANSWER
-                                     || (remoteSession_ and mediaIndex < remoteSession_->media_count
-                                         and hasRtcpMuxAttribute(remoteSession_->media[mediaIndex]));
+    const auto remoteAllowsRtcpMux = sdpDirection_ != SdpDirection::ANSWER || muxAnswer;
 
     if (mediaAttr.enabled_ and rtcpMuxEnabled_ and remoteAllowsRtcpMux)
         addRTCPMuxAttribute(med);
@@ -1585,7 +1636,7 @@ Sdp::setLocalAnswerFromExternalSdp(const std::string& sdp)
     }
 
     auto* session = parseExternalSdp(memPool_.get(), sdp, SdpDirection::ANSWER);
-    if (not session)
+    if (!session || !validateRtcpMuxAnswer(remoteSession_, session))
         return false;
 
     sdpDirection_ = SdpDirection::ANSWER;
@@ -1644,7 +1695,8 @@ Sdp::processIncomingOffer(const std::vector<MediaAttribute>& mediaList)
                                                           "bundle-only",
                                                           nullptr);
         pjmedia_sdp_media* localMedia;
-        if (i < mediaList.size() and mediaList[i].enabled_ and (remoteMedia->desc.port != 0 or bundleOnly)) {
+        if (i < mediaList.size() && mediaList[i].enabled_ && (remoteMedia->desc.port || bundleOnly)
+            && (rtcpMuxEnabled_ || !requiresRtcpMux(remoteMedia))) {
             localMedia = addMediaDescription(mediaList[i]);
         } else {
             localMedia = pjmedia_sdp_media_clone_deactivate(memPool_.get(), remoteMedia);
@@ -1733,7 +1785,7 @@ Sdp::processIncomingOffer(const std::vector<MediaAttribute>& mediaList)
 }
 
 bool
-Sdp::startNegotiation()
+Sdp::startNegotiation(bool publish)
 {
     JAMI_LOG("Starting media negotiation for [{}]", sessionName_);
 
@@ -1742,8 +1794,8 @@ Sdp::startNegotiation()
         return false;
     }
 
-    const pjmedia_sdp_session* active_local;
-    const pjmedia_sdp_session* active_remote;
+    const pjmedia_sdp_session* active_local {};
+    const pjmedia_sdp_session* active_remote {};
 
     if (pjmedia_sdp_neg_get_state(negotiator_) != PJMEDIA_SDP_NEG_STATE_WAIT_NEGO) {
         JAMI_WARNING("Negotiator not in right state for negotiation");
@@ -1755,13 +1807,9 @@ Sdp::startNegotiation()
         return false;
     }
 
-    if (pjmedia_sdp_neg_get_active_local(negotiator_, &active_local) != PJ_SUCCESS)
+    if (pjmedia_sdp_neg_get_active_local(negotiator_, &active_local) != PJ_SUCCESS || !active_local) {
         JAMI_ERROR("Unable to retrieve local active session");
-
-    setActiveLocalSdpSession(active_local);
-
-    if (active_local != nullptr) {
-        printSession(active_local, "Local active session:", sdpDirection_);
+        return false;
     }
 
     if (pjmedia_sdp_neg_get_active_remote(negotiator_, &active_remote) != PJ_SUCCESS or active_remote == nullptr) {
@@ -1769,16 +1817,61 @@ Sdp::startNegotiation()
         return false;
     }
 
+    const auto* offer = sdpDirection_ == SdpDirection::OFFER ? active_local : active_remote;
+    const auto* answer = sdpDirection_ == SdpDirection::OFFER ? active_remote : active_local;
+    if (std::none_of(answer->media, answer->media + answer->media_count, [](const auto* media) {
+            return media->desc.port != 0;
+        })) {
+        JAMI_WARNING("SDP answer has no accepted media");
+        return false;
+    }
     if (not validateDtlsAttributes(active_remote,
                                    sdpDirection_ == SdpDirection::OFFER ? SdpDirection::ANSWER : SdpDirection::OFFER,
-                                   sdpDirection_ == SdpDirection::OFFER ? active_remote : active_local))
+                                   answer)
+        || !validateRtcpMuxAnswer(offer, answer))
         return false;
 
-    setActiveRemoteSdpSession(active_remote);
-
-    printSession(active_remote, "Remote active session:", sdpDirection_);
+    if (publish) {
+        setActiveLocalSdpSession(active_local);
+        setActiveRemoteSdpSession(active_remote);
+        printSession(active_local, "Local active session:", sdpDirection_);
+        printSession(active_remote, "Remote active session:", sdpDirection_);
+    }
 
     return true;
+}
+
+pjmedia_sdp_session*
+Sdp::createRejectedAnswer(pj_pool_t* pool, const pjmedia_sdp_session* offer)
+{
+    auto* answer = PJ_POOL_ZALLOC_T(pool, pjmedia_sdp_session);
+    answer->name = sip_utils::CONST_PJ_STR("-");
+    answer->origin.user = sip_utils::CONST_PJ_STR("-");
+    pj_time_val now {};
+    pj_gettimeofday(&now);
+    answer->origin.id = answer->origin.version = now.sec;
+    answer->origin.net_type = sip_utils::CONST_PJ_STR("IN");
+    answer->origin.addr_type = sip_utils::CONST_PJ_STR("IP4");
+    answer->origin.addr = sip_utils::CONST_PJ_STR("0.0.0.0");
+    answer->conn = PJ_POOL_ZALLOC_T(pool, pjmedia_sdp_conn);
+    answer->conn->net_type = answer->origin.net_type;
+    answer->conn->addr_type = answer->origin.addr_type;
+    answer->conn->addr = answer->origin.addr;
+    answer->time = offer->time;
+    for (unsigned i = 0; i < offer->media_count; ++i) {
+        auto* media = pjmedia_sdp_media_clone_deactivate(pool, offer->media[i]);
+        if (!media)
+            return nullptr;
+        if (const auto* mid = pjmedia_sdp_attr_find2(offer->media[i]->attr_count,
+                                                     offer->media[i]->attr,
+                                                     "mid",
+                                                     nullptr)) {
+            if (pjmedia_sdp_media_add_attr(media, pjmedia_sdp_attr_clone(pool, mid)) != PJ_SUCCESS)
+                return nullptr;
+        }
+        answer->media[answer->media_count++] = media;
+    }
+    return answer;
 }
 
 std::string
@@ -1894,10 +1987,18 @@ Sdp::getMediaDescriptions(const pjmedia_sdp_session* session, bool remote) const
         descr.addr.setPort(media->desc.port);
         descr.rtcp_mux = hasRtcpMuxAttribute(media);
         const auto* counterpart = remote ? activeLocalSession_ : activeRemoteSession_;
-        if (session == (remote ? activeRemoteSession_ : activeLocalSession_) and counterpart) {
+        const auto active = session == (remote ? activeRemoteSession_ : activeLocalSession_) && counterpart;
+        if (active) {
             // PJSIP retains offered mux attributes when the answer declines mux.
-            descr.rtcp_mux = descr.rtcp_mux and i < counterpart->media_count
-                             and hasRtcpMuxAttribute(counterpart->media[i]);
+            const auto* answer = sdpDirection_ == SdpDirection::OFFER ? activeRemoteSession_ : activeLocalSession_;
+            const auto mid = getMidValue(media);
+            if (i < answer->media_count && !mid.empty() && !getBundleMids(answer, mid).empty()) {
+                const auto tag = getBundleDtlsMediaIndex(answer, i);
+                descr.rtcp_mux = tag && hasRtcpMuxAttribute(answer->media[*tag]);
+            } else {
+                descr.rtcp_mux = descr.rtcp_mux && i < counterpart->media_count
+                                 && hasRtcpMuxAttribute(counterpart->media[i]);
+            }
         }
 
         if (descr.rtcp_mux) {
@@ -1943,6 +2044,19 @@ Sdp::getMediaDescriptions(const pjmedia_sdp_session* session, bool remote) const
 
         // get codecs infos
         for (unsigned j = 0; j < media->desc.fmt_count; j++) {
+            if (active && descr.rtcp_mux && remote && sdpDirection_ == SdpDirection::ANSWER) {
+                auto* answer = counterpart->media[i];
+                const pj_str_t* formats = answer->desc.fmt;
+                if (std::none_of(formats, formats + answer->desc.fmt_count, [&](const auto& fmt) {
+                        if (pj_strcmp(&media->desc.fmt[j], &fmt) == 0)
+                            return true;
+                        if (isOfferedPayloadType(media, pj_strtoul(&fmt)))
+                            return false;
+                        const auto index = static_cast<unsigned>(&fmt - formats);
+                        return pjmedia_sdp_neg_fmt_match(memPool_.get(), media, j, answer, index, 0) == PJ_SUCCESS;
+                    }))
+                    continue;
+            }
             auto* const rtpMapAttribute = pjmedia_sdp_media_find_attr(media, &STR_RTPMAP, &media->desc.fmt[j]);
             if (!rtpMapAttribute) {
                 JAMI_ERROR("Unable to find rtpmap attribute");
