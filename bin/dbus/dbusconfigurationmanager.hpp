@@ -678,9 +678,10 @@ public:
 
     void addConversationMember(const std::string& accountId,
                                const std::string& conversationId,
-                               const std::string& contactUri)
+                               const std::string& contactUri,
+                               const bool& silent) override
     {
-        libjami::addConversationMember(accountId, conversationId, contactUri);
+        libjami::addConversationMember(accountId, conversationId, contactUri, silent);
     }
 
     void removeConversationMember(const std::string& accountId,

@@ -92,9 +92,11 @@ LIBJAMI_PUBLIC std::map<std::string, std::string> getConversationPreferences(con
                                                                              const std::string& conversationId);
 
 // Member management
+// The silent flag requests suppression of recipient alerts.
 LIBJAMI_PUBLIC void addConversationMember(const std::string& accountId,
                                           const std::string& conversationId,
-                                          const std::string& contactUri);
+                                          const std::string& contactUri,
+                                          bool silent = false);
 LIBJAMI_PUBLIC void removeConversationMember(const std::string& accountId,
                                              const std::string& conversationId,
                                              const std::string& contactUri);

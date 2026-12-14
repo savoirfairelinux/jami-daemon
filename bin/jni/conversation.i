@@ -79,7 +79,7 @@ struct SwarmMessage
   std::map<std::string, std::string> getConversationPreferences(const std::string& accountId, const std::string& conversationId);
 
   // Member management
-  void addConversationMember(const std::string& accountId, const std::string& conversationId, const std::string& contactUri);
+  void addConversationMember(const std::string& accountId, const std::string& conversationId, const std::string& contactUri, bool silent = false);
   void removeConversationMember(const std::string& accountId, const std::string& conversationId, const std::string& contactUri);
   std::vector<std::map<std::string, std::string>> getConversationMembers(const std::string& accountId, const std::string& conversationId);
   std::vector<std::string> getConversationPermissions(const std::string& accountId, const std::string& conversationId);
