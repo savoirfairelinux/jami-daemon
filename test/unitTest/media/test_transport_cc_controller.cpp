@@ -114,6 +114,7 @@ makeTimedReport(uint16_t firstSequenceNumber,
 struct PacedLinkResult
 {
     uint64_t finalTargetBps {};
+    int64_t maxQueueDelayUs {};
     bool decreased {false};
 };
 
@@ -154,14 +155,13 @@ runPacedLink(TransportCcController& controller, uint64_t startBps, uint64_t capa
         while (!pending.empty() && frameUs + frameIntervalUs >= nextFeedbackUs) {
             TransportCcReport report;
             report.feedback.feedbackPacketCount = nextFeedbackPacketCount();
-            int64_t sendTimeBaseUs = 0;
             for (auto it = pending.begin(); it != pending.end() && it->receiveUs < nextFeedbackUs;) {
                 if (report.packets.empty())
-                    sendTimeBaseUs = it->sendUs;
+                    report.sendTimeBaseUs = it->sendUs;
                 report.packets.push_back({it->sequenceNumber,
                                           TransportCcPacketStatus::SmallDelta,
                                           packetSize,
-                                          it->sendUs - sendTimeBaseUs,
+                                          it->sendUs - *report.sendTimeBaseUs,
                                           it->receiveUs});
                 it = pending.erase(it);
             }
@@ -171,6 +171,8 @@ runPacedLink(TransportCcController& controller, uint64_t startBps, uint64_t capa
             const auto estimate = controller.update(rateBps, std::list<TransportCcReport> {report});
             if (!estimate)
                 continue;
+            if (frameUs > 1'000'000)
+                result.maxQueueDelayUs = std::max(result.maxQueueDelayUs, estimate->queueDelayUs);
             result.decreased |= estimate->state == TransportCcBandwidthState::Decrease;
             rateBps = estimate->targetBitrateBps;
         }
@@ -246,6 +248,8 @@ private:
     void simulatedQueueGrowthTriggersDecrease();
     void simulatedCompetingTrafficKeepsTargetConservative();
     void lowRateCleanFeedbackIncreasesTarget();
+    void drainedQueueBetweenReportsIsNotOveruse();
+    void staleFeedbackDoesNotMoveDelayAnchor();
 
     CPPUNIT_TEST_SUITE(TransportCcControllerTest);
     CPPUNIT_TEST(stableFeedbackIncreasesTowardAcknowledgedRate);
@@ -300,6 +304,8 @@ private:
     CPPUNIT_TEST(simulatedQueueGrowthTriggersDecrease);
     CPPUNIT_TEST(simulatedCompetingTrafficKeepsTargetConservative);
     CPPUNIT_TEST(lowRateCleanFeedbackIncreasesTarget);
+    CPPUNIT_TEST(drainedQueueBetweenReportsIsNotOveruse);
+    CPPUNIT_TEST(staleFeedbackDoesNotMoveDelayAnchor);
     CPPUNIT_TEST_SUITE_END();
 };
 
@@ -1213,7 +1219,7 @@ TransportCcControllerTest::delayTrendOutlierIsIgnored()
 
     CPPUNIT_ASSERT(estimate);
     CPPUNIT_ASSERT(estimate->delayTrendUs <= config.delayTrendThresholdUs);
-    CPPUNIT_ASSERT(estimate->state != TransportCcBandwidthState::Decrease);
+    CPPUNIT_ASSERT(estimate->state == TransportCcBandwidthState::Hold);
 }
 
 void
@@ -1439,6 +1445,77 @@ TransportCcControllerTest::lowRateCleanFeedbackIncreasesTarget()
 
     CPPUNIT_ASSERT(!result.decreased);
     CPPUNIT_ASSERT(result.finalTargetBps > 450'000);
+}
+
+void
+TransportCcControllerTest::drainedQueueBetweenReportsIsNotOveruse()
+{
+    // 1.44 Mbps over a 2 Mbps link: each frame queues briefly and drains before the next one.
+    TransportCcController controller;
+    controller.setBitrateBounds(200'000, 1'440'000);
+    const auto result = runPacedLink(controller, 1'440'000, 2'000'000, 4'000'000);
+
+    CPPUNIT_ASSERT(result.maxQueueDelayUs < 15'000);
+    CPPUNIT_ASSERT(!result.decreased);
+    CPPUNIT_ASSERT_EQUAL(uint64_t(1'440'000), result.finalTargetBps);
+}
+
+void
+TransportCcControllerTest::staleFeedbackDoesNotMoveDelayAnchor()
+{
+    // Report k holds ten packets 1 ms apart, sent from k * 100 ms over 50 ms propagation plus queueUs[k].
+    std::vector<int64_t> queueUs;
+    const auto makeReport = [&](size_t index) {
+        TransportCcReport report;
+        report.feedback.feedbackPacketCount = nextFeedbackPacketCount();
+        report.sendTimeBaseUs = static_cast<int64_t>(index) * 100'000;
+        for (int64_t i = 0; i < 10; ++i)
+            report.packets.push_back({static_cast<uint16_t>(index * 10 + i),
+                                      TransportCcPacketStatus::SmallDelta,
+                                      1200,
+                                      i * 1000,
+                                      *report.sendTimeBaseUs + i * 1000 + 50'000 + queueUs[index]});
+        return report;
+    };
+    const auto run = [&](const std::vector<TransportCcReport>& reports) {
+        TransportCcController controller;
+        controller.setBitrateBounds(200'000, 2'000'000);
+        std::optional<TransportCcControllerEstimate> estimate;
+        for (const auto& report : reports)
+            estimate = controller.update(1'000'000, std::list<TransportCcReport> {report});
+        CPPUNIT_ASSERT(estimate);
+        return *estimate;
+    };
+    const auto check = [&](const std::vector<TransportCcReport>& withStale,
+                           const std::vector<TransportCcReport>& withoutStale) {
+        const auto stale = run(withStale);
+        const auto clean = run(withoutStale);
+        CPPUNIT_ASSERT_EQUAL(clean.queueDelayUs, stale.queueDelayUs);
+        CPPUNIT_ASSERT_EQUAL(clean.delayTrendUs, stale.delayTrendUs);
+    };
+
+    // A 25 ms queue builds in report 2; a duplicate of it must not hide that queue from report 3.
+    queueUs = {0, 0, 25'000, 25'000};
+    CPPUNIT_ASSERT_EQUAL(int64_t(25'000),
+                         run({makeReport(0), makeReport(1), makeReport(2), makeReport(3)}).queueDelayUs);
+    check({makeReport(0), makeReport(1), makeReport(2), makeReport(2), makeReport(3)},
+          {makeReport(0), makeReport(1), makeReport(2), makeReport(3)});
+
+    // Report 1 arrives late, after report 3.
+    queueUs = {0, 25'000, 0, 0, 0};
+    check({makeReport(0), makeReport(2), makeReport(3), makeReport(1), makeReport(4)},
+          {makeReport(0), makeReport(2), makeReport(3), makeReport(4)});
+
+    // Report 3 is repeated together with the first packet of report 4.
+    auto rest = makeReport(4);
+    TransportCcReport first = rest;
+    first.packets.resize(1);
+    rest.packets.erase(rest.packets.begin());
+    auto overlap = makeReport(3);
+    overlap.packets.push_back(first.packets.front());
+    overlap.packets.back().sendTimeOffsetUs = *first.sendTimeBaseUs - *overlap.sendTimeBaseUs;
+    check({makeReport(0), makeReport(1), makeReport(2), makeReport(3), overlap, rest},
+          {makeReport(0), makeReport(1), makeReport(2), makeReport(3), first, rest});
 }
 
 } // namespace test

@@ -1241,6 +1241,7 @@ SocketPair::createTransportCcReport(const TransportCcFeedback& feedback)
 
     if (report.packets.empty())
         return std::nullopt;
+    report.sendTimeBaseUs = baseSendTimeUs;
 
     {
         std::lock_guard l(state->mutex);

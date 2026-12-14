@@ -45,6 +45,8 @@ struct TransportCcReport
 {
     TransportCcFeedback feedback {};
     int64_t feedbackReceiveTimeUs {};
+    // Absolute send time of the packet at sendTimeOffsetUs 0, so delay deltas can span reports.
+    std::optional<int64_t> sendTimeBaseUs {};
     size_t missingSendHistoryPackets {};
     std::vector<TransportCcPacketReport> packets {};
 };
