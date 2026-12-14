@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "287ffa7f_55629640",
+        "filename": "contrib/src/pjproject/0000-sfl-delta.patch",
+        "patchSetId": 1
+      },
+      "lineNbr": 8705,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-14T23:23:07Z",
+      "side": 1,
+      "message": "[warning] Line 8705: 🟡 If socket setup fails after `pj_sock_socket()` succeeds (for example during bind, listen, active-socket creation, or receive startup), this path only releases the group lock. It leaves the socket descriptor and allocated pool/group-lock state alive, and `*p_stun_sock` is still NULL so the caller cannot clean them up. Add failure cleanup here (closing/destroying the partially initialized socket and releasing its pool/lock references) before returning.",
+      "revId": "27327de192f2a8bb733cbf9da7a6aa928f6c446d",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
