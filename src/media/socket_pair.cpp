@@ -557,6 +557,8 @@ struct SocketPair::TransportCcState
     std::optional<int64_t> latestReceivedSequence {};
     std::vector<ReceivedPacket> receivedPackets {};
     std::vector<SentPacket> sentPackets {};
+    // Newest feedback reference time, extended past the 24-bit wrap.
+    std::optional<int64_t> latestReferenceTime {};
 };
 
 struct SocketPair::BundleContext
@@ -1188,9 +1190,19 @@ SocketPair::createTransportCcReport(const TransportCcFeedback& feedback)
         return std::nullopt;
 
     std::vector<TransportCcState::SentPacket> sentPackets;
+    int64_t referenceTime = feedback.referenceTime;
     {
         std::lock_guard l(state->mutex);
         sentPackets = state->sentPackets;
+        if (state->latestReferenceTime) {
+            // Unwrap relative to the newest reference time; reordered feedback lands within half the range.
+            auto delta = (referenceTime - *state->latestReferenceTime) & 0x00ffffff;
+            if (delta >= 0x00800000)
+                delta -= 0x01000000;
+            referenceTime = *state->latestReferenceTime + delta;
+        }
+        if (!state->latestReferenceTime || referenceTime > *state->latestReferenceTime)
+            state->latestReferenceTime = referenceTime;
     }
 
     if (sentPackets.empty())
@@ -1207,8 +1219,12 @@ SocketPair::createTransportCcReport(const TransportCcFeedback& feedback)
 
     bool hasBaseSendTime = false;
     int64_t baseSendTimeUs = 0;
-    auto receiveTimeUs = int64_t(feedback.referenceTime) * 64000;
+    auto receiveTimeUs = referenceTime * 64000;
     for (const auto& packet : feedback.packets) {
+        // Receive deltas chain through every received packet, including ones without send history.
+        if (packet.status != TransportCcPacketStatus::NotReceived)
+            receiveTimeUs += int64_t(packet.deltaTicks) * TRANSPORT_CC_DELTA_UNIT_US;
+
         const auto sentPacket = std::find_if(sentPackets.begin(), sentPackets.end(), [&packet](const auto& sent) {
             return sent.sequenceNumber == packet.sequenceNumber;
         });
@@ -1230,10 +1246,8 @@ SocketPair::createTransportCcReport(const TransportCcFeedback& feedback)
         packetReport.payloadSize = sentPacket->packetSize;
         packetReport.sendTimeOffsetUs = sendTimeUs - baseSendTimeUs;
 
-        if (packet.status != TransportCcPacketStatus::NotReceived) {
-            receiveTimeUs += int64_t(packet.deltaTicks) * TRANSPORT_CC_DELTA_UNIT_US;
+        if (packet.status != TransportCcPacketStatus::NotReceived)
             packetReport.receiveTimeOffsetUs = receiveTimeUs;
-        }
 
         report.packets.push_back(packetReport);
         reportedSequences.push_back(packet.sequenceNumber);
@@ -1241,6 +1255,7 @@ SocketPair::createTransportCcReport(const TransportCcFeedback& feedback)
 
     if (report.packets.empty())
         return std::nullopt;
+    report.sendTimeBaseUs = baseSendTimeUs;
 
     {
         std::lock_guard l(state->mutex);
