@@ -341,7 +341,6 @@ private:
     std::list<rtcpRRHeader> listRtcpRRHeader_;
     std::list<rtcpREMBHeader> listRtcpREMBHeader_;
     std::list<TransportCcFeedback> listRtcpTransportCc_;
-    std::list<TransportCcReport> listRtcpTransportCcReports_;
     std::mutex rtcpInfo_mutex_;
     bool rtcpReceivedSinceLastWait_ {false};
     std::condition_variable cvRtcpPacketReadyToRead_;
