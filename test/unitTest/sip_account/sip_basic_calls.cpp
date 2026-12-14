@@ -132,20 +132,22 @@ acknowledgeBye(LoopbackSipPeer& peer, std::string_view bye)
 }
 
 std::string
-muxOffer(unsigned version, uint16_t port, std::string_view codec = "opus")
+muxOffer(unsigned version, uint16_t port, bool usable)
 {
     return fmt::format("v=0\r\n"
                        "o=- 1 {} IN IP4 127.0.0.1\r\n"
                        "s=-\r\n"
                        "c=IN IP4 127.0.0.1\r\n"
                        "t=0 0\r\n"
-                       "m=audio {} RTP/SAVP 104\r\n"
-                       "a=rtpmap:104 {}/48000/2\r\n"
+                       "m=audio {} RTP/SAVP {}\r\n"
+                       "a=rtpmap:{} opus/48000/2\r\n"
                        "a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\r\n"
-                       "a=rtcp-mux\r\n",
+                       "a=rtcp-mux\r\n{}",
                        version,
                        port,
-                       codec);
+                       usable ? 104 : 77,
+                       usable ? 104 : 77,
+                       usable ? "" : "a=rtcp-mux-only\r\n");
 }
 
 } // namespace
@@ -208,7 +210,7 @@ private:
     void tls_cipher_list_with_separators();
     void audio_only_test();
     void audio_video_test();
-    void rejectsReinviteWithoutEndingCall();
+    void rejectsMuxReinviteWithoutEndingCall();
     void acknowledgesUnacceptableLateOfferBeforeBye();
     void acknowledgesUnacceptableAnswerBeforeBye();
     void peer_answer_with_all_media_disabled();
@@ -219,7 +221,7 @@ private:
     CPPUNIT_TEST(tls_cipher_list_with_separators);
     CPPUNIT_TEST(audio_only_test);
     CPPUNIT_TEST(audio_video_test);
-    CPPUNIT_TEST(rejectsReinviteWithoutEndingCall);
+    CPPUNIT_TEST(rejectsMuxReinviteWithoutEndingCall);
     CPPUNIT_TEST(acknowledgesUnacceptableLateOfferBeforeBye);
     CPPUNIT_TEST(acknowledgesUnacceptableAnswerBeforeBye);
     // Test when the peer answers with all the media disabled (RTP port = 0)
@@ -553,7 +555,7 @@ SipBasicCallTest::configureTest()
 }
 
 void
-SipBasicCallTest::rejectsReinviteWithoutEndingCall()
+SipBasicCallTest::rejectsMuxReinviteWithoutEndingCall()
 {
     configureTest();
     auto& bob = callDataMap_.at("BOB");
@@ -583,7 +585,7 @@ SipBasicCallTest::rejectsReinviteWithoutEndingCall()
                                   body));
         };
 
-    send("INVITE", 1, "initial", muxOffer(1, peer.port));
+    send("INVITE", 1, "initial", muxOffer(1, peer.port, true));
     CPPUNIT_ASSERT(waitForSignal(bob, libjami::CallSignal::IncomingCall::name));
     CPPUNIT_ASSERT(libjami::accept(bob.accountId_, bob.callId_));
     const auto initial = peer.finalResponse();
@@ -592,12 +594,12 @@ SipBasicCallTest::rejectsReinviteWithoutEndingCall()
     send("ACK", 1, "ack-initial");
     CPPUNIT_ASSERT(waitForSignal(bob, libjami::CallSignal::StateChange::name, StateEvent::CURRENT));
 
-    send("INVITE", 2, "invalid", muxOffer(2, peer.port, "unsupported"));
+    send("INVITE", 2, "invalid", muxOffer(2, peer.port, false));
     const auto rejection = peer.finalResponse();
     CPPUNIT_ASSERT_MESSAGE(rejection, rejection.starts_with("SIP/2.0 488 "));
     send("ACK", 2, "invalid");
 
-    send("INVITE", 3, "valid", muxOffer(3, peer.port));
+    send("INVITE", 3, "valid", muxOffer(3, peer.port, true));
     const auto subsequent = peer.finalResponse();
     CPPUNIT_ASSERT_MESSAGE(subsequent, subsequent.starts_with("SIP/2.0 200 "));
     send("ACK", 3, "ack-valid");
@@ -642,7 +644,8 @@ SipBasicCallTest::rejectsUnacceptableInviteSdp(bool lateOffer)
     pjsip_inv_session* session = nullptr;
     pjmedia_sdp_session* local = nullptr;
     if (!lateOffer) {
-        const auto offer = muxOffer(1, alice.listeningPort_);
+        auto offer = muxOffer(1, alice.listeningPort_, true);
+        offer.erase(offer.find("a=rtcp-mux\r\n"));
         CPPUNIT_ASSERT(call->getSDP().createOfferFromExternalSdp(offer));
         local = call->getSDP().getLocalSdpSession();
     }
@@ -657,7 +660,7 @@ SipBasicCallTest::rejectsUnacceptableInviteSdp(bool lateOffer)
     const auto request = peer.receive();
     CPPUNIT_ASSERT_MESSAGE(request, request.starts_with("INVITE "));
     CPPUNIT_ASSERT_EQUAL(lateOffer, request.find("application/sdp") == std::string::npos);
-    auto sdp = muxOffer(1, peer.port, "unsupported");
+    auto sdp = muxOffer(1, peer.port, !lateOffer);
     constexpr std::string_view defaultTiming = "t=0 0\r\n";
     constexpr std::string_view lateOfferTiming = "t=4100000000 4100003600\r\n";
     if (lateOffer)
@@ -678,7 +681,7 @@ SipBasicCallTest::rejectsUnacceptableInviteSdp(bool lateOffer)
         ack = peer.receive();
     CPPUNIT_ASSERT_MESSAGE(ack, ack.starts_with("ACK "));
     if (lateOffer) {
-        CPPUNIT_ASSERT_MESSAGE(ack, ack.find("\r\nm=audio 0 RTP/SAVP 104\r\n") != std::string::npos);
+        CPPUNIT_ASSERT_MESSAGE(ack, ack.find("\r\nm=audio 0 RTP/SAVP 77\r\n") != std::string::npos);
         CPPUNIT_ASSERT_MESSAGE(ack, ack.find(lateOfferTiming) != std::string::npos);
     } else {
         CPPUNIT_ASSERT_MESSAGE(ack, ack.find("application/sdp") == std::string::npos);

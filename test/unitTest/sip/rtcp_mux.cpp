@@ -217,6 +217,8 @@ private:
     void answerSkipsRtcpMuxWhenOfferDoesNotAdvertiseIt();
     void answerAdvertisesRtcpMuxWhenOfferDoes();
     void localOffersRequireMuxSafePayloads();
+    void answersUseOnlyNegotiatedMuxPayloads();
+    void answersCannotIntroduceRtcpMux();
     void negotiatedMediaFallsBackToSeparateRtcp();
     void negotiatedMediaPreservesExplicitRtcpFallback();
     void negotiatedMediaKeepsAcceptedRtcpMux();
@@ -254,6 +256,8 @@ private:
     CPPUNIT_TEST(answerSkipsRtcpMuxWhenOfferDoesNotAdvertiseIt);
     CPPUNIT_TEST(answerAdvertisesRtcpMuxWhenOfferDoes);
     CPPUNIT_TEST(localOffersRequireMuxSafePayloads);
+    CPPUNIT_TEST(answersUseOnlyNegotiatedMuxPayloads);
+    CPPUNIT_TEST(answersCannotIntroduceRtcpMux);
     CPPUNIT_TEST(negotiatedMediaFallsBackToSeparateRtcp);
     CPPUNIT_TEST(negotiatedMediaPreservesExplicitRtcpFallback);
     CPPUNIT_TEST(negotiatedMediaKeepsAcceptedRtcpMux);
@@ -1544,6 +1548,69 @@ RtcpMuxSdpTest::localOffersRequireMuxSafePayloads()
             CPPUNIT_ASSERT_EQUAL(allowed, sdp.createOfferFromExternalSdp(raw));
         }
     }
+}
+
+void
+RtcpMuxSdpTest::answersUseOnlyNegotiatedMuxPayloads()
+{
+    const auto makeOffer = [](bool safe, bool only) {
+        return fmt::format("v=0\r\n"
+                           "o=- 0 0 IN IP4 127.0.0.1\r\n"
+                           "s=-\r\n"
+                           "c=IN IP4 127.0.0.1\r\n"
+                           "t=0 0\r\n"
+                           "m=audio 5004 RTP/AVP 77{}\r\n"
+                           "a=rtpmap:77 opus/48000/2\r\n"
+                           "a=rtcp-mux\r\n{}{}",
+                           safe ? " 104" : "",
+                           safe ? "a=rtpmap:104 opus/48000/2\r\n" : "",
+                           only ? "a=rtcp-mux-only\r\n" : "");
+    };
+    MediaAttribute audio(MEDIA_AUDIO);
+    audio.enabled_ = true;
+    audio.label_ = "audio_0";
+    audio.secure_ = false;
+
+    for (const bool safe : {false, true}) {
+        for (const bool required : {false, true}) {
+            for (const bool acceptMux : {false, true}) {
+                Sdp sdp("answer-mux-payloads");
+                sdp.setPublishedIP("127.0.0.1", pj_AF_INET());
+                sdp.setLocalPublishedAudioPorts(TEST_AUDIO_RTP_PORT, acceptMux ? 0 : TEST_AUDIO_RTP_PORT + 1);
+                sdp.setLocalMediaCapabilities(MEDIA_AUDIO, account_->getActiveAccountCodecInfoList(MEDIA_AUDIO));
+                sdp.enableRtcpMux(acceptMux);
+                CPPUNIT_ASSERT(sdp.setReceivedOfferFromExternalSdp(makeOffer(safe, required)));
+                const auto negotiated = sdp.processIncomingOffer({audio}) && sdp.startNegotiation();
+                CPPUNIT_ASSERT_EQUAL((acceptMux ? safe : !required), negotiated);
+                if (negotiated) {
+                    const auto slots = sdp.getMediaSlots();
+                    CPPUNIT_ASSERT_EQUAL(size_t(1), slots.size());
+                    CPPUNIT_ASSERT(slots[0].first.enabled && slots[0].second.enabled);
+                    CPPUNIT_ASSERT_EQUAL(acceptMux, slots[0].second.rtcp_mux);
+                    CPPUNIT_ASSERT_EQUAL(acceptMux ? 104u : 77u, slots[0].second.payload_type);
+                }
+            }
+        }
+    }
+}
+
+void
+RtcpMuxSdpTest::answersCannotIntroduceRtcpMux()
+{
+    const std::string plain = "v=0\r\n"
+                              "o=- 0 0 IN IP4 127.0.0.1\r\n"
+                              "s=-\r\n"
+                              "c=IN IP4 127.0.0.1\r\n"
+                              "t=0 0\r\n"
+                              "m=audio 5004 RTP/AVP 104\r\n"
+                              "a=rtpmap:104 opus/48000/2\r\n";
+    const auto mux = plain + "a=rtcp-mux\r\n";
+    Sdp sdp("answer-offered-mux");
+    CPPUNIT_ASSERT(sdp.setReceivedOfferFromExternalSdp(plain));
+    CPPUNIT_ASSERT(!sdp.setLocalAnswerFromExternalSdp(mux));
+    CPPUNIT_ASSERT(sdp.setReceivedOfferFromExternalSdp(mux));
+    CPPUNIT_ASSERT(!sdp.setLocalAnswerFromExternalSdp(mux + "a=rtcp-mux-only\r\n"));
+    CPPUNIT_ASSERT(sdp.setLocalAnswerFromExternalSdp(mux));
 }
 
 void
