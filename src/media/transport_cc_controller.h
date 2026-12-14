@@ -183,6 +183,7 @@ private:
     bool hasMinAccumulatedDelay_ {false};
     size_t nextDelayTrendSampleIndex_ {};
     std::optional<int64_t> lastDelayTrendReceiveTimeUs_ {};
+    std::optional<std::pair<int64_t, int64_t>> lastReceivedPacketTimesUs_ {};
     std::deque<AcknowledgedBitrateSample> acknowledgedBitrateWindow_ {};
     std::optional<int64_t> lastAcknowledgedBitrateReceiveTimeUs_ {};
     std::optional<uint8_t> lastFeedbackPacketCount_ {};

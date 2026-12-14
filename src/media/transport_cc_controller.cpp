@@ -85,8 +85,12 @@ sequenceNumberIsNewer(uint16_t sequenceNumber, uint16_t previousSequenceNumber)
            && static_cast<int16_t>(sequenceNumber - previousSequenceNumber) > 0;
 }
 
+// lastReceivedPacket carries the (absolute send, receive) times of the last received packet so the
+// delay delta between reports is not dropped; that delta is usually the queue draining between frames.
 TransportCcWindowStats
-collectStats(const std::list<TransportCcReport>& reports, const TransportCcControllerConfig& config)
+collectStats(const std::list<TransportCcReport>& reports,
+             const TransportCcControllerConfig& config,
+             std::optional<std::pair<int64_t, int64_t>>& lastReceivedPacket)
 {
     TransportCcWindowStats stats;
     DelayTrendGroup delayGroup;
@@ -105,6 +109,11 @@ collectStats(const std::list<TransportCcReport>& reports, const TransportCcContr
         int64_t previousReceiveTimeUs = 0;
         size_t consecutiveLostPackets = 0;
         bool hasPreviousReceivedPacket = false;
+        if (report.sendTimeBaseUs && lastReceivedPacket) {
+            previousSendTimeUs = lastReceivedPacket->first - *report.sendTimeBaseUs;
+            previousReceiveTimeUs = lastReceivedPacket->second;
+            hasPreviousReceivedPacket = true;
+        }
         for (const auto& packet : report.packets) {
             if (!reportMaxSequenceNumber || sequenceNumberIsNewer(packet.sequenceNumber, *reportMaxSequenceNumber))
                 reportMaxSequenceNumber = packet.sequenceNumber;
@@ -149,6 +158,10 @@ collectStats(const std::list<TransportCcReport>& reports, const TransportCcContr
             previousReceiveTimeUs = packet.receiveTimeOffsetUs;
             hasPreviousReceivedPacket = true;
         }
+        if (report.sendTimeBaseUs && hasPreviousReceivedPacket)
+            lastReceivedPacket.emplace(*report.sendTimeBaseUs + previousSendTimeUs, previousReceiveTimeUs);
+        else if (!report.sendTimeBaseUs)
+            lastReceivedPacket.reset();
         if (reportMaxSequenceNumber)
             stats.feedbackMaxSequenceNumbers.push_back(*reportMaxSequenceNumber);
     }
@@ -185,7 +198,7 @@ TransportCcController::update(uint64_t currentBitrateBps, const std::list<Transp
 {
     resetOnFeedbackMediaSsrcChange(reports);
 
-    const auto stats = collectStats(reports, config_);
+    const auto stats = collectStats(reports, config_, lastReceivedPacketTimesUs_);
     if (stats.totalPackets == 0)
         return std::nullopt;
 
@@ -372,6 +385,7 @@ TransportCcController::reset()
     hasMinAccumulatedDelay_ = false;
     nextDelayTrendSampleIndex_ = 0;
     lastDelayTrendReceiveTimeUs_.reset();
+    lastReceivedPacketTimesUs_.reset();
     acknowledgedBitrateWindow_.clear();
     lastAcknowledgedBitrateReceiveTimeUs_.reset();
     lastFeedbackPacketCount_.reset();

@@ -111,6 +111,76 @@ makeTimedReport(uint16_t firstSequenceNumber,
     return report;
 }
 
+struct PacedLinkResult
+{
+    uint64_t finalTargetBps {};
+    int64_t maxQueueDelayUs {};
+    bool decreased {false};
+};
+
+// 30 fps sender whose frames are paced at 2.5x the target over a FIFO link; feedback is
+// split into 100 ms receive windows the way the receiver drains its packet list.
+PacedLinkResult
+runPacedLink(TransportCcController& controller, uint64_t startBps, uint64_t capacityBps, int64_t durationUs)
+{
+    constexpr int64_t frameIntervalUs = 33'333;
+    constexpr int64_t feedbackIntervalUs = 100'000;
+    constexpr int64_t propagationUs = 75'000;
+    constexpr size_t packetSize = 1200;
+    struct Packet
+    {
+        uint16_t sequenceNumber;
+        int64_t sendUs;
+        int64_t receiveUs;
+    };
+
+    PacedLinkResult result;
+    uint64_t rateBps = startBps;
+    uint16_t sequenceNumber = 0;
+    int64_t linkFreeUs = 0;
+    uint64_t budgetBits = 0;
+    int64_t nextFeedbackUs = feedbackIntervalUs + propagationUs;
+    std::vector<Packet> pending;
+    for (int64_t frameUs = 0; frameUs < durationUs; frameUs += frameIntervalUs) {
+        budgetBits += rateBps * frameIntervalUs / 1'000'000;
+        const auto packets = budgetBits / (packetSize * 8);
+        budgetBits -= packets * packetSize * 8;
+        const auto pacingUs = static_cast<int64_t>(packetSize * 8 * 1'000'000ULL * 2 / (rateBps * 5));
+        for (uint64_t i = 0; i < packets; ++i) {
+            const auto sendUs = frameUs + static_cast<int64_t>(i) * pacingUs;
+            linkFreeUs = std::max(linkFreeUs, sendUs + propagationUs)
+                         + static_cast<int64_t>(packetSize * 8 * 1'000'000ULL / capacityBps);
+            pending.push_back({sequenceNumber++, sendUs, linkFreeUs});
+        }
+        while (!pending.empty() && frameUs + frameIntervalUs >= nextFeedbackUs) {
+            TransportCcReport report;
+            report.feedback.feedbackPacketCount = nextFeedbackPacketCount();
+            for (auto it = pending.begin(); it != pending.end() && it->receiveUs < nextFeedbackUs;) {
+                if (report.packets.empty())
+                    report.sendTimeBaseUs = it->sendUs;
+                report.packets.push_back({it->sequenceNumber,
+                                          TransportCcPacketStatus::SmallDelta,
+                                          packetSize,
+                                          it->sendUs - *report.sendTimeBaseUs,
+                                          it->receiveUs});
+                it = pending.erase(it);
+            }
+            nextFeedbackUs += feedbackIntervalUs;
+            if (report.packets.empty())
+                continue;
+            const auto estimate = controller.update(rateBps, std::list<TransportCcReport> {report});
+            if (!estimate)
+                continue;
+            if (frameUs > 1'000'000)
+                result.maxQueueDelayUs = std::max(result.maxQueueDelayUs, estimate->queueDelayUs);
+            result.decreased |= estimate->state == TransportCcBandwidthState::Decrease;
+            rateBps = estimate->targetBitrateBps;
+        }
+    }
+    result.finalTargetBps = rateBps;
+    return result;
+}
+
 int64_t
 steadyNowUs()
 {
@@ -177,6 +247,7 @@ private:
     void simulatedCapacityDropAndRecoveryAdaptsTarget();
     void simulatedQueueGrowthTriggersDecrease();
     void simulatedCompetingTrafficKeepsTargetConservative();
+    void drainedQueueBetweenReportsIsNotOveruse();
 
     CPPUNIT_TEST_SUITE(TransportCcControllerTest);
     CPPUNIT_TEST(stableFeedbackIncreasesTowardAcknowledgedRate);
@@ -230,6 +301,7 @@ private:
     CPPUNIT_TEST(simulatedCapacityDropAndRecoveryAdaptsTarget);
     CPPUNIT_TEST(simulatedQueueGrowthTriggersDecrease);
     CPPUNIT_TEST(simulatedCompetingTrafficKeepsTargetConservative);
+    CPPUNIT_TEST(drainedQueueBetweenReportsIsNotOveruse);
     CPPUNIT_TEST_SUITE_END();
 };
 
@@ -1143,7 +1215,7 @@ TransportCcControllerTest::delayTrendOutlierIsIgnored()
 
     CPPUNIT_ASSERT(estimate);
     CPPUNIT_ASSERT(estimate->delayTrendUs <= config.delayTrendThresholdUs);
-    CPPUNIT_ASSERT(estimate->state != TransportCcBandwidthState::Decrease);
+    CPPUNIT_ASSERT(estimate->state == TransportCcBandwidthState::Hold);
 }
 
 void
@@ -1357,6 +1429,19 @@ TransportCcControllerTest::simulatedCompetingTrafficKeepsTargetConservative()
 
     CPPUNIT_ASSERT(sawDecrease);
     CPPUNIT_ASSERT(targetBitrateBps < rampedBitrateBps);
+}
+
+void
+TransportCcControllerTest::drainedQueueBetweenReportsIsNotOveruse()
+{
+    // 1.44 Mbps over a 2 Mbps link: each frame queues briefly and drains before the next one.
+    TransportCcController controller;
+    controller.setBitrateBounds(200'000, 1'440'000);
+    const auto result = runPacedLink(controller, 1'440'000, 2'000'000, 4'000'000);
+
+    CPPUNIT_ASSERT(result.maxQueueDelayUs < 15'000);
+    CPPUNIT_ASSERT(!result.decreased);
+    CPPUNIT_ASSERT_EQUAL(uint64_t(1'440'000), result.finalTargetBps);
 }
 
 } // namespace test
