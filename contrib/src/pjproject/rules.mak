@@ -1,6 +1,6 @@
 # PJPROJECT
-PJPROJECT_VERSION := 48a63353a378e88a169551e265f33eae59ebd26c
-PJPROJECT_URL := https://github.com/savoirfairelinux/pjproject/archive/${PJPROJECT_VERSION}.tar.gz
+PJPROJECT_VERSION := bce9f5a79cd228101741559d1391748c0c5494aa
+PJPROJECT_URL := https://github.com/pjsip/pjproject/archive/${PJPROJECT_VERSION}.tar.gz
 
 # pjproject's aconfigure locates the GnuTLS *library* through pkg-config, but it
 # probes the GnuTLS *header* under "<prefix>/include", where <prefix> is the value
@@ -43,10 +43,14 @@ PJPROJECT_OPTIONS := --disable-sound        \
 
 PKGS += pjproject
 
-DEPS_pjproject += gnutls
+DEPS_pjproject += gnutls upnp
 
 ifdef HAVE_LINUX
 PJPROJECT_OPTIONS += --enable-epoll
+ifdef IGNORE_SYSTEM_LIBS
+# aconfigure probes both codecs; do not let an installed host copy win.
+DEPS_pjproject += opus vpx
+endif
 endif
 
 $(TARBALLS)/pjproject-$(PJPROJECT_VERSION).tar.gz:
@@ -54,8 +58,9 @@ $(TARBALLS)/pjproject-$(PJPROJECT_VERSION).tar.gz:
 
 .sum-pjproject: pjproject-$(PJPROJECT_VERSION).tar.gz
 
-pjproject: pjproject-$(PJPROJECT_VERSION).tar.gz .sum-pjproject
+pjproject: pjproject-$(PJPROJECT_VERSION).tar.gz .sum-pjproject $(wildcard $(SRC)/pjproject/*.patch)
 	$(UNPACK)
+	$(APPLY) $(SRC)/pjproject/0000-sfl-delta.patch
 	$(APPLY) $(SRC)/pjproject/0005-sdp-limits.patch
 ifdef HAVE_ANDROID
 	$(APPLY) $(SRC)/pjproject/0001-android.patch
