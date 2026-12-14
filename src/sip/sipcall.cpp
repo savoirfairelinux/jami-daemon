@@ -1018,7 +1018,7 @@ SIPCall::isPendingReinviteLocked(pj_int32_t cseq) const
 }
 
 void
-SIPCall::rejectPendingReinviteLocked(std::optional<pj_int32_t> cseq)
+SIPCall::rejectPendingReinviteLocked(std::optional<pj_int32_t> cseq, int statusCode)
 {
     if (not inviteSession_)
         return;
@@ -1027,9 +1027,9 @@ SIPCall::rejectPendingReinviteLocked(std::optional<pj_int32_t> cseq)
     if (not tsx or not isPendingReinviteLocked(cseq.value_or(tsx->cseq)))
         return;
     mediaNegotiationGeneration_ = recoveryGeneration_.load();
-    JAMI_WARNING("[call:{}] Rejecting a re-INVITE superseded by a newer negotiation", getCallId());
+    JAMI_WARNING("[call:{}] Rejecting re-INVITE {} with status {}", getCallId(), tsx->cseq, statusCode);
     pjsip_tx_data* tdata = nullptr;
-    auto status = pjsip_inv_answer(inviteSession_.get(), PJSIP_SC_REQUEST_PENDING, nullptr, nullptr, &tdata);
+    auto status = pjsip_inv_answer(inviteSession_.get(), statusCode, nullptr, nullptr, &tdata);
     if (status != PJ_SUCCESS) {
         JAMI_ERROR("[call:{}] Unable to create re-INVITE rejection: {}", getCallId(), sip_utils::sip_strerror(status));
         return;
@@ -1885,6 +1885,14 @@ SIPCall::answerMediaChangeRequest(const std::vector<libjami::MediaMap>& mediaLis
         rejectPendingReinviteLocked();
         return;
     }
+    pj_int32_t cseq {};
+    {
+        sip_utils::PJDialogLock dialogLock {inviteSession_->dlg};
+        const auto* tsx = inviteSession_->invite_tsx;
+        if (!tsx || !isPendingReinviteLocked(tsx->cseq))
+            return;
+        cseq = tsx->cseq;
+    }
 
     auto account = getSIPAccount();
     if (not account) {
@@ -1936,18 +1944,32 @@ SIPCall::answerMediaChangeRequest(const std::vector<libjami::MediaMap>& mediaLis
         JAMI_DEBUG("[call:{}] Media @{}: {}", getCallId(), idx++, newMediaAttr.toString(true));
     }
 
-    if (!updateAllMediaStreams(mediaAttrList, isRemote))
-        return;
-
-    setRtcpMuxEnabled(account->isRtcpMuxEnabled() && remoteOfferSupportsRtcpMux());
-
-    if (not sdp_->processIncomingOffer(mediaAttrList)) {
-        JAMI_WARNING("[call:{}] Unable to process the new offer, ignoring", getCallId());
+    const auto previous = sdp_->saveLocalOfferState();
+    const auto reject = [&] {
+        sdp_->restoreLocalOfferState(previous);
+        sdp_->enableRtcpMux(rtcpMuxEnabled_);
+        sdp_->enableBundle(bundleEnabled_);
+        if (const auto* active = sdp_->getActiveRemoteSdpSession())
+            sdp_->setReceivedOffer(active);
+        rejectPendingReinviteLocked(cseq, PJSIP_SC_NOT_ACCEPTABLE_HERE);
+    };
+    const auto mux = account->isRtcpMuxEnabled() && remoteOfferSupportsRtcpMux();
+    sdp_->enableRtcpMux(mux);
+    sdp_->enableBundle(bundleEnabled_ && mux);
+    if (!sdp_->processIncomingOffer(mediaAttrList) || !sdp_->startNegotiation(false)) {
+        reject();
         return;
     }
 
-    if (not sdp_->getRemoteSdpSession()) {
-        JAMI_ERROR("[call:{}] No valid remote SDP session", getCallId());
+    if (!updateAllMediaStreams(mediaAttrList, isRemote)) {
+        reject();
+        return;
+    }
+
+    const auto muxChanged = rtcpMuxEnabled_ != mux;
+    setRtcpMuxEnabled(mux);
+    if (muxChanged && !sdp_->processIncomingOffer(mediaAttrList)) {
+        JAMI_ERROR("[call:{}] Unable to update answer with the new media ports", getCallId());
         return;
     }
 
@@ -1955,15 +1977,10 @@ SIPCall::answerMediaChangeRequest(const std::vector<libjami::MediaMap>& mediaLis
         || getConnectionState() != ConnectionState::CONNECTED)
         return;
 
-    if (isIceEnabled() and remoteHasValidIceAttributes()) {
+    if (isIceEnabled() && remoteHasValidIceAttributes(sdp_->getRemoteSdpSession())) {
         JAMI_WARNING("[call:{}] Requesting a new ICE media", getCallId());
         // Answering a network change must not wait for new UPnP port mappings.
         setupIceResponse(true, recovering_ or peerMovedInReinvite_.exchange(false));
-    }
-
-    if (not sdp_->startNegotiation()) {
-        JAMI_ERROR("[call:{}] Unable to start media negotiation for a re-invite request", getCallId());
-        return;
     }
 
     if (pjsip_inv_set_sdp_answer(inviteSession_.get(), sdp_->getLocalSdpSession()) != PJ_SUCCESS) {
@@ -2012,11 +2029,11 @@ SIPCall::answerMediaChangeRequestWithExternalSdp(const std::string& sdp)
         JAMI_ERROR("[call:{}] Unable to use the external SDP media-change answer", getCallId());
         return;
     }
-    externalSdp_ = sdp;
     if (pjsip_inv_set_sdp_answer(inviteSession_.get(), sdp_->getLocalSdpSession()) != PJ_SUCCESS) {
         JAMI_ERROR("[call:{}] Unable to set the external SDP media-change answer", getCallId());
         return;
     }
+    externalSdp_ = sdp;
 
     pjsip_tx_data* tdata;
     if (pjsip_inv_answer(inviteSession_.get(), PJSIP_SC_OK, nullptr, nullptr, &tdata) != PJ_SUCCESS) {
@@ -4374,9 +4391,6 @@ SIPCall::onReceiveReinvite(const pjmedia_sdp_session* offer, pjsip_rx_data* rdat
         dialog and dialog->tp_sel.type == PJSIP_TPSELECTOR_TRANSPORT)
         peerMovedInReinvite_ = dialog->tp_sel.u.transport != rdata->tp_info.transport;
 
-    sdp_->clearIce();
-    sdp_->setActiveRemoteSdpSession(nullptr);
-    sdp_->setActiveLocalSdpSession(nullptr);
     Sdp::printSession(offer, "Remote session (media change request)", SdpDirection::OFFER);
     sdp_->setReceivedOffer(offer);
 
@@ -5163,13 +5177,13 @@ SIPCall::failPendingTransportFallback()
 }
 
 bool
-SIPCall::remoteHasValidIceAttributes() const
+SIPCall::remoteHasValidIceAttributes(const pjmedia_sdp_session* session) const
 {
     if (not sdp_) {
         throw std::runtime_error("Must have a valid SDP Session");
     }
 
-    auto rem_ice_attrs = sdp_->getIceAttributes();
+    const auto rem_ice_attrs = session ? Sdp::getIceAttributes(session) : sdp_->getIceAttributes();
     if (rem_ice_attrs.ufrag.empty()) {
         JAMI_DEBUG("[call:{}] No ICE username fragment attribute in remote SDP", getCallId());
         return false;
