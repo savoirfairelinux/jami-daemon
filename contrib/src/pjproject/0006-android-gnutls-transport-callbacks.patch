@@ -1,0 +1,25 @@
+GnuTLS transport callbacks return ssize_t. On 32-bit Android this is
+int, not the long used by pj_ssize_t, even though both are 32 bits.
+
+diff --git a/pjlib/src/pj/ssl_sock_gtls.c b/pjlib/src/pj/ssl_sock_gtls.c
+--- a/pjlib/src/pj/ssl_sock_gtls.c
++++ b/pjlib/src/pj/ssl_sock_gtls.c
+@@ -363,7 +363,7 @@
+ /* gnutls_handshake() and gnutls_record_send() will call this function to
+  * send/write (encrypted) data */
+-static pj_ssize_t tls_data_push(gnutls_transport_ptr_t ptr,
++static ssize_t tls_data_push(gnutls_transport_ptr_t ptr,
+                              const void *data, size_t len)
+ {
+     pj_ssl_sock_t *ssock = (pj_ssl_sock_t *)ptr;
+     gnutls_sock_t *gssock = (gnutls_sock_t *)ssock;
+@@ -385,7 +385,7 @@
+ /* gnutls_handshake() and gnutls_record_recv() will call this function to
+  * receive/read (encrypted) data */
+-static pj_ssize_t tls_data_pull(gnutls_transport_ptr_t ptr,
+-                             void *data, pj_size_t len)
++static ssize_t tls_data_pull(gnutls_transport_ptr_t ptr,
++                             void *data, size_t len)
+ {
+     pj_ssl_sock_t *ssock = (pj_ssl_sock_t *)ptr;
+     gnutls_sock_t *gssock = (gnutls_sock_t *)ssock;
