@@ -107,6 +107,10 @@ struct LoopbackSipPeer
     pj_sock_t fd {PJ_INVALID_SOCKET};
     pj_sockaddr_in remote {};
     uint16_t port {};
+    const unsigned id {++nextId};
+
+private:
+    inline static unsigned nextId {};
 };
 
 std::string_view
@@ -132,20 +136,53 @@ acknowledgeBye(LoopbackSipPeer& peer, std::string_view bye)
 }
 
 std::string
-muxOffer(unsigned version, uint16_t port, std::string_view codec = "opus")
+muxOffer(unsigned version, uint16_t port, bool usable)
 {
     return fmt::format("v=0\r\n"
                        "o=- 1 {} IN IP4 127.0.0.1\r\n"
                        "s=-\r\n"
                        "c=IN IP4 127.0.0.1\r\n"
                        "t=0 0\r\n"
-                       "m=audio {} RTP/SAVP 104\r\n"
-                       "a=rtpmap:104 {}/48000/2\r\n"
+                       "m=audio {} RTP/SAVP {}\r\n"
+                       "a=rtpmap:{} opus/48000/2\r\n"
                        "a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\r\n"
-                       "a=rtcp-mux\r\n",
+                       "a=rtcp-mux\r\n{}",
                        version,
                        port,
-                       codec);
+                       usable ? 104 : 77,
+                       usable ? 104 : 77,
+                       usable ? "" : "a=rtcp-mux-only\r\n");
+}
+
+void
+sendPeerRequest(LoopbackSipPeer& peer,
+                std::string_view target,
+                std::string_view to,
+                std::string_view method,
+                unsigned cseq,
+                std::string_view branch,
+                std::string_view body = {})
+{
+    peer.send(fmt::format("{} {} SIP/2.0\r\n"
+                          "Via: SIP/2.0/UDP 127.0.0.1:{};branch=z9hG4bK-{}-{};rport\r\n"
+                          "From: <sip:peer@127.0.0.1>;tag=mux-test\r\n"
+                          "To: {}\r\nCall-ID: mux-test-{}@localhost\r\n"
+                          "CSeq: {} {}\r\nMax-Forwards: 70\r\n"
+                          "Contact: <sip:peer@127.0.0.1:{}>\r\n"
+                          "{}Content-Length: {}\r\n\r\n{}",
+                          method,
+                          target,
+                          peer.port,
+                          peer.id,
+                          branch,
+                          to,
+                          peer.id,
+                          cseq,
+                          method,
+                          peer.port,
+                          body.empty() ? "" : "Content-Type: application/sdp\r\n",
+                          body.size(),
+                          body));
 }
 
 } // namespace
@@ -208,9 +245,12 @@ private:
     void tls_cipher_list_with_separators();
     void audio_only_test();
     void audio_video_test();
-    void rejectsReinviteWithoutEndingCall();
+    void rejectsMuxReinviteWithoutEndingCall();
+    void rejectsInvalidInitialMuxOffer();
+    void answersInitialOfferlessInvite();
     void acknowledgesUnacceptableLateOfferBeforeBye();
     void acknowledgesUnacceptableAnswerBeforeBye();
+    void acknowledgesUnsolicitedMuxAnswerBeforeBye();
     void peer_answer_with_all_media_disabled();
     void hold_resume_test();
     void blind_transfer_test();
@@ -219,9 +259,12 @@ private:
     CPPUNIT_TEST(tls_cipher_list_with_separators);
     CPPUNIT_TEST(audio_only_test);
     CPPUNIT_TEST(audio_video_test);
-    CPPUNIT_TEST(rejectsReinviteWithoutEndingCall);
+    CPPUNIT_TEST(rejectsMuxReinviteWithoutEndingCall);
+    CPPUNIT_TEST(rejectsInvalidInitialMuxOffer);
+    CPPUNIT_TEST(answersInitialOfferlessInvite);
     CPPUNIT_TEST(acknowledgesUnacceptableLateOfferBeforeBye);
     CPPUNIT_TEST(acknowledgesUnacceptableAnswerBeforeBye);
+    CPPUNIT_TEST(acknowledgesUnsolicitedMuxAnswerBeforeBye);
     // Test when the peer answers with all the media disabled (RTP port = 0)
     CPPUNIT_TEST(peer_answer_with_all_media_disabled);
     CPPUNIT_TEST(hold_resume_test);
@@ -240,7 +283,8 @@ private:
     static void onMediaNegotiationStatus(const std::string& callId, const std::string& event, CallData& callData);
 
     // Helpers
-    void rejectsUnacceptableInviteSdp(bool lateOffer);
+    void checkInitialInvite(bool offerless);
+    void rejectsUnacceptableInviteSdp(bool lateOffer, bool unsolicitedMux = false);
     bool addTestAccount(const std::string& alias, uint16_t port);
     void audio_video_call(std::vector<MediaAttribute> offer,
                           std::vector<MediaAttribute> answer,
@@ -553,7 +597,7 @@ SipBasicCallTest::configureTest()
 }
 
 void
-SipBasicCallTest::rejectsReinviteWithoutEndingCall()
+SipBasicCallTest::rejectsMuxReinviteWithoutEndingCall()
 {
     configureTest();
     auto& bob = callDataMap_.at("BOB");
@@ -563,27 +607,10 @@ SipBasicCallTest::rejectsReinviteWithoutEndingCall()
     auto to = fmt::format("<{}>", target);
     const auto send =
         [&](std::string_view method, unsigned sequence, std::string_view branch, std::string_view body = {}) {
-            peer.send(fmt::format("{} {} SIP/2.0\r\n"
-                                  "Via: SIP/2.0/UDP 127.0.0.1:{};branch=z9hG4bK-{};rport\r\n"
-                                  "From: <sip:peer@127.0.0.1>;tag=mux-test\r\n"
-                                  "To: {}\r\nCall-ID: mux-reinvite@localhost\r\n"
-                                  "CSeq: {} {}\r\nMax-Forwards: 70\r\n"
-                                  "Contact: <sip:peer@127.0.0.1:{}>\r\n"
-                                  "{}Content-Length: {}\r\n\r\n{}",
-                                  method,
-                                  target,
-                                  peer.port,
-                                  branch,
-                                  to,
-                                  sequence,
-                                  method,
-                                  peer.port,
-                                  body.empty() ? "" : "Content-Type: application/sdp\r\n",
-                                  body.size(),
-                                  body));
+            sendPeerRequest(peer, target, to, method, sequence, branch, body);
         };
 
-    send("INVITE", 1, "initial", muxOffer(1, peer.port));
+    send("INVITE", 1, "initial", muxOffer(1, peer.port, true));
     CPPUNIT_ASSERT(waitForSignal(bob, libjami::CallSignal::IncomingCall::name));
     CPPUNIT_ASSERT(libjami::accept(bob.accountId_, bob.callId_));
     const auto initial = peer.finalResponse();
@@ -592,13 +619,13 @@ SipBasicCallTest::rejectsReinviteWithoutEndingCall()
     send("ACK", 1, "ack-initial");
     CPPUNIT_ASSERT(waitForSignal(bob, libjami::CallSignal::StateChange::name, StateEvent::CURRENT));
 
-    send("INVITE", 2, "invalid", muxOffer(2, peer.port, "unsupported"));
+    send("INVITE", 2, "invalid", muxOffer(2, peer.port, false));
     const auto rejection = peer.finalResponse();
     CPPUNIT_ASSERT_MESSAGE(rejection, rejection.starts_with("SIP/2.0 488 "));
     send("ACK", 2, "invalid");
 
     LoopbackSipPeer icePeer;
-    const auto iceOffer = muxOffer(3, icePeer.port)
+    const auto iceOffer = muxOffer(3, icePeer.port, true)
                           + fmt::format("a=ice-ufrag:peer\r\n"
                                         "a=ice-pwd:loopbackpeericepassword\r\n"
                                         "a=candidate:1 1 UDP 2130706431 127.0.0.1 {} typ host\r\n",
@@ -609,7 +636,7 @@ SipBasicCallTest::rejectsReinviteWithoutEndingCall()
     const auto hasIce = subsequent.find("\r\na=ice-ufrag:") != std::string::npos;
     send("ACK", 3, "ack-add-ice");
 
-    send("INVITE", 4, "remove-ice", muxOffer(4, peer.port));
+    send("INVITE", 4, "remove-ice", muxOffer(4, peer.port, true));
     const auto withoutIce = peer.finalResponse();
     CPPUNIT_ASSERT_MESSAGE(withoutIce, withoutIce.starts_with("SIP/2.0 200 "));
     send("ACK", 4, "ack-remove-ice");
@@ -618,6 +645,69 @@ SipBasicCallTest::rejectsReinviteWithoutEndingCall()
     CPPUNIT_ASSERT(waitForSignal(bob, libjami::CallSignal::StateChange::name, StateEvent::OVER));
     CPPUNIT_ASSERT_MESSAGE(subsequent, hasIce);
     CPPUNIT_ASSERT_MESSAGE(withoutIce, withoutIce.find("\r\na=ice-ufrag:") == std::string::npos);
+}
+
+void
+SipBasicCallTest::rejectsInvalidInitialMuxOffer()
+{
+    checkInitialInvite(false);
+}
+
+void
+SipBasicCallTest::answersInitialOfferlessInvite()
+{
+    checkInitialInvite(true);
+}
+
+void
+SipBasicCallTest::checkInitialInvite(bool offerless)
+{
+    configureTest();
+    auto& bob = callDataMap_.at("BOB");
+    LoopbackSipPeer peer;
+    peer.remote = LoopbackSipPeer::loopback(bob.listeningPort_);
+    const auto target = fmt::format("sip:{}@127.0.0.1:{}", bob.userName_, bob.listeningPort_);
+    sendPeerRequest(peer,
+                    target,
+                    fmt::format("<{}>", target),
+                    "INVITE",
+                    1,
+                    "initial",
+                    offerless ? std::string {} : muxOffer(1, peer.port, false));
+    CPPUNIT_ASSERT(waitForSignal(bob, libjami::CallSignal::IncomingCall::name));
+    CPPUNIT_ASSERT(libjami::accept(bob.accountId_, bob.callId_));
+    const auto response = peer.finalResponse();
+    const auto to = sipHeader(response, "To");
+    if (!offerless) {
+        CPPUNIT_ASSERT_MESSAGE(response, response.starts_with("SIP/2.0 488 "));
+        sendPeerRequest(peer, target, to, "ACK", 1, "initial");
+        CPPUNIT_ASSERT(waitForSignal(bob, libjami::CallSignal::StateChange::name, StateEvent::OVER));
+        return;
+    }
+
+    CPPUNIT_ASSERT_MESSAGE(response, response.starts_with("SIP/2.0 200 "));
+    CPPUNIT_ASSERT_EQUAL(std::string_view("application/sdp"), sipHeader(response, "Content-Type"));
+    const auto body = response.find("\r\n\r\n");
+    CPPUNIT_ASSERT(body != std::string::npos);
+    Sdp answer("offerless-peer");
+    CPPUNIT_ASSERT(answer.setReceivedOfferFromExternalSdp(response.substr(body + 4)));
+    const auto account = Manager::instance().getAccount<SIPAccount>(bob.accountId_);
+    CPPUNIT_ASSERT(account);
+    answer.setPublishedIP("127.0.0.1", pj_AF_INET());
+    answer.setLocalPublishedAudioPorts(peer.port, 0);
+    answer.setLocalMediaCapabilities(MEDIA_AUDIO, account->getActiveAccountCodecInfoList(MEDIA_AUDIO));
+    answer.enableRtcpMux(true);
+    MediaAttribute audio(MEDIA_AUDIO);
+    audio.enabled_ = true;
+    audio.secure_ = true;
+    audio.label_ = "audio_0";
+    CPPUNIT_ASSERT(answer.processIncomingOffer({audio}));
+    CPPUNIT_ASSERT(answer.startNegotiation());
+    sendPeerRequest(peer, target, to, "ACK", 1, "ack-initial", Sdp::toString(answer.getActiveLocalSdpSession()));
+    CPPUNIT_ASSERT(waitForSignal(bob, libjami::CallSignal::StateChange::name, StateEvent::CURRENT));
+    CPPUNIT_ASSERT(libjami::hangUp(bob.accountId_, bob.callId_));
+    acknowledgeBye(peer, peer.receive());
+    CPPUNIT_ASSERT(waitForSignal(bob, libjami::CallSignal::StateChange::name, StateEvent::OVER));
 }
 
 void
@@ -633,7 +723,13 @@ SipBasicCallTest::acknowledgesUnacceptableAnswerBeforeBye()
 }
 
 void
-SipBasicCallTest::rejectsUnacceptableInviteSdp(bool lateOffer)
+SipBasicCallTest::acknowledgesUnsolicitedMuxAnswerBeforeBye()
+{
+    rejectsUnacceptableInviteSdp(false, true);
+}
+
+void
+SipBasicCallTest::rejectsUnacceptableInviteSdp(bool lateOffer, bool unsolicitedMux)
 {
     configureTest();
     auto& manager = Manager::instance();
@@ -656,7 +752,9 @@ SipBasicCallTest::rejectsUnacceptableInviteSdp(bool lateOffer)
     pjsip_inv_session* session = nullptr;
     pjmedia_sdp_session* local = nullptr;
     if (!lateOffer) {
-        const auto offer = muxOffer(1, alice.listeningPort_);
+        auto offer = muxOffer(1, alice.listeningPort_, true);
+        if (unsolicitedMux)
+            offer.erase(offer.find("a=rtcp-mux\r\n"));
         CPPUNIT_ASSERT(call->getSDP().createOfferFromExternalSdp(offer));
         local = call->getSDP().getLocalSdpSession();
     }
@@ -671,7 +769,9 @@ SipBasicCallTest::rejectsUnacceptableInviteSdp(bool lateOffer)
     const auto request = peer.receive();
     CPPUNIT_ASSERT_MESSAGE(request, request.starts_with("INVITE "));
     CPPUNIT_ASSERT_EQUAL(lateOffer, request.find("application/sdp") == std::string::npos);
-    auto sdp = muxOffer(1, peer.port, "unsupported");
+    auto sdp = muxOffer(1, peer.port, !lateOffer);
+    if (!lateOffer && !unsolicitedMux)
+        sdp.replace(sdp.find("opus"), sizeof("opus") - 1, "unsupported");
     constexpr std::string_view defaultTiming = "t=0 0\r\n";
     constexpr std::string_view lateOfferTiming = "t=4100000000 4100003600\r\n";
     if (lateOffer)
@@ -692,7 +792,7 @@ SipBasicCallTest::rejectsUnacceptableInviteSdp(bool lateOffer)
         ack = peer.receive();
     CPPUNIT_ASSERT_MESSAGE(ack, ack.starts_with("ACK "));
     if (lateOffer) {
-        CPPUNIT_ASSERT_MESSAGE(ack, ack.find("\r\nm=audio 0 RTP/SAVP 104\r\n") != std::string::npos);
+        CPPUNIT_ASSERT_MESSAGE(ack, ack.find("\r\nm=audio 0 RTP/SAVP 77\r\n") != std::string::npos);
         CPPUNIT_ASSERT_MESSAGE(ack, ack.find(lateOfferTiming) != std::string::npos);
     } else {
         CPPUNIT_ASSERT_MESSAGE(ack, ack.find("application/sdp") == std::string::npos);

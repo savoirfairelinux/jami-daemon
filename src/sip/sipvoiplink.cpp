@@ -1222,7 +1222,8 @@ sdp_media_update_cb(pjsip_inv_session* inv, pj_status_t status)
     const auto* const remoteSDP = get_active_remote_sdp(inv);
 
     // Update our SDP manager
-    if (!Sdp::validateDtlsAttributes(remoteSDP, outgoingOffer ? SdpDirection::ANSWER : SdpDirection::OFFER)) {
+    if (!Sdp::validateDtlsAttributes(remoteSDP, outgoingOffer ? SdpDirection::ANSWER : SdpDirection::OFFER)
+        || !Sdp::validateRtcpMuxAnswer(outgoingOffer ? localSDP : remoteSDP, outgoingOffer ? remoteSDP : localSDP)) {
         reject(PJSIP_SC_NOT_ACCEPTABLE_HERE, receivedSdp);
         return;
     }
