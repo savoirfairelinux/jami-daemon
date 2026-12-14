@@ -247,7 +247,10 @@ TransportCcController::update(uint64_t currentBitrateBps, const std::list<Transp
                                .count();
         estimate.feedbackAgeUs = std::max<int64_t>(0, nowUs - stats.latestFeedbackReceiveTimeUs);
     }
-    estimate.confidence = estimateConfidence(stats.totalPackets, acknowledgedBitrateBps, estimate);
+    // At low bitrates a single report holds few packets; count the rolling acknowledged window too.
+    estimate.confidence = estimateConfidence(std::max(stats.totalPackets, acknowledgedBitrateWindow_.size()),
+                                             acknowledgedBitrateBps,
+                                             estimate);
 
     const auto isSenderLimited = estimate.sentBitrateBps != 0
                                  && estimate.sentBitrateBps < static_cast<uint64_t>(

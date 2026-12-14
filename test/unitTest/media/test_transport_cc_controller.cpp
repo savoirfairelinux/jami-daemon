@@ -248,6 +248,7 @@ private:
     void simulatedQueueGrowthTriggersDecrease();
     void simulatedCompetingTrafficKeepsTargetConservative();
     void drainedQueueBetweenReportsIsNotOveruse();
+    void lowRateCleanFeedbackIncreasesTarget();
 
     CPPUNIT_TEST_SUITE(TransportCcControllerTest);
     CPPUNIT_TEST(stableFeedbackIncreasesTowardAcknowledgedRate);
@@ -302,6 +303,7 @@ private:
     CPPUNIT_TEST(simulatedQueueGrowthTriggersDecrease);
     CPPUNIT_TEST(simulatedCompetingTrafficKeepsTargetConservative);
     CPPUNIT_TEST(drainedQueueBetweenReportsIsNotOveruse);
+    CPPUNIT_TEST(lowRateCleanFeedbackIncreasesTarget);
     CPPUNIT_TEST_SUITE_END();
 };
 
@@ -621,7 +623,7 @@ TransportCcControllerTest::acknowledgedBitrateUsesRollingWindowForSparseFeedback
 
     CPPUNIT_ASSERT(estimate);
     CPPUNIT_ASSERT(estimate->acknowledgedBitrateBps > 0);
-    CPPUNIT_ASSERT(estimate->state == TransportCcBandwidthState::Hold);
+    CPPUNIT_ASSERT(estimate->state != TransportCcBandwidthState::Decrease);
 }
 
 void
@@ -1215,7 +1217,7 @@ TransportCcControllerTest::delayTrendOutlierIsIgnored()
 
     CPPUNIT_ASSERT(estimate);
     CPPUNIT_ASSERT(estimate->delayTrendUs <= config.delayTrendThresholdUs);
-    CPPUNIT_ASSERT(estimate->state == TransportCcBandwidthState::Hold);
+    CPPUNIT_ASSERT(estimate->state != TransportCcBandwidthState::Decrease);
 }
 
 void
@@ -1442,6 +1444,18 @@ TransportCcControllerTest::drainedQueueBetweenReportsIsNotOveruse()
     CPPUNIT_ASSERT(result.maxQueueDelayUs < 15'000);
     CPPUNIT_ASSERT(!result.decreased);
     CPPUNIT_ASSERT_EQUAL(uint64_t(1'440'000), result.finalTargetBps);
+}
+
+void
+TransportCcControllerTest::lowRateCleanFeedbackIncreasesTarget()
+{
+    // About 3 packets per feedback report at 300 kbps, with ample capacity.
+    TransportCcController controller;
+    controller.setBitrateBounds(200'000, 2'000'000);
+    const auto result = runPacedLink(controller, 300'000, 5'000'000, 6'000'000);
+
+    CPPUNIT_ASSERT(!result.decreased);
+    CPPUNIT_ASSERT(result.finalTargetBps > 450'000);
 }
 
 } // namespace test
