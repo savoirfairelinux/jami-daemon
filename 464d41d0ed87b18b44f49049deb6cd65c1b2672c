@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "9ad15bda_ff095de9",
+        "filename": "contrib/src/pjproject/0011-ice-tcp-framing.patch",
+        "patchSetId": 2
+      },
+      "lineNbr": 121,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-15T20:40:33Z",
+      "side": 1,
+      "message": "[error] Line 121: 🔴 This enables framing even when `pj_ice_strans` has no ICE session. Previously `turn_on_rx_data` forwarded raw TCP bytes in that case; now arbitrary payload bytes are consumed as a length header, so non-ICE TURN traffic is corrupted or stalls. Enable decoding only while ICE is active, and preserve raw delivery otherwise.",
+      "revId": "464d41d0ed87b18b44f49049deb6cd65c1b2672c",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
