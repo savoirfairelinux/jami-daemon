@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "47ac9fa5_49552630",
+        "filename": "src/media/transport_cc_controller.cpp",
+        "patchSetId": 4
+      },
+      "lineNbr": 233,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-15T22:38:43Z",
+      "side": 1,
+      "message": "[warning] Line 233: 🟡 This resets before replaying the entire batch, so it does not handle a gap *inside* `reports`: samples from before the gap are added back afterward, and if the post-gap report has only one packet there is no later sample to clear them. The old queue/trend can therefore still trigger a decrease. Process gap resets in chronological order with the received packets/samples, and cover a batched pre-gap report followed by a single-packet post-gap report.",
+      "revId": "020995fe7f70b1e07aa03bc4dc424843c23971c5",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
