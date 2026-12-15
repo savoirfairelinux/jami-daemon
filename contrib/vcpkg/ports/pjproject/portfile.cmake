@@ -10,6 +10,7 @@ vcpkg_from_github(
         ../../../src/pjproject/0005-sdp-limits.patch
         ../../../src/pjproject/0007-adaptive-ice-nomination.patch
         ../../../src/pjproject/0008-ice-tcp-passive.patch
+        ../../../src/pjproject/0009-ice-tcp-paths.patch
 )
 
 # Jami config_site.h settings for Windows (THIRD_PARTY_MEDIA left out, unused
