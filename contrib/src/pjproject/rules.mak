@@ -68,6 +68,7 @@ pjproject: pjproject-$(PJPROJECT_VERSION).tar.gz .sum-pjproject $(wildcard $(SRC
 	$(APPLY) $(SRC)/pjproject/0010-ice-tcp-deadlines.patch
 	$(APPLY) $(SRC)/pjproject/0011-ice-tcp-framing.patch
 	$(APPLY) $(SRC)/pjproject/0012-ice-tcp-mappings.patch
+	$(APPLY) $(SRC)/pjproject/0013-ice-tcp-check-lifetime.patch
 ifdef HAVE_ANDROID
 	$(APPLY) $(SRC)/pjproject/0001-android.patch
 	$(APPLY) $(SRC)/pjproject/0006-android-gnutls-transport-callbacks.patch

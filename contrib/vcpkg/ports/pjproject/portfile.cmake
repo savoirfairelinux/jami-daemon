@@ -14,6 +14,7 @@ vcpkg_from_github(
         ../../../src/pjproject/0010-ice-tcp-deadlines.patch
         ../../../src/pjproject/0011-ice-tcp-framing.patch
         ../../../src/pjproject/0012-ice-tcp-mappings.patch
+        ../../../src/pjproject/0013-ice-tcp-check-lifetime.patch
 )
 
 # Jami config_site.h settings for Windows (THIRD_PARTY_MEDIA left out, unused
