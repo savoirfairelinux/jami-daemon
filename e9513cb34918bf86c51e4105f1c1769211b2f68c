@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "f0019dfa_2aab4304",
+        "filename": "test/unitTest/sip/rtcp_mux.cpp",
+        "patchSetId": 25
+      },
+      "lineNbr": 1522,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-15T20:03:34Z",
+      "side": 1,
+      "message": "[warning] Line 1522: 🟡 Please add BUNDLE cases: a port-zero `bundle-only` media section with no local `rtcp-mux`, whose BUNDLE tag has `rtcp-mux`, should reject payloads 64–95 and accept safe payloads. Also cover an ordinary rejected port-zero section. The current single-media matrix never exercises the new shared-transport or rejected-media branches.",
+      "revId": "e9513cb34918bf86c51e4105f1c1769211b2f68c",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
