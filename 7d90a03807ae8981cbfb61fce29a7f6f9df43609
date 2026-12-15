@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "ae524251_5fa26c5a",
+        "filename": "contrib/src/pjproject/0010-ice-tcp-deadlines.patch",
+        "patchSetId": 1
+      },
+      "lineNbr": 125,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-15T19:28:34Z",
+      "side": 1,
+      "message": "[warning] Line 125: 🟡 The loop can exit because `a.completed` became true even when the sampled elapsed time is already beyond the allowed interval, and this assertion only checks the lower bound. Explicitly reject `PJ_TIME_VAL_MSEC(elapsed) \u003e\u003d PJ_ICE_TCP_CONNECTION_TIMEOUT + 5000` so a late completion (for example after scheduling suspension) cannot pass this timing regression test.",
+      "revId": "7d90a03807ae8981cbfb61fce29a7f6f9df43609",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
