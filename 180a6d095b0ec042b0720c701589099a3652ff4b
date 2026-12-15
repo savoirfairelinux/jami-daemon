@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "93aa20ff_d2bec6de",
+        "filename": "contrib/src/pjproject/0010-ice-tcp-deadlines.patch",
+        "patchSetId": 2
+      },
+      "lineNbr": 397,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-15T20:37:49Z",
+      "side": 1,
+      "message": "[error] Line 397: 🔴 A TURN retry allocates a new `tcp_request` and resets its deadline here, while the existing `timer_connect` is deliberately left armed below. When that timer fires, `on_tcp_connect_timeout()` reads the new request\u0027s later deadline and reschedules, so retries extend the original connection timeout despite the comment below. Preserve the earliest deadline for the check across retries (or otherwise make the timeout handler use the original deadline).",
+      "revId": "180a6d095b0ec042b0720c701589099a3652ff4b",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
