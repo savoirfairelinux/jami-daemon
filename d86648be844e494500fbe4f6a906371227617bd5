@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "eeeea5ce_002af7d4",
+        "filename": "contrib/src/pjproject/0012-ice-tcp-mappings.patch",
+        "patchSetId": 1
+      },
+      "lineNbr": 182,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-15T19:30:17Z",
+      "side": 1,
+      "message": "[error] Line 182: 🔴 `pj_sockaddr_set_port()` returns `void`, so assigning its result to `status` is a compile error. Call it without assigning, then continue with the socket creation.",
+      "revId": "d86648be844e494500fbe4f6a906371227617bd5",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
