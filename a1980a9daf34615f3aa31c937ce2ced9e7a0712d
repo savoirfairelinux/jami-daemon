@@ -16,6 +16,24 @@
       "message": "[error] Line 1994: 🔴 If media reprocessing fails after `muxChanged`, this return leaves the incoming re-INVITE unanswered; the same new behavior applies to `pjsip_inv_set_sdp_answer`/`pjsip_inv_answer` failures and the external-SDP path below, where the previous code rejected the pending re-INVITE. Ensure every failure completes the SIP transaction (e.g. reject with an appropriate status) rather than waiting for transaction timeout and leaving the dialog stuck.",
       "revId": "a1980a9daf34615f3aa31c937ce2ced9e7a0712d",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "853959dc_9481ea56",
+        "filename": "src/sip/sipcall.cpp",
+        "patchSetId": 3
+      },
+      "lineNbr": 1994,
+      "author": {
+        "id": 6
+      },
+      "writtenOn": "2026-12-15T20:12:30Z",
+      "side": 1,
+      "message": "The new unanswered path came from 37687 rebuilding SDP after changing mux/ports. 37687 PS3 now constructs the final-port answer once and rejects preflight failures before changing the live session. The later PJSIP preparation/send error returns and the external-answer returns are pre-existing in the base, so the mux policy patch does not change them.",
+      "parentUuid": "a352de5a_b21fc794",
+      "revId": "a1980a9daf34615f3aa31c937ce2ced9e7a0712d",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
   ]
 }
