@@ -1,0 +1,55 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "bfb4790a_fcf01bc5",
+        "filename": "contrib/src/pjproject/0010-ice-tcp-deadlines.patch",
+        "patchSetId": 1
+      },
+      "lineNbr": 25,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-15T19:25:04Z",
+      "side": 1,
+      "message": "[warning] Line 25: 🟡 The added test checks that a connection timer exists but never lets a deadline expire, so it cannot detect the original timeout-extension bug. Add staggered pending connects and assert that each expires at its own deadline, including when another connect completes or is cancelled first.",
+      "revId": "565c68e24901b95912b73f0d599f1bf831fe5e1b",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "5e354ba7_5c9b175e",
+        "filename": "contrib/src/pjproject/0010-ice-tcp-deadlines.patch",
+        "patchSetId": 1
+      },
+      "lineNbr": 100,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-15T19:25:04Z",
+      "side": 1,
+      "message": "[error] Line 100: 🔴 A pending check can share its base/peer with a later check whose socket replaced it in `ice_tcp_connect`. If that later check succeeds, cancelling the older check here closes the later, potentially nominated socket, because `ice_close_tcp_connection` matches only base/peer. Make socket cancellation transaction-aware so it closes only the socket owned by this request.",
+      "revId": "565c68e24901b95912b73f0d599f1bf831fe5e1b",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "32faff11_7a0b0276",
+        "filename": "contrib/src/pjproject/0010-ice-tcp-deadlines.patch",
+        "patchSetId": 1
+      },
+      "lineNbr": 121,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-15T19:25:04Z",
+      "side": 1,
+      "message": "[warning] Line 121: 🟡 Completing ICE can leave other TCP checks pending, for example when regular nomination fails while non-nominated connects are still outstanding. Cancelling their only timeout here leaves their sockets and unsent requests alive until session destruction, and later connect events are ignored once `is_complete` is set. Cancel and release outstanding pending checks when completing the session.",
+      "revId": "565c68e24901b95912b73f0d599f1bf831fe5e1b",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
