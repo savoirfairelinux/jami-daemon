@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "089c7669_f7c70959",
+        "filename": "src/sip/sipcall.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 1971,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-15T15:45:34Z",
+      "side": 1,
+      "message": "[warning] Line 1971: 🟡 This new error path only logs and returns, leaving the pending re-INVITE without a final response. The same regression applies to the following `pjsip_inv_set_sdp_answer`/`pjsip_inv_answer` failures and the external-SDP failure returns below, which previously rejected the request. Reject the matching pending re-INVITE (or otherwise send a failure response) on each preparation/submission failure so the transaction does not remain unresolved until timeout.",
+      "revId": "7be651b10467fed893173651a49d692ba72af390",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
