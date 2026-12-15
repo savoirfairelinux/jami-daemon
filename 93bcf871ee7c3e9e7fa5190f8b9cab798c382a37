@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "b7ed266f_572513e0",
+        "filename": "test/unitTest/swarm/bootstrap.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 427,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-15T00:13:14Z",
+      "side": 1,
+      "message": "[warning] Line 427: 🟡 This verifies only the account\u0027s type classifier; it would still pass if the dhtnet request/reply paths stopped setting NORMAL priority for that type. Please add coverage that observes the outgoing maintenance request and its response priority, while confirming an untyped or Git-notification request remains HIGH.",
+      "revId": "93bcf871ee7c3e9e7fa5190f8b9cab798c382a37",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
