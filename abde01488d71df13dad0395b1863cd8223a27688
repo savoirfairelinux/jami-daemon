@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "80071491_3fa2288e",
+        "filename": "contrib/src/pjproject/0009-ice-tcp-paths.patch",
+        "patchSetId": 1
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-15T19:21:17Z",
+      "side": 1,
+      "message": "[warning] 🟡 `ice_tcp_close()` skips the incoming-socket loop whenever `base` is provided (`keep \u003d\u003d PJ_FALSE`), but `ice_close_tcp_connection()` always calls it with a base. Thus failed/closed ICE paths never close their matching accepted socket; repeated attempts can retain stale connections and exhaust the incoming-socket slots. Match incoming sockets by peer and their local address (`getsockname()`), then close the matching path as well.",
+      "revId": "abde01488d71df13dad0395b1863cd8223a27688",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
