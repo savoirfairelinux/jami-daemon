@@ -1,5 +1,5 @@
 diff --git a/pjnath/src/pjnath-test/ice_test.c b/pjnath/src/pjnath-test/ice_test.c
-index 2a4925a..b4bba3d 100644
+index f770b9d..ea423d9 100644
 --- a/pjnath/src/pjnath-test/ice_test.c
 +++ b/pjnath/src/pjnath-test/ice_test.c
 @@ -2191,6 +2191,59 @@ on_return:
@@ -63,7 +63,7 @@ index 2a4925a..b4bba3d 100644
  {
      PJ_UNUSED_ARG(ice);
 diff --git a/pjnath/src/pjnath-test/test.c b/pjnath/src/pjnath-test/test.c
-index c034359..7feeeec 100644
+index ba8ac79..5441702 100644
 --- a/pjnath/src/pjnath-test/test.c
 +++ b/pjnath/src/pjnath-test/test.c
 @@ -265,6 +265,7 @@ static int test_inner(int argc, char *argv[])
@@ -71,11 +71,11 @@ index c034359..7feeeec 100644
      UT_ADD_TEST(&test_app.ut_app, ice_passive_tcp_test, 0);
      UT_ADD_TEST(&test_app.ut_app, ice_tcp_connect_test, 0);
 +    UT_ADD_TEST(&test_app.ut_app, ice_tcp_frame_test, 0);
+     UT_ADD_TEST(&test_app.ut_app, ice_tcp_deadline_test, 0);
  #endif
  #if INCLUDE_ICE_VALID_LIST_FULL_TEST
-     UT_ADD_TEST(&test_app.ut_app, ice_valid_list_full_test, 0);
 diff --git a/pjnath/src/pjnath-test/test.h b/pjnath/src/pjnath-test/test.h
-index 39b5597..95784fa 100644
+index 718d18b..fd6fdd5 100644
 --- a/pjnath/src/pjnath-test/test.h
 +++ b/pjnath/src/pjnath-test/test.h
 @@ -92,6 +92,7 @@ int trickle_ice_test(void);
@@ -83,9 +83,9 @@ index 39b5597..95784fa 100644
  int ice_passive_tcp_test(void);
  int ice_tcp_connect_test(void);
 +int ice_tcp_frame_test(void);
+ int ice_tcp_deadline_test(void);
  int ice_valid_list_full_test(void);
  int ice_shared_tp_nom_test(void);
- int ice_rx_data_stop_test(void);
 diff --git a/pjnath/src/pjnath/ice_strans.c b/pjnath/src/pjnath/ice_strans.c
 index bc6a013..29fcd6b 100644
 --- a/pjnath/src/pjnath/ice_strans.c
