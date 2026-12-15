@@ -62,6 +62,7 @@ pjproject: pjproject-$(PJPROJECT_VERSION).tar.gz .sum-pjproject $(wildcard $(SRC
 	$(UNPACK)
 	$(APPLY) $(SRC)/pjproject/0000-sfl-delta.patch
 	$(APPLY) $(SRC)/pjproject/0005-sdp-limits.patch
+	$(APPLY) $(SRC)/pjproject/0007-adaptive-ice-nomination.patch
 ifdef HAVE_ANDROID
 	$(APPLY) $(SRC)/pjproject/0001-android.patch
 	$(APPLY) $(SRC)/pjproject/0006-android-gnutls-transport-callbacks.patch

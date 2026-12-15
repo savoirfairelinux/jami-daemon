@@ -1,6 +1,7 @@
 {
   "name": "pjproject",
   "version-date": "2026-12-14",
+  "port-version": 2,
   "description": "PJSIP with Jami's ICE-TCP (RFC 6544) support, SDP limits and GnuTLS backend.",
   "homepage": "https://github.com/pjsip/pjproject",
   "license": "GPL-2.0-or-later",
