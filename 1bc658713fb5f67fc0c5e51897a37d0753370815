@@ -18,6 +18,24 @@
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "8278e1fa_47aa2ff4",
+        "filename": "src/sip/sdp.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 736,
+      "author": {
+        "id": 6
+      },
+      "writtenOn": "2026-12-15T20:12:30Z",
+      "side": 1,
+      "message": "PS3 documents the positional m-line correspondence (RFC 3264 section 6). The payload scan does not reject a plain non-mux line: it skips a section when neither the line nor its BUNDLE transport carries rtcp-mux. The SDP tests cover the separate-RTCP case as well as a negotiated mux answer.",
+      "parentUuid": "3055e73f_24cb8837",
+      "revId": "1bc658713fb5f67fc0c5e51897a37d0753370815",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "851e86da_56d1496e",
@@ -31,6 +49,24 @@
       "writtenOn": "2026-12-14T23:54:31Z",
       "side": 1,
       "message": "[warning] Line 1996: In the active-session branch, `answer` is dereferenced (`answer-\u003emedia_count`) without a null check, and `counterpart-\u003emedia[i]` is used in the formats loop below without checking `i \u003c counterpart-\u003emedia_count`. If the answer session has fewer media than the offer, this reads out of bounds. Add bounds/null checks (the previous code guarded `i \u003c counterpart-\u003emedia_count`).",
+      "revId": "1bc658713fb5f67fc0c5e51897a37d0753370815",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "14119671_513c6d3e",
+        "filename": "src/sip/sdp.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 1996,
+      "author": {
+        "id": 6
+      },
+      "writtenOn": "2026-12-15T20:12:30Z",
+      "side": 1,
+      "message": "I traced the reported access: active implies both session pointers exist. In the remote-offer case that reaches the format loop, answer is counterpart. The BUNDLE branch requires i \u003c answer-\u003emedia_count, and the other branch explicitly gates rtcp_mux on i \u003c counterpart-\u003emedia_count. Thus neither branch can reach counterpart-\u003emedia[i] for a missing answer section; I am not changing that lookup in this patch.",
+      "parentUuid": "851e86da_56d1496e",
       "revId": "1bc658713fb5f67fc0c5e51897a37d0753370815",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     },
@@ -52,6 +88,24 @@
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "d5f13b09_08baa51b",
+        "filename": "src/sip/sdp.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 2051,
+      "author": {
+        "id": 6
+      },
+      "writtenOn": "2026-12-15T20:12:30Z",
+      "side": 1,
+      "message": "The fallback is a bounded search over SDP formats; exact payload matches bypass the PJMEDIA matcher. Its ordinary RTP-map comparison does not allocate on every call (only a registered codec-specific callback can use the pool). I would retain the PJMEDIA matching semantics rather than add a second codec matcher or caching layer without a demonstrated issue.",
+      "parentUuid": "c420a591_bdec0a9e",
+      "revId": "1bc658713fb5f67fc0c5e51897a37d0753370815",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "ce40b65d_97f7b9ba",
@@ -65,6 +119,24 @@
       "writtenOn": "2026-12-14T23:54:31Z",
       "side": 1,
       "message": "[info] Line 1647: `startNegotiation(false)` is invoked in answer() only when `rtcpMuxEnabled_`; mux-only offers are rejected via processIncomingOffer, but a failed `processIncomingOffer` now hangs up even when `getRemoteSdpSession()` is non-null and previously the return value was ignored. Verify that hangup with 488 does not double-release resources or break the existing late-offer path.",
+      "revId": "1bc658713fb5f67fc0c5e51897a37d0753370815",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "34806ce1_257954aa",
+        "filename": "src/sip/sipcall.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 1647,
+      "author": {
+        "id": 6
+      },
+      "writtenOn": "2026-12-15T20:12:30Z",
+      "side": 1,
+      "message": "PS3 adds wire coverage for both sides of this branch: an invalid initial mux offer gets a final 488 and the call tears down, while an incoming offerless INVITE gets SDP in the 200 and completes after an ACK carrying the answer. The existing all-disabled-media test also passes.",
+      "parentUuid": "ce40b65d_97f7b9ba",
       "revId": "1bc658713fb5f67fc0c5e51897a37d0753370815",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
