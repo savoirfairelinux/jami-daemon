@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "dfc608c0_8e55c4da",
+        "filename": "contrib/src/pjproject/0009-ice-tcp-paths.patch",
+        "patchSetId": 2
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-15T20:36:04Z",
+      "side": 1,
+      "message": "[warning] perform_check() still uses a single ice-\u003etimer_connect and cancels it (pj_timer_heap_cancel_if_active) before arming it for each new active-TCP check. Now that several active paths can be pending at once, starting check B cancels A\u0027s connection timeout, so A may never time out if its connect hangs. Track a timeout per check (or re-arm for the earliest outstanding deadline), and verify that the TIMER_CONNECTION_TIMEOUT handler only fails the check it was armed for.",
+      "revId": "8c47df4d8f47480bc31cec68d3d69737988a16af",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "ef666eda_c3e1a2c8",
+        "filename": "contrib/src/pjproject/0009-ice-tcp-paths.patch",
+        "patchSetId": 2
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-15T20:36:04Z",
+      "side": 1,
+      "message": "[warning] In ice_tcp_connect() the incoming-socket reuse branch compares getsockname() of the accepted socket against path-\u003ebase. For an active candidate, base carries the SDP placeholder port 9 (the patch itself rewrites it to port 0 before bind), while an accepted socket has the listener\u0027s local port. The comparison therefore never matches and the branch is effectively dead; the code always opens a new outgoing socket. Compare only the address (ignore the port), or drop the branch.",
+      "revId": "8c47df4d8f47480bc31cec68d3d69737988a16af",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
