@@ -16,6 +16,24 @@
       "message": "[error] Line 1959: 🔴 This preflight negotiates with `publish\u003dfalse`, but the successful path no longer publishes the negotiated active local/remote SDP afterward. Consequently `activeRemoteSession_` and `activeLocalSession_` remain from the previous exchange even after this re-INVITE is accepted, so later session queries and ICE/recovery decisions use stale media state. Commit the negotiated sessions after the final answer is prepared, while keeping them unchanged on rejection.",
       "revId": "2bc2ec30b2e7b369e2493f9da1d537c21c6c4cba",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "1abd10fb_93895c09",
+        "filename": "src/sip/sipcall.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 1959,
+      "author": {
+        "id": 6
+      },
+      "writtenOn": "2026-12-15T20:12:30Z",
+      "side": 1,
+      "message": "The active SDP is still published for successful exchanges. pjsip_inv_answer(200) negotiates the final answer and invokes sdp_media_update_cb, which sets both active SDP snapshots before scheduling onMediaNegotiationComplete. Publishing from the local preflight as well would expose SDP before final negotiation and can miss the ICE attributes. PS3 documents this boundary and keeps the preflight non-publishing.",
+      "parentUuid": "7162d584_68438a47",
+      "revId": "2bc2ec30b2e7b369e2493f9da1d537c21c6c4cba",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
   ]
 }
