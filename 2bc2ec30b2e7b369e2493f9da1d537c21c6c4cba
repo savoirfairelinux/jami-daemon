@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "7162d584_68438a47",
+        "filename": "src/sip/sipcall.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 1959,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-15T15:43:02Z",
+      "side": 1,
+      "message": "[error] Line 1959: 🔴 This preflight negotiates with `publish\u003dfalse`, but the successful path no longer publishes the negotiated active local/remote SDP afterward. Consequently `activeRemoteSession_` and `activeLocalSession_` remain from the previous exchange even after this re-INVITE is accepted, so later session queries and ICE/recovery decisions use stale media state. Commit the negotiated sessions after the final answer is prepared, while keeping them unchanged on rejection.",
+      "revId": "2bc2ec30b2e7b369e2493f9da1d537c21c6c4cba",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
