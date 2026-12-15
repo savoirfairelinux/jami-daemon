@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "0c654771_0ae2da12",
+        "filename": "contrib/src/pjproject/0007-adaptive-ice-nomination.patch",
+        "patchSetId": 1
+      },
+      "lineNbr": 273,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-15T16:45:16Z",
+      "side": 1,
+      "message": "[error] Line 273: 🔴 The eligibility check runs only when the timer is armed. An incoming connectivity check can subsequently create a higher-priority peer-reflexive pair, which may still be pending when the 50 ms timer fires; nomination then starts early despite the promised protection for higher-priority checks. Re-evaluate the checklist before early nomination (or reschedule when such a check appears), preserving the original delay when it is no longer eligible.",
+      "revId": "ea427d9041df448dccfe998e0682ed46fe10d065",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
