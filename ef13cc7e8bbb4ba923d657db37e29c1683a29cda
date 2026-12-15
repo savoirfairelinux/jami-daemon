@@ -1,0 +1,55 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "2d2c2b0a_527ab763",
+        "filename": "contrib/src/pjproject/0013-ice-tcp-check-lifetime.patch",
+        "patchSetId": 1
+      },
+      "lineNbr": 377,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-15T19:31:08Z",
+      "side": 1,
+      "message": "[warning] Line 377: 🟡 This patch changes perform_check() from returning pj_status_t to void and adds begin_check(). The visible diff does not show whether every other caller (for example the triggered-check paths) was updated. Please confirm no caller still relies on the return value, and that the callers do not now double-call on_check_complete after a failure.",
+      "revId": "ef13cc7e8bbb4ba923d657db37e29c1683a29cda",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "e226311d_8a174264",
+        "filename": "contrib/src/pjproject/0013-ice-tcp-check-lifetime.patch",
+        "patchSetId": 1
+      },
+      "lineNbr": 405,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-15T19:31:08Z",
+      "side": 1,
+      "message": "[error] Line 405: 🔴 tcp_retry_time() passes the stack array `key` to pj_hash_set(). pj_hash_set stores the key pointer in the entry and does not copy it. Once this function returns, the entry\u0027s key points to dead stack memory. Later pj_hash_get lookups then compare against garbage, so the retry deadline is lost or the wrong one is matched. Allocate the key from ice-\u003epool (or put the key inside the stored value struct and use that as the key) before calling pj_hash_set.",
+      "revId": "ef13cc7e8bbb4ba923d657db37e29c1683a29cda",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "6afe73d3_0e61ace9",
+        "filename": "contrib/src/pjproject/0013-ice-tcp-check-lifetime.patch",
+        "patchSetId": 1
+      },
+      "lineNbr": 466,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-15T19:31:08Z",
+      "side": 1,
+      "message": "[warning] Line 466: 🟡 start_periodic_check now returns early when `ice-\u003eis_complete`, and returns a non-success status after calling on_ice_complete(). Please verify that returning an error from a timer callback is harmless to the timer heap. Also check that the early return does not skip the cleanup that previously ran.",
+      "revId": "ef13cc7e8bbb4ba923d657db37e29c1683a29cda",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
