@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "10135ea8_8dd537f5",
+        "filename": "contrib/src/pjproject/0010-ice-tcp-deadlines.patch",
+        "patchSetId": 2
+      },
+      "lineNbr": 249,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-15T20:42:33Z",
+      "side": 1,
+      "message": "[warning] Line 249: 🟡 The fixed 5-second slack makes this test pass serialized connections when `PJ_ICE_TCP_CONNECTION_TIMEOUT` is configured below about 2.4 seconds: three 2-second timeouts plus the grace period still fit within 7 seconds. This remains true even with the previously requested upper-bound assertion. Also assert that all three checks become pending before any expires, or otherwise make the bound distinguish serial execution for every supported timeout.",
+      "revId": "c50900c287753758e4facff93fb72405efd42147",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
