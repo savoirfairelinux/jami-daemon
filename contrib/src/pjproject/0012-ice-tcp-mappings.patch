@@ -1,0 +1,241 @@
+diff --git a/pjnath/src/pjnath-test/ice_test.c b/pjnath/src/pjnath-test/ice_test.c
+index ea423d9..c0f54c4 100644
+--- a/pjnath/src/pjnath-test/ice_test.c
++++ b/pjnath/src/pjnath-test/ice_test.c
+@@ -2191,6 +2191,86 @@ on_return:
+ }
+ 
+ #if PJ_HAS_TCP
++/* Both components advertise port 9. Neither may bind or listen on it. */
++static int tcp_mapping_run(unsigned transports)
++{
++    app_sess_t app;
++    pj_ice_strans_cfg cfg;
++    pj_ice_strans_cb cb;
++    pj_ice_strans *ice = NULL;
++    pj_str_t local = pj_str((char*)"127.0.0.1");
++    pj_str_t mapped = pj_str((char*)"192.0.2.1");
++    pj_stun_sock_cfg *map;
++    unsigned i, comp_cnt = PJ_MIN(2, PJ_ICE_MAX_COMP);
++    int rc = 0;
++
++    if (create_stun_config(&app) != PJ_SUCCESS)
++        return -10;
++    pj_ice_strans_cfg_default(&cfg);
++    cfg.stun_cfg = app.stun_cfg;
++    cfg.protocol = PJ_ICE_TP_TCP;
++    cfg.stun_tp_cnt = transports;
++    pj_ice_strans_stun_cfg_default(&cfg.stun_tp[0]);
++    cfg.stun_tp[0].conn_type = PJ_STUN_TP_TCP;
++    cfg.stun_tp[0].loop_addr = PJ_TRUE;
++    if (pj_sockaddr_init(pj_AF_INET(), &cfg.stun_tp[0].cfg.bound_addr,
++                         &local, 0))
++    {
++        rc = -11; goto done;
++    }
++    cfg.stun_tp[transports-1] = cfg.stun_tp[0];
++    map = &cfg.stun_tp[transports-1].cfg;
++    map->user_mapping_cnt = comp_cnt;
++    for (i=0; i<map->user_mapping_cnt; ++i) {
++        map->user_mapping[i].tp_type = PJ_CAND_TCP_ACTIVE;
++        if (pj_sockaddr_init(pj_AF_INET(), &map->user_mapping[i].local_addr,
++                             &local, 9) ||
++            pj_sockaddr_init(pj_AF_INET(), &map->user_mapping[i].mapped_addr,
++                             &mapped, 9))
++        {
++            rc = -12; goto done;
++        }
++    }
++    pj_bzero(&cb, sizeof(cb));
++    if (pj_ice_strans_create("mapped", &cfg, comp_cnt, NULL, &cb, &ice) ||
++        pj_ice_strans_init_ice(ice, PJ_ICE_SESS_ROLE_CONTROLLING, NULL, NULL))
++    {
++        rc = -13; goto done;
++    }
++    for (i=0; i<map->user_mapping_cnt; ++i) {
++        pj_ice_sess_cand c[PJ_ICE_ST_MAX_CAND];
++        unsigned j, count = PJ_ARRAY_SIZE(c);
++
++        if (pj_ice_strans_enum_cands(ice, i+1, &count, c)) {
++            rc = -14; goto done;
++        }
++        for (j=0; j<count; ++j) {
++            if (c[j].type == PJ_ICE_CAND_TYPE_SRFLX &&
++                c[j].transport == PJ_CAND_TCP_ACTIVE &&
++                !pj_sockaddr_cmp(&c[j].addr,
++                                 &map->user_mapping[i].mapped_addr))
++            {
++                break;
++            }
++        }
++        if (j == count) {
++            rc = -15; goto done;
++        }
++    }
++done:
++    if (ice) pj_ice_strans_destroy(ice);
++    destroy_stun_config(&app);
++    return rc;
++}
++
++int ice_tcp_mapping_test(void)
++{
++    int rc = tcp_mapping_run(1);
++    if (rc || PJ_ICE_MAX_STUN < 2)
++        return rc;
++    return tcp_mapping_run(2);
++}
++
+ int ice_tcp_frame_test(void)
+ {
+     pj_pool_t *pool;
+diff --git a/pjnath/src/pjnath-test/test.c b/pjnath/src/pjnath-test/test.c
+index 5441702..02b3db8 100644
+--- a/pjnath/src/pjnath-test/test.c
++++ b/pjnath/src/pjnath-test/test.c
+@@ -267,6 +267,7 @@ static int test_inner(int argc, char *argv[])
+     UT_ADD_TEST(&test_app.ut_app, ice_tcp_connect_test, 0);
+     UT_ADD_TEST(&test_app.ut_app, ice_tcp_frame_test, 0);
+     UT_ADD_TEST(&test_app.ut_app, ice_tcp_deadline_test, 0);
++    UT_ADD_TEST(&test_app.ut_app, ice_tcp_mapping_test, 0);
+ #endif
+ #if INCLUDE_ICE_VALID_LIST_FULL_TEST
+     UT_ADD_TEST(&test_app.ut_app, ice_valid_list_full_test, 0);
+diff --git a/pjnath/src/pjnath-test/test.h b/pjnath/src/pjnath-test/test.h
+index fd6fdd5..999a621 100644
+--- a/pjnath/src/pjnath-test/test.h
++++ b/pjnath/src/pjnath-test/test.h
+@@ -94,6 +94,7 @@ int ice_passive_tcp_test(void);
+ int ice_tcp_connect_test(void);
+ int ice_tcp_frame_test(void);
+ int ice_tcp_deadline_test(void);
++int ice_tcp_mapping_test(void);
+ int ice_valid_list_full_test(void);
+ int ice_shared_tp_nom_test(void);
+ int ice_rx_data_stop_test(void);
+diff --git a/pjnath/src/pjnath/ice_strans.c b/pjnath/src/pjnath/ice_strans.c
+index 29fcd6b..3c52ed7 100644
+--- a/pjnath/src/pjnath/ice_strans.c
++++ b/pjnath/src/pjnath/ice_strans.c
+@@ -562,6 +562,9 @@ static pj_status_t add_nat_assisted_cand(pj_ice_strans *ice_st,
+     pj_ice_strans_stun_cfg *nat_cfg = &ice_st->cfg.stun_tp[idx];
+     pj_stun_sock_cfg *sock_cfg  = &nat_cfg->cfg;
+     unsigned comp_idx = comp->comp_id - 1;
++    const pj_ice_sess_cand *base = NULL;
++    const pj_sockaddr *laddr, *maddr;
++    unsigned i;
+     pj_stun_sock_cb sock_cb;
+     sock_user_data *data;
+     pj_status_t status;
+@@ -569,8 +572,8 @@ static pj_status_t add_nat_assisted_cand(pj_ice_strans *ice_st,
+     PJ_ASSERT_RETURN(max_cand_cnt > 0, PJ_ETOOSMALL);
+     PJ_ASSERT_RETURN(nat_cfg->cfg.user_mapping_cnt > comp_idx, PJ_ETOOSMALL);
+ 
+-    pj_sockaddr *laddr = &nat_cfg->cfg.user_mapping[comp_idx].local_addr;
+-    pj_sockaddr *maddr = &nat_cfg->cfg.user_mapping[comp_idx].mapped_addr;
++    laddr = &sock_cfg->user_mapping[comp_idx].local_addr;
++    maddr = &sock_cfg->user_mapping[comp_idx].mapped_addr;
+ 
+     pj_bzero(&sock_cb, sizeof(sock_cb));
+     sock_cb.on_rx_data = &stun_on_rx_data;
+@@ -605,8 +608,16 @@ static pj_status_t add_nat_assisted_cand(pj_ice_strans *ice_st,
+     cand->comp_id = (pj_uint8_t) comp->comp_id;
+     cand->transport = nat_cfg->cfg.user_mapping[comp_idx].tp_type;
+ 
+-    /* Set the user mappings if availlabe. */
+-    pj_sockaddr_cp(&sock_cfg->bound_addr, laddr);
++    for (i=0; i<comp->cand_cnt; ++i) {
++        const pj_ice_sess_cand *host = &comp->cand_list[i];
++        if (host->type == PJ_ICE_CAND_TYPE_HOST &&
++            host->transport == cand->transport &&
++            pj_sockaddr_cmp(laddr, &host->addr) == 0)
++        {
++            base = host;
++            break;
++        }
++    }
+ 
+     {
+         char localStr[PJ_INET6_ADDRSTRLEN+8];
+@@ -619,18 +630,26 @@ static pj_status_t add_nat_assisted_cand(pj_ice_strans *ice_st,
+             comp->comp_id, idx));
+     }
+ 
+-    /* Allocate and initialize STUN socket data */
+-    data = PJ_POOL_ZALLOC_T(ice_st->pool, sock_user_data);
+-    data->comp = comp;
+-    data->transport_id = cand->transport_id;
+-
+-    /* Create the STUN transport */
+-    status = pj_stun_sock_create(&ice_st->cfg.stun_cfg, NULL,
+-                nat_cfg->af, nat_cfg->conn_type,
+-                &sock_cb, sock_cfg, data,
+-                &comp->stun[idx].sock);
+-    if (status != PJ_SUCCESS)
+-        return status;
++    /* An active mapping advertises port 9, not another listening socket. */
++    if (cand->transport == PJ_CAND_TCP_ACTIVE && base) {
++        cand->transport_id = base->transport_id;
++    } else {
++        pj_sockaddr_cp(&sock_cfg->bound_addr, laddr);
++        if (cand->transport == PJ_CAND_TCP_ACTIVE) {
++            status = pj_sockaddr_set_port(&sock_cfg->bound_addr, 0);
++            if (status != PJ_SUCCESS)
++                return status;
++        }
++        data = PJ_POOL_ZALLOC_T(ice_st->pool, sock_user_data);
++        data->comp = comp;
++        data->transport_id = cand->transport_id;
++        status = pj_stun_sock_create(&ice_st->cfg.stun_cfg, NULL,
++                                      nat_cfg->af, nat_cfg->conn_type,
++                                      &sock_cb, sock_cfg, data,
++                                      &comp->stun[idx].sock);
++        if (status != PJ_SUCCESS)
++            return status;
++    }
+ 
+     /* Update and commit NAT-assisted candidate. */
+     pj_sockaddr_cp(&cand->addr, maddr);
+@@ -641,35 +660,20 @@ static pj_status_t add_nat_assisted_cand(pj_ice_strans *ice_st,
+     comp->cand_cnt++;
+     max_cand_cnt--;
+ 
+-    // Check if we already have a matching host candidate for
+-    // this srflx candidate
+-
+-    /* Find the base for this candidate */
+-    unsigned j=0;
+-    for (; j<comp->cand_cnt; j++) {
+-        pj_ice_sess_cand *host = &comp->cand_list[j];
+-
+-        if (host->type != PJ_ICE_CAND_TYPE_HOST)
+-            continue;
+-
+-        if (pj_sockaddr_cmp(&cand->base_addr, &host->addr) == 0) {
+-            /* Found a matching host cadidate */
+-            break;
+-        }
+-    }
+-
+     /* Add local address as a host candidate if not already present. */
+-    if (j == comp->cand_cnt && nat_cfg->max_host_cands) {
++    if (!base && nat_cfg->max_host_cands) {
+         pj_stun_sock_info stun_sock_info;
++        unsigned cand_cnt = 0;
++
+         pj_memset(&stun_sock_info, 0, sizeof(stun_sock_info));
+         stun_sock_info.alias_cnt = 1;
+         pj_sockaddr_cp(&stun_sock_info.aliases[0], laddr);
+-        unsigned cand_cnt = 0;
+-        status = add_local_candidate(cand, idx, 0, &cand_cnt, &max_cand_cnt,
+-                    stun_sock_info, ice_st, comp, cand->transport);
++        return add_local_candidate(cand, idx, 0, &cand_cnt, &max_cand_cnt,
++                                   stun_sock_info, ice_st, comp,
++                                   cand->transport);
+     }
+ 
+-    return status;
++    return PJ_SUCCESS;
+ }
+ 
+ static pj_status_t add_stun_and_host(pj_ice_strans *ice_st,
