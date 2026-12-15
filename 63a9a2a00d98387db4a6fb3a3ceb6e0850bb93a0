@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "97b29d74_1fc62ac8",
+        "filename": "src/sip/sipcall.cpp",
+        "patchSetId": 4
+      },
+      "lineNbr": 2028,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-15T20:15:14Z",
+      "side": 1,
+      "message": "[error] Line 2028: 🔴 A re-INVITE that changes mux without offering ICE updates the SDP and this flag, but never sets `mediaRestartRequired_`. Once the initial media is running, `onMediaNegotiationComplete()` therefore leaves the existing muxed sockets in place even though the 200 answer advertises a separate RTCP port (and may advertise new RTP ports). Restart/reconfigure media when the transport topology or ports change, including the ICE-reuse case, and exercise actual RTP/RTCP after this transition.",
+      "revId": "63a9a2a00d98387db4a6fb3a3ceb6e0850bb93a0",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
