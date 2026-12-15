@@ -64,6 +64,7 @@ pjproject: pjproject-$(PJPROJECT_VERSION).tar.gz .sum-pjproject $(wildcard $(SRC
 	$(APPLY) $(SRC)/pjproject/0005-sdp-limits.patch
 	$(APPLY) $(SRC)/pjproject/0007-adaptive-ice-nomination.patch
 	$(APPLY) $(SRC)/pjproject/0008-ice-tcp-passive.patch
+	$(APPLY) $(SRC)/pjproject/0009-ice-tcp-paths.patch
 ifdef HAVE_ANDROID
 	$(APPLY) $(SRC)/pjproject/0001-android.patch
 	$(APPLY) $(SRC)/pjproject/0006-android-gnutls-transport-callbacks.patch
