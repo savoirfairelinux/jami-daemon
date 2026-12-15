@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "a352de5a_b21fc794",
+        "filename": "src/sip/sipcall.cpp",
+        "patchSetId": 3
+      },
+      "lineNbr": 1994,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-15T15:44:07Z",
+      "side": 1,
+      "message": "[error] Line 1994: 🔴 If media reprocessing fails after `muxChanged`, this return leaves the incoming re-INVITE unanswered; the same new behavior applies to `pjsip_inv_set_sdp_answer`/`pjsip_inv_answer` failures and the external-SDP path below, where the previous code rejected the pending re-INVITE. Ensure every failure completes the SIP transaction (e.g. reject with an appropriate status) rather than waiting for transaction timeout and leaving the dialog stuck.",
+      "revId": "a1980a9daf34615f3aa31c937ce2ced9e7a0712d",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
