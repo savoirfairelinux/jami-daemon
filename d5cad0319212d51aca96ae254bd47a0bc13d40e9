@@ -18,6 +18,24 @@
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "6230a19e_cb2365f8",
+        "filename": "src/sip/sipvoiplink.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 1029,
+      "author": {
+        "id": 6
+      },
+      "writtenOn": "2026-12-15T20:12:30Z",
+      "side": 1,
+      "message": "Fixed in PS2. ACK creation, rejected-answer attachment, and send errors all use the same local termination path, with PJSIP state notification enabled. The attachment error releases the caller-owned tx-data reference; the send path leaves reference handling to PJSIP. We do not send BYE first when ACK submission fails.",
+      "parentUuid": "594f28e4_952021c8",
+      "revId": "d5cad0319212d51aca96ae254bd47a0bc13d40e9",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "42eec856_167f13ef",
@@ -31,6 +49,24 @@
       "writtenOn": "2026-12-15T00:00:32Z",
       "side": 1,
       "message": "[warning] Line 1198: 🟡 `PJMEDIA_SDPNEG_ENOMEDIA` also occurs when no offered codec can be negotiated, not just when the peer explicitly disables every m-line. Treating every such result as `ANSWER_WITHOUT_MEDIA` ends the call with `PJSIP_SC_OK`, reporting an incompatible answer as a normal hangup. Inspect the received answer\u0027s ports before selecting the normal-termination case.",
+      "revId": "d5cad0319212d51aca96ae254bd47a0bc13d40e9",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "bfee3731_537df77e",
+        "filename": "src/sip/sipvoiplink.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 1198,
+      "author": {
+        "id": 6
+      },
+      "writtenOn": "2026-12-15T20:12:30Z",
+      "side": 1,
+      "message": "Fixed in PS2. Only an explicit all-zero answer in the received 2xx is treated as a normal decline. A nonzero m-line that PJMEDIA later disables due to codec incompatibility is reported as failure. The SIP tests distinguish the outcomes and continue to check ACK before BYE.",
+      "parentUuid": "42eec856_167f13ef",
       "revId": "d5cad0319212d51aca96ae254bd47a0bc13d40e9",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
