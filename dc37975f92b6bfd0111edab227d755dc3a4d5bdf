@@ -18,6 +18,24 @@
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "cbfce571_c0742d03",
+        "filename": "src/sip/sipcall.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 1894,
+      "author": {
+        "id": 6
+      },
+      "writtenOn": "2026-12-15T20:12:29Z",
+      "side": 1,
+      "message": "The client API already identifies the call, not the offer, so a delayed client reply could target the wrong offer before this patch as well. The CSeq checked here only guards against the SIP transaction changing while this handler prepares its response. End-to-end request IDs would change the native and external client APIs and should be handled separately. The new external-media 488 paths that had no transaction match were removed in PS2.",
+      "parentUuid": "9b7acbcf_81b13d71",
+      "revId": "dc37975f92b6bfd0111edab227d755dc3a4d5bdf",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "aa4bf248_d0e01bd8",
@@ -31,6 +49,24 @@
       "writtenOn": "2026-12-14T23:57:31Z",
       "side": 1,
       "message": "[error] Line 1965: 🔴 The rejection path does not roll back this mutation. For example, a non-mux re-INVITE on a bundled call disables BUNDLE and regenerates/releases ports; if `updateAllMediaStreams` then rejects an oversized media list, `reject()` restores neither the call\u0027s mux/BUNDLE flags nor its ports. Later failures can also leave changed RTP streams or a pending ICE transport. Stage these changes until acceptance or restore the complete media/transport state before sending 488.",
+      "revId": "dc37975f92b6bfd0111edab227d755dc3a4d5bdf",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "c3556a98_13c5ac9b",
+        "filename": "src/sip/sipcall.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 1965,
+      "author": {
+        "id": 6
+      },
+      "writtenOn": "2026-12-15T20:12:29Z",
+      "side": 1,
+      "message": "Fixed the new rejection-path mutation in PS3. When unbundling needs new ports, the answer is built and preflighted using provisional reservations while the old ports remain reserved. A preflight failure releases only the provisional ports and restores the SDP settings; the live mux/BUNDLE flags and ports are not changed before validation. There is no second SDP build after committing the change.",
+      "parentUuid": "aa4bf248_d0e01bd8",
       "revId": "dc37975f92b6bfd0111edab227d755dc3a4d5bdf",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     },
@@ -52,6 +88,24 @@
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "97b97780_81a97fc1",
+        "filename": "src/sip/sipcall.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 1980,
+      "author": {
+        "id": 6
+      },
+      "writtenOn": "2026-12-15T20:12:29Z",
+      "side": 1,
+      "message": "Fixed in PS2: the ICE response reads credentials explicitly from the pending remote offer without clearing the active SDP. The loopback test covers both adding and removing ICE and now also checks that the latter can fall back to separate RTCP.",
+      "parentUuid": "a2c65b69_5f38f159",
+      "revId": "dc37975f92b6bfd0111edab227d755dc3a4d5bdf",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "d4277b67_54521ffb",
@@ -65,6 +119,24 @@
       "writtenOn": "2026-12-14T23:57:31Z",
       "side": 1,
       "message": "[error] Line 2030: 🔴 The external-media path still never validates the pending answer with `startNegotiation(false)`: `setLocalAnswerFromExternalSdp` only parses it and creates a negotiator. An otherwise valid answer rejecting every m-line can therefore be sent as 200 instead of 488. Validate the negotiated external answer before setting/sending it, and restore the previous SDP state on rejection.",
+      "revId": "dc37975f92b6bfd0111edab227d755dc3a4d5bdf",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "b49708b1_516d3d59",
+        "filename": "src/sip/sipcall.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 2030,
+      "author": {
+        "id": 6
+      },
+      "writtenOn": "2026-12-15T20:12:29Z",
+      "side": 1,
+      "message": "The external-answer path did not preflight with startNegotiation before this series. PS2 drops the new unconditional 488 on that path instead of broadening the policy for verbatim external SDP. An answer with port-zero m-lines is also valid under RFC 3264 section 6; deciding how delegated clients should respond when all media is declined is separate from rejecting a bad native re-INVITE.",
+      "parentUuid": "d4277b67_54521ffb",
       "revId": "dc37975f92b6bfd0111edab227d755dc3a4d5bdf",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
