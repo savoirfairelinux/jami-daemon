@@ -12,6 +12,7 @@ vcpkg_from_github(
         ../../../src/pjproject/0008-ice-tcp-passive.patch
         ../../../src/pjproject/0009-ice-tcp-paths.patch
         ../../../src/pjproject/0010-ice-tcp-deadlines.patch
+        ../../../src/pjproject/0011-ice-tcp-framing.patch
 )
 
 # Jami config_site.h settings for Windows (THIRD_PARTY_MEDIA left out, unused
