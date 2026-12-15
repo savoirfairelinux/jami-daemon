@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "ae8698de_dc51741d",
+        "filename": "contrib/src/pjproject/0011-ice-tcp-framing.patch",
+        "patchSetId": 1
+      },
+      "lineNbr": 401,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-15T19:26:33Z",
+      "side": 1,
+      "message": "[warning] Line 401: 🟡 The previous code checked the `pj_pool_calloc()` result before dereferencing it. `PJ_POOL_ZALLOC_T` can also fail, so guard `buf` here and return `PJ_FALSE` (with the existing logging) rather than crashing on allocation failure.",
+      "revId": "bc28b214f0653c021e99f88b01de824d2fd4e433",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "28d6b9f8_bb093234",
+        "filename": "contrib/src/pjproject/0011-ice-tcp-framing.patch",
+        "patchSetId": 1
+      },
+      "lineNbr": 510,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-15T19:26:33Z",
+      "side": 1,
+      "message": "[error] Line 510: 🔴 This callback is declared `void` in `pj_stun_sock_cb`, so its invocation cannot be assigned to `result`; this makes the patched PJSIP code fail to compile. Call it without assignment and retain `result` for the STUN/socket lifecycle conditions.",
+      "revId": "bc28b214f0653c021e99f88b01de824d2fd4e433",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
