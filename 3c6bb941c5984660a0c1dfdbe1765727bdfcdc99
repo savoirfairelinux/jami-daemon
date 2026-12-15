@@ -1,0 +1,55 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "c949f778_4fee3041",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 995,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-15T22:41:02Z",
+      "side": 1,
+      "message": "[error] Line 995: 🔴 These reports measure aggregate audio and video traffic, but `check_RTCP_Info_TCC()` passes only the video encoder bitrate as the controller\u0027s current bitrate and applies its result directly to video. For example, a high audio rate can make an underutilized video sender appear fully utilized and trigger video increases; the total acknowledged rate is also not a video-only congestion cap. Run the controller against the aggregate transport budget and allocate the resulting video share after accounting for audio.",
+      "revId": "3c6bb941c5984660a0c1dfdbe1765727bdfcdc99",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "e581265c_c138b497",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 995,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-15T22:41:02Z",
+      "side": 1,
+      "message": "[error] Line 995: 🔴 An RTCP datagram with no matching SSRC is delivered to every bundle subscriber. Two receive threads can both snapshot the same sent history in `createTransportCcReport()` before either removes it, then enqueue duplicate reports here. This double-counts acknowledged bytes and loss and can distort bitrate decisions. Make report creation/history consumption atomic or deduplicate feedback at the shared transport before enqueueing.",
+      "revId": "3c6bb941c5984660a0c1dfdbe1765727bdfcdc99",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "9e8a172b_85f9f593",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 1099,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-15T22:41:02Z",
+      "side": 1,
+      "message": "[error] Line 1099: 🔴 A bundled video session consumes this queue even when transport-cc was negotiated only for audio. Its controller then uses audio-only feedback to adjust video and bypasses video REMB/RR, although none of the video packets have transport sequence numbers. Gate video consumption on its negotiated sending capability and retain the video fallback when it is absent.",
+      "revId": "3c6bb941c5984660a0c1dfdbe1765727bdfcdc99",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
