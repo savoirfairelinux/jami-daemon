@@ -18,6 +18,24 @@
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "0544fb42_d896326b",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 985,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-16T18:12:45Z",
+      "side": 1,
+      "message": "Done in PS2: the SSRC is cleared only for shared bundles; standalone ICE keeps it. Covered by standaloneIceKeepsFeedbackMediaSsrc.",
+      "parentUuid": "f3d90293_ee3ad9d5",
+      "revId": "f2492d06d65fe042736792981f652408d17e680a",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "b8edc11e_b94d5a2a",
@@ -99,6 +117,24 @@
       "writtenOn": "2026-12-14T20:38:30Z",
       "side": 1,
       "message": "[warning] Line 208: 🟡 The fixed sleeps do not guarantee that all RTP or RTCP packets have arrived; `getRemoteSsrc()` only proves that one packet per stream arrived. Under a loaded CI runner, a round can send incomplete feedback or drain before the RTCP arrives, making the final exact packet-count assertion flaky. Wait on observable packet/report counts with a timeout instead.",
+      "revId": "f2492d06d65fe042736792981f652408d17e680a",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "431a3eff_78a32c14",
+        "filename": "test/unitTest/media/test_transport_cc_bundle.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 208,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-16T18:12:45Z",
+      "side": 1,
+      "message": "Done in PS2: the test waits on observed RTP and feedback counts instead of fixed sleeps.",
+      "parentUuid": "c70508f6_fbc41a8e",
       "revId": "f2492d06d65fe042736792981f652408d17e680a",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
