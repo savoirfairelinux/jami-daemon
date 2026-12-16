@@ -34,6 +34,24 @@
       "parentUuid": "86136713_a5d79ffd",
       "revId": "f5bf5bacffe96d652f9353b97dc19ead7c015f1b",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "f622694e_85a85adf",
+        "filename": "src/manager.cpp",
+        "patchSetId": 3
+      },
+      "lineNbr": 3107,
+      "author": {
+        "id": 225
+      },
+      "writtenOn": "2026-12-16T18:51:20Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "ef6e7822_1ff6ee71",
+      "revId": "f5bf5bacffe96d652f9353b97dc19ead7c015f1b",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
   ]
 }
