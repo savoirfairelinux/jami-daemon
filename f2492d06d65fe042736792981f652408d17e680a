@@ -53,6 +53,24 @@
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "629e0318_5696785f",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 987,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-16T19:10:49Z",
+      "side": 1,
+      "message": "Done in PS7: the shared bundle decrypts SRTCP and parses transport-cc feedback on receipt in BundleContext::dispatch, so no session\u0027s reader is involved.",
+      "parentUuid": "b8edc11e_b94d5a2a",
+      "revId": "f2492d06d65fe042736792981f652408d17e680a",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "5a9c207d_88f0da54",
@@ -87,6 +105,42 @@
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "46077180_491b48fb",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 991,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-16T19:10:49Z",
+      "side": 1,
+      "message": "Done in PS7: each new estimate notifies every adaptive stream\u0027s waitForRTCP; covered by feedbackForAudioWakesVideo.",
+      "parentUuid": "7aeeb167_b8a1278f",
+      "revId": "f2492d06d65fe042736792981f652408d17e680a",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "16f12500_d9ee36ea",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 991,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-16T19:10:49Z",
+      "side": 1,
+      "message": "Done in PS7: feedback is parsed once on the bundle receive path and fed to a single controller per transport in arrival order.",
+      "parentUuid": "5a9c207d_88f0da54",
+      "revId": "f2492d06d65fe042736792981f652408d17e680a",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "ae0e759c_b95ecc8e",
@@ -100,6 +154,24 @@
       "writtenOn": "2026-12-14T20:38:30Z",
       "side": 1,
       "message": "[error] Line 1097: 🔴 This destructively drains the only queue, but a bundle can contain multiple video sessions, each with its own congestion controller. The first checker consumes every report and the others miss feedback or starve. Use one transport-level controller or maintain a report stream/cursor per video controller.",
+      "revId": "f2492d06d65fe042736792981f652408d17e680a",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "b5d9d22b_14d5cc90",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 1097,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-16T19:10:49Z",
+      "side": 1,
+      "message": "Done in PS7: one controller per transport; each video stream reads the latest estimate without draining, and video streams split the share equally (ADR-016).",
+      "parentUuid": "ae0e759c_b95ecc8e",
       "revId": "f2492d06d65fe042736792981f652408d17e680a",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     },
