@@ -101,7 +101,7 @@ findOfferedPayloadType(const pjmedia_sdp_media* media, std::string_view codecNam
 }
 
 static bool
-isOfferedPayloadType(const pjmedia_sdp_media* media, unsigned payloadType)
+hasPayloadType(const pjmedia_sdp_media* media, unsigned payloadType)
 {
     if (not media)
         return false;
@@ -910,16 +910,17 @@ Sdp::addMediaDescription(const MediaAttribute& mediaAttr,
 
     pjmedia_sdp_media* med = PJ_POOL_ZALLOC_T(memPool_.get(), pjmedia_sdp_media);
 
+    unsigned codecCount;
     switch (type) {
     case MediaType::MEDIA_AUDIO:
         med->desc.media = sip_utils::CONST_PJ_STR("audio");
         med->desc.port = mediaAttr.enabled_ ? localAudioRtpPort_ : 0;
-        med->desc.fmt_count = audio_codec_list_.size();
+        codecCount = audio_codec_list_.size();
         break;
     case MediaType::MEDIA_VIDEO:
         med->desc.media = sip_utils::CONST_PJ_STR("video");
         med->desc.port = mediaAttr.enabled_ ? localVideoRtpPort_ : 0;
-        med->desc.fmt_count = video_codec_list_.size();
+        codecCount = video_codec_list_.size();
         break;
     default:
         throw SdpException("Unsupported media type! Only audio and video are supported");
@@ -939,31 +940,23 @@ Sdp::addMediaDescription(const MediaAttribute& mediaAttr,
         med->desc.transport = sip_utils::CONST_PJ_STR("RTP/AVP");
     }
 
-    unsigned dynamic_payload = 96;
-    const auto nextFreeDynamicPayloadType = [&](unsigned start) -> std::optional<unsigned> {
-        for (auto payloadType = std::max(96u, start); payloadType < 128; ++payloadType) {
-            if (not isOfferedPayloadType(codecTemplate, payloadType)
-                and not(useBundle and isBundlePayloadTypeUsed(payloadType)))
-                return payloadType;
-        }
-        return std::nullopt;
+    const auto isFreeDynamicPayloadType = [&](unsigned payload) {
+        return not hasPayloadType(codecTemplate, payload) and not hasPayloadType(med, payload)
+               and not(useBundle and isBundlePayloadTypeUsed(payload))
+               and not(type == MediaType::MEDIA_AUDIO and payload == telephoneEventPayload_);
     };
 
-    const auto codecCount = med->desc.fmt_count;
-    unsigned fmtIndex = 0;
     for (unsigned i = 0; i < codecCount; i++) {
         pjmedia_sdp_rtpmap rtpmap;
         rtpmap.param.slen = 0;
 
         std::string channels; // must have the lifetime of rtpmap
         std::string enc_name;
-        unsigned payload;
+        unsigned payload = 96;
 
         if (type == MediaType::MEDIA_AUDIO) {
             auto accountAudioCodec = std::static_pointer_cast<SystemAudioCodecInfo>(audio_codec_list_[i]);
             payload = accountAudioCodec->payloadType;
-            if (useBundle && payload >= 96 && isBundlePayloadTypeUsed(payload))
-                payload = nextBundleDynamicPayloadType(payload);
             enc_name = accountAudioCodec->name;
 
             if (accountAudioCodec->audioformat.nb_channels > 1) {
@@ -984,22 +977,23 @@ Sdp::addMediaDescription(const MediaAttribute& mediaAttr,
 
         if (const auto offeredPayload = findOfferedPayloadType(codecTemplate, enc_name, rtpmap.clock_rate)) {
             payload = *offeredPayload;
-        } else if (type == MediaType::MEDIA_VIDEO) {
-            const auto freePayload = nextFreeDynamicPayloadType(dynamic_payload);
-            if (not freePayload)
+        } else if (payload >= 96 and not isFreeDynamicPayloadType(payload)) {
+            payload = 96;
+            while (payload < 128 and not isFreeDynamicPayloadType(payload))
+                ++payload;
+            if (payload == 128)
                 continue;
-            payload = *freePayload;
-            dynamic_payload = payload + 1;
         }
 
         auto payloadStr = std::to_string(payload);
         auto pjPayload = sip_utils::CONST_PJ_STR(payloadStr);
-        pj_strdup(memPool_.get(), &med->desc.fmt[fmtIndex], &pjPayload);
+        auto& fmt = med->desc.fmt[med->desc.fmt_count++];
+        pj_strdup(memPool_.get(), &fmt, &pjPayload);
 
         // Add a rtpmap field for each codec
         // We could add one only for dynamic payloads because the codecs with static RTP payloads
         // are entirely defined in the RFC 3351
-        rtpmap.pt = med->desc.fmt[fmtIndex];
+        rtpmap.pt = fmt;
         rtpmap.enc_name = sip_utils::CONST_PJ_STR(enc_name);
 
         pjmedia_sdp_attr* attr;
@@ -1024,10 +1018,8 @@ Sdp::addMediaDescription(const MediaAttribute& mediaAttr,
             med->attr[med->attr_count++] = pjmedia_sdp_attr_create(memPool_.get(), value.c_str(), NULL);
         }
 #endif
-        ++fmtIndex;
     }
-    med->desc.fmt_count = fmtIndex;
-    if (fmtIndex == 0 and codecTemplate) {
+    if (med->desc.fmt_count == 0 and codecTemplate) {
         auto* declined = pjmedia_sdp_media_clone_deactivate(memPool_.get(), codecTemplate);
         if (not declined)
             throw SdpException("Unable to create rejected media description");
@@ -1037,7 +1029,8 @@ Sdp::addMediaDescription(const MediaAttribute& mediaAttr,
     }
 
     if (type == MediaType::MEDIA_AUDIO) {
-        setTelephoneEventRtpmap(med);
+        if (not hasPayloadType(med, telephoneEventPayload_))
+            setTelephoneEventRtpmap(med);
         if (localAudioRtcpPort_) {
             addRTCPAttribute(med, localAudioRtcpPort_);
         }
@@ -1168,27 +1161,11 @@ Sdp::isBundlePayloadTypeUsed(unsigned payloadType) const
         return false;
 
     for (unsigned mediaIdx = 0; mediaIdx < localSession_->media_count; ++mediaIdx) {
-        auto* media = localSession_->media[mediaIdx];
-        for (unsigned fmtIdx = 0; fmtIdx < media->desc.fmt_count; ++fmtIdx) {
-            if (pj_strtoul(&media->desc.fmt[fmtIdx]) == payloadType)
-                return true;
-        }
+        if (hasPayloadType(localSession_->media[mediaIdx], payloadType))
+            return true;
     }
 
     return false;
-}
-
-unsigned
-Sdp::nextBundleDynamicPayloadType(unsigned startPayloadType) const
-{
-    auto payloadType = std::max(96u, startPayloadType);
-    while (payloadType < 128 && isBundlePayloadTypeUsed(payloadType))
-        ++payloadType;
-
-    if (payloadType >= 128)
-        throw SdpException("No dynamic RTP payload type available for bundled media");
-
-    return payloadType;
 }
 
 void
