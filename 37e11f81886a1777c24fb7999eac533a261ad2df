@@ -16,6 +16,24 @@
       "message": "[warning] Line 158: 🟡 If the first report after a long gap contains only one received packet, this skips the cross-gap delta but produces no new delay sample. The estimator reset happens only in `addDelayTrendSample`, so the old queue and smoothed overuse remain active; sparse reports separated by long gaps can repeatedly decrease the bitrate on stale congestion. Reset the delay window and smoothing when detecting the gap, even if the report has no intra-report delta, and cover a single-packet report.",
       "revId": "37e11f81886a1777c24fb7999eac533a261ad2df",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "9b2c58c0_78c6ff3a",
+        "filename": "src/media/transport_cc_controller.cpp",
+        "patchSetId": 3
+      },
+      "lineNbr": 158,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-16T18:11:08Z",
+      "side": 1,
+      "message": "Done in PS4: a long gap resets the delay state even without new samples.",
+      "parentUuid": "44dbdd45_5cc71e45",
+      "revId": "37e11f81886a1777c24fb7999eac533a261ad2df",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
   ]
 }
