@@ -1,0 +1,55 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "1ed2989f_0ee2c8cf",
+        "filename": "doc/adr/ADR-016-transport-cc-feedback-per-bundle.md",
+        "patchSetId": 1
+      },
+      "lineNbr": 21,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-16T19:03:45Z",
+      "side": 1,
+      "message": "[error] Line 21: 🔴 Dispatch currently receives SRTCP before `SocketPair::readCallback` decrypts it, so the feedback payload is encrypted at this point. Specify transport-owned SRTCP authentication/decryption before parsing and how subscribers receive the resulting RTCP without decrypting it twice; otherwise this cannot work for protected calls.",
+      "revId": "bd72a52e526ee38e9530de916796d54afc54d120",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "72485610_e8664b6c",
+        "filename": "doc/adr/ADR-016-transport-cc-feedback-per-bundle.md",
+        "patchSetId": 1
+      },
+      "lineNbr": 23,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-16T19:03:45Z",
+      "side": 1,
+      "message": "[error] Line 23: 🔴 The existing `TransportCcController::update()` resets its state whenever the feedback media SSRC changes. Feeding it the alternating audio/video reports described above would repeatedly clear its estimator and prevent convergence. Specify that bundled feedback must not reset the controller on a media SSRC change, while retaining an appropriate reset for transport replacement.",
+      "revId": "bd72a52e526ee38e9530de916796d54afc54d120",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "5d85be70_13b29916",
+        "filename": "doc/adr/ADR-016-transport-cc-feedback-per-bundle.md",
+        "patchSetId": 1
+      },
+      "lineNbr": 25,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-16T19:03:45Z",
+      "side": 1,
+      "message": "[error] Line 25: 🔴 Giving every video session the entire estimate minus audio oversubscribes the bundle as soon as two video streams are active; deferring the split in Consequences does not define safe behavior. Specify a shared allocation policy or explicitly restrict this decision to one video stream per bundle with a safe fallback.",
+      "revId": "bd72a52e526ee38e9530de916796d54afc54d120",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
