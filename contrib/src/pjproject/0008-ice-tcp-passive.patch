@@ -335,7 +335,7 @@ index f43d253..8d69c01 100644
 +         ice->timer.id == TIMER_WAIT_VALID_PAIR))
      {
          pj_time_val delay;
- 
+         unsigned delay_ms;
 @@ -3056,13 +3041,16 @@ PJ_DEF(pj_status_t) pj_ice_sess_start_check(pj_ice_sess *ice)
  
      PJ_ASSERT_RETURN(ice, PJ_EINVAL);
