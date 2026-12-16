@@ -18,6 +18,24 @@
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "00e63a03_12316324",
+        "filename": "doc/adr/ADR-016-transport-cc-feedback-per-bundle.md",
+        "patchSetId": 1
+      },
+      "lineNbr": 21,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-16T19:31:40Z",
+      "side": 1,
+      "message": "Done in PS2: the transport decrypts incoming SRTCP with the shared bundle keys before parsing and dispatches plaintext; sessions skip their own SRTCP decryption on such a bundle.",
+      "parentUuid": "1ed2989f_0ee2c8cf",
+      "revId": "bd72a52e526ee38e9530de916796d54afc54d120",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "72485610_e8664b6c",
@@ -35,6 +53,24 @@
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "8c3f5b74_28338374",
+        "filename": "doc/adr/ADR-016-transport-cc-feedback-per-bundle.md",
+        "patchSetId": 1
+      },
+      "lineNbr": 23,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-16T19:31:40Z",
+      "side": 1,
+      "message": "Done in PS4: the decision now states that a feedback media SSRC change does not reset the bundle controller (bundled reports carry media SSRC 0, which the reset skips), and that a new transport gets a new controller.",
+      "parentUuid": "72485610_e8664b6c",
+      "revId": "bd72a52e526ee38e9530de916796d54afc54d120",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "5d85be70_13b29916",
@@ -48,6 +84,24 @@
       "writtenOn": "2026-12-16T19:03:45Z",
       "side": 1,
       "message": "[error] Line 25: 🔴 Giving every video session the entire estimate minus audio oversubscribes the bundle as soon as two video streams are active; deferring the split in Consequences does not define safe behavior. Specify a shared allocation policy or explicitly restrict this decision to one video stream per bundle with a safe fallback.",
+      "revId": "bd72a52e526ee38e9530de916796d54afc54d120",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "c59847d8_77154150",
+        "filename": "doc/adr/ADR-016-transport-cc-feedback-per-bundle.md",
+        "patchSetId": 1
+      },
+      "lineNbr": 25,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-16T19:31:40Z",
+      "side": 1,
+      "message": "Done in PS4: adaptive sessions share the estimate minus the other streams\u0027 measured rate; each gets its minimum, then the rest is split equally up to each maximum.",
+      "parentUuid": "5d85be70_13b29916",
       "revId": "bd72a52e526ee38e9530de916796d54afc54d120",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
