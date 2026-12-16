@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "2efd5fc4_029aa271",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 7
+      },
+      "lineNbr": 1126,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-16T19:12:57Z",
+      "side": 1,
+      "message": "[warning] Line 1126: 🟡 This subtracts only bytes in `stream.sent`, but that history is populated only when an RTP packet has a transport-cc sequence number. A bundled non-adaptive stream without that extension can still consume bandwidth and is therefore treated as 0 bps here, letting the adaptive video share exceed the transport capacity. Track successful RTP bytes for every stream independently of transport-cc numbering, or account for non-TWCC traffic before allocating the estimate.",
+      "revId": "1168578c20bd5be7fbb9c7debda89d6de0fcf1ce",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "69f8c9ed_ec83b7e9",
+        "filename": "src/media/video/video_rtp_session.cpp",
+        "patchSetId": 7
+      },
+      "lineNbr": 984,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-16T19:12:57Z",
+      "side": 1,
+      "message": "[warning] Line 984: 🟡 The transport share is split equally, then clamped to each session\u0027s own min/max. With multiple video streams whose minimums differ, this clamp can raise one or more targets so their sum exceeds the transport estimate. Allocate shares within each stream\u0027s bounds (or otherwise ensure the post-clamp aggregate stays within the estimate).",
+      "revId": "1168578c20bd5be7fbb9c7debda89d6de0fcf1ce",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
