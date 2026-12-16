@@ -18,6 +18,24 @@
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "9217e364_fcfc65fb",
+        "filename": "src/media/transport_cc_controller.cpp",
+        "patchSetId": 5
+      },
+      "lineNbr": 232,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-16T18:11:08Z",
+      "side": 1,
+      "message": "Done in PS7: a gap also resets smoothing and the overuse count; covered by freshSamplesAfterGapResetDelaySmoothing.",
+      "parentUuid": "0bb31b03_16f22574",
+      "revId": "8075b7c7082e0e4de86d5e126aaf708072e55b3c",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "bc36b459_960c8bb5",
@@ -35,6 +53,24 @@
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "758370bd_f840ba17",
+        "filename": "src/media/transport_cc_controller.cpp",
+        "patchSetId": 5
+      },
+      "lineNbr": 236,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-16T18:11:08Z",
+      "side": 1,
+      "message": "Done in PS7: only packets that advance the anchor can detect a gap; covered by lateOlderPacketDoesNotResetDelay.",
+      "parentUuid": "bc36b459_960c8bb5",
+      "revId": "8075b7c7082e0e4de86d5e126aaf708072e55b3c",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "478adc53_c7ee006d",
@@ -48,6 +84,24 @@
       "writtenOn": "2026-12-16T16:41:36Z",
       "side": 1,
       "message": "[warning] Line 245: 🟡 This fallback still averages samples from both sides of a gap. If a batch contains a growing-queue report followed by a two-packet clean report after the reset interval, the post-gap sample resets the window but leaves too few points for a trendline, so this average reintroduces the pre-gap growth and can cause a false decrease. Restrict the fallback average to samples after the latest reset and add a batched test with post-gap delay samples.",
+      "revId": "8075b7c7082e0e4de86d5e126aaf708072e55b3c",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "240efdb8_232ee7b5",
+        "filename": "src/media/transport_cc_controller.cpp",
+        "patchSetId": 5
+      },
+      "lineNbr": 245,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-16T18:11:08Z",
+      "side": 1,
+      "message": "Done in PS7: pre-gap samples are dropped from the batch; covered by batchedFreshSamplesAfterGapIgnorePreGapTrend.",
+      "parentUuid": "478adc53_c7ee006d",
       "revId": "8075b7c7082e0e4de86d5e126aaf708072e55b3c",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
