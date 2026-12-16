@@ -16,6 +16,24 @@
       "message": "[error] Line 3107: 🔴 A concurrent notification can obtain this account after `createAccount()` publishes it but before `setConfig()` initializes `accountManager_`. That caller skips this check and dereferences the null manager in `reloadContacts()`, so the reported crash is still possible. Serialize loading per account, or publish the account only after initialization completes, and cover overlapping loads in a regression test.",
       "revId": "f5bf5bacffe96d652f9353b97dc19ead7c015f1b",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "ef6e7822_1ff6ee71",
+        "filename": "src/manager.cpp",
+        "patchSetId": 3
+      },
+      "lineNbr": 3107,
+      "author": {
+        "id": 225
+      },
+      "writtenOn": "2026-12-16T18:51:08Z",
+      "side": 1,
+      "message": "The overlap described here can\u0027t happen. loadAccountAndConversation() creates accounts only when LIBJAMI_FLAG_NO_AUTOLOAD\n  is set, and only the iOS notification extension uses that flag. iOS delivers notifications to the extension one at a\n  time. A single push can carry several values, but the extension handles them one after another on one task, and only the\n  first git message calls loadAccountAndConversation()",
+      "parentUuid": "86136713_a5d79ffd",
+      "revId": "f5bf5bacffe96d652f9353b97dc19ead7c015f1b",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
   ]
 }
