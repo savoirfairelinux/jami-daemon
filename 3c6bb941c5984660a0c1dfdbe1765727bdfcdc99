@@ -35,6 +35,42 @@
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "a14b6eb7_17a809bd",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 995,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-16T19:10:49Z",
+      "side": 1,
+      "message": "Done in PS7: feedback is parsed once at dispatch before routing, and readers of a shared bundle skip transport-cc packets; covered by bundleParsesEachFeedbackOnce.",
+      "parentUuid": "e581265c_c138b497",
+      "revId": "3c6bb941c5984660a0c1dfdbe1765727bdfcdc99",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "e2aad118_faa79dd1",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 995,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-16T19:10:49Z",
+      "side": 1,
+      "message": "Done in PS7: the controller estimates the combined bitrate and video gets it minus the measured rate of the streams that do not adapt; covered by videoShareExcludesAudioRate.",
+      "parentUuid": "c949f778_4fee3041",
+      "revId": "3c6bb941c5984660a0c1dfdbe1765727bdfcdc99",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "9e8a172b_85f9f593",
@@ -48,6 +84,24 @@
       "writtenOn": "2026-12-15T22:41:02Z",
       "side": 1,
       "message": "[error] Line 1099: 🔴 A bundled video session consumes this queue even when transport-cc was negotiated only for audio. Its controller then uses audio-only feedback to adjust video and bypasses video REMB/RR, although none of the video packets have transport sequence numbers. Gate video consumption on its negotiated sending capability and retain the video fallback when it is absent.",
+      "revId": "3c6bb941c5984660a0c1dfdbe1765727bdfcdc99",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "c1979f02_ab5794a7",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 1099,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-16T19:10:49Z",
+      "side": 1,
+      "message": "Done in PS7: only streams that send transport-cc adapt to the estimate, others keep REMB/RR; covered by videoWithoutTransportCcGetsNoShare.",
+      "parentUuid": "9e8a172b_85f9f593",
       "revId": "3c6bb941c5984660a0c1dfdbe1765727bdfcdc99",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
