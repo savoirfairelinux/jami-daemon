@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "a06a32f2_a7c747a1",
+        "filename": "src/sip/sdp.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 981,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-16T20:26:51Z",
+      "side": 1,
+      "message": "[error] Line 981: 🔴 Restarting at 96 can steal a payload reserved by a *later* bundled m-line. For example, on a re-offer with H264/104, audio Speex/110, and VP8/96 in that order, the unoffered Opus codec is reassigned from 104 to 96 before VP8\u0027s existing mapping is processed. The resulting offer assigns 96 to both Opus and VP8, breaking BUNDLE demultiplexing. Reserve mappings across all bundled template m-lines before allocating any new payload, and add a multi-stream re-offer test.",
+      "revId": "cc072c1b4e7fb0c7d5d3b05db90148641aad9965",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "284df235_bc5bdf63",
+        "filename": "src/sip/sdp.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 1032,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-16T20:26:51Z",
+      "side": 1,
+      "message": "[warning] Line 1032: 🟡 This drops telephone-event entirely when a peer offers an audio codec at 101, even if it also offers telephone-event at another payload (for example, Opus/101 and telephone-event/110). Select and advertise the offered telephone-event mapping instead of suppressing it, and keep the RTP event payload configuration consistent with that choice.",
+      "revId": "cc072c1b4e7fb0c7d5d3b05db90148641aad9965",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
