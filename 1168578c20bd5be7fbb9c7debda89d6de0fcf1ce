@@ -18,6 +18,24 @@
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "eb3f1382_56405f6e",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 7
+      },
+      "lineNbr": 1126,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-16T19:31:40Z",
+      "side": 1,
+      "message": "Done in PS9: every sent RTP packet now counts toward the stream\u0027s rate, with or without a transport-cc number; covered by videoShareExcludesAudioWithoutTransportCc.",
+      "parentUuid": "2efd5fc4_029aa271",
+      "revId": "1168578c20bd5be7fbb9c7debda89d6de0fcf1ce",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "69f8c9ed_ec83b7e9",
