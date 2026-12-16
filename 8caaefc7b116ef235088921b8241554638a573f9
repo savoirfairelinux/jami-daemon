@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "d673a370_96de6d47",
+        "filename": "bin/dbus/cx.ring.Ring.ConfigurationManager.xml",
+        "patchSetId": 2
+      },
+      "lineNbr": 2263,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-16T17:41:32Z",
+      "side": 1,
+      "message": "[warning] Line 2263: 🟡 Adding a required `silent` arg to the existing `addConversationMember` D-Bus method (and dropping the 3-arg form) breaks existing D-Bus clients that call it with 3 args, since D-Bus has no default args. Same for the C++ ABI (symbol signature change). Consider keeping the 3-arg method and adding a separate one, or document the break and bump the API version.",
+      "revId": "8caaefc7b116ef235088921b8241554638a573f9",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "d13b3813_21ff3127",
+        "filename": "src/jamidht/conversation_module.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 3236,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-16T17:41:32Z",
+      "side": 1,
+      "message": "[warning] Line 3236: 🟡 Invitation merging now runs for all modes, not only feeds. Previously non-feed `conv-\u003einfo \u003d convInfo` replaced `invited` wholesale; now stale entries from the local side are retained forever (union semantics). Please confirm this is intended for non-feed conversations or restrict the union to feeds.",
+      "revId": "8caaefc7b116ef235088921b8241554638a573f9",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
