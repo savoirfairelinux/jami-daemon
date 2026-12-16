@@ -18,6 +18,7 @@
 #include <cppunit/TestFixture.h>
 #include <cppunit/extensions/HelperMacros.h>
 
+#include <algorithm>
 #include <tuple>
 #include <utility>
 
@@ -565,6 +566,16 @@ SrtpHybridSdpTest::answerPreservesRejectedMediaSections()
     auto* group = pjmedia_sdp_attr_find2(localSession->attr_count, localSession->attr, "group", nullptr);
     CPPUNIT_ASSERT(group);
     CPPUNIT_ASSERT(pj_strcmp2(&group->value, "BUNDLE audio") == 0);
+
+    const auto* localAudio = localSession->media[1];
+    const auto& offeredPayload = session->media[1]->desc.fmt[0];
+    const auto count = std::count_if(localAudio->desc.fmt,
+                                     localAudio->desc.fmt + localAudio->desc.fmt_count,
+                                     [&](const auto& payload) { return pj_strcmp(&payload, &offeredPayload) == 0; });
+    CPPUNIT_ASSERT_EQUAL(decltype(count) {1}, count);
+    const auto* rtpmap = pjmedia_sdp_media_find_attr2(localAudio, "rtpmap", &offeredPayload);
+    CPPUNIT_ASSERT(rtpmap);
+    CPPUNIT_ASSERT(pj_strcmp2(&rtpmap->value, "110 PCMU/8000") == 0);
 
     CPPUNIT_ASSERT(sdp.startNegotiation());
     const auto slots = sdp.getMediaSlots();

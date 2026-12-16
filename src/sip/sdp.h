@@ -318,7 +318,6 @@ private:
                                        const pjmedia_sdp_session* negotiatedAnswer);
     bool shouldUseBundle() const;
     bool isBundlePayloadTypeUsed(unsigned payloadType) const;
-    unsigned nextBundleDynamicPayloadType(unsigned startPayloadType = 96) const;
 
     std::shared_ptr<SystemCodecInfo> findCodecByPayload(const unsigned payloadType);
     std::shared_ptr<SystemCodecInfo> findCodecBySpec(std::string_view codecName, const unsigned clockrate = 0) const;
