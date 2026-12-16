@@ -51,6 +51,24 @@
       "message": "[warning] Line 984: 🟡 The transport share is split equally, then clamped to each session\u0027s own min/max. With multiple video streams whose minimums differ, this clamp can raise one or more targets so their sum exceeds the transport estimate. Allocate shares within each stream\u0027s bounds (or otherwise ensure the post-clamp aggregate stays within the estimate).",
       "revId": "1168578c20bd5be7fbb9c7debda89d6de0fcf1ce",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "244f17d9_cf2d8cfe",
+        "filename": "src/media/video/video_rtp_session.cpp",
+        "patchSetId": 7
+      },
+      "lineNbr": 984,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-16T19:31:40Z",
+      "side": 1,
+      "message": "Done in PS9: shares are allocated within each stream\u0027s bounds (minimum first, then equal split up to each maximum), so the clamp no longer raises the total above the estimate; covered by sharesStayWithinEstimateAndBounds.",
+      "parentUuid": "69f8c9ed_ec83b7e9",
+      "revId": "1168578c20bd5be7fbb9c7debda89d6de0fcf1ce",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
   ]
 }
