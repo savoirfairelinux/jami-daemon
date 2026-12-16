@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "ba5d36e9_b3c1afee",
+        "filename": "doc/adr/ADR-016-transport-cc-feedback-per-bundle.md",
+        "patchSetId": 4
+      },
+      "lineNbr": 26,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-16T19:34:53Z",
+      "side": 1,
+      "message": "[warning] Line 26: 🟡 The allocation rule is still underspecified at the low-budget boundary: if the bundle estimate is below the sum of participating sessions\u0027 minima, “each gets its minimum” can allocate more than the estimated transport capacity. Please define how the budget is calculated from other streams\u0027 measured rates and how minima/maxima are handled when the remaining budget is negative or a session saturates, so implementations cannot oversubscribe the bundle.",
+      "revId": "9918b8214c2c256bcd25acc7b0f4b36a08b85075",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
