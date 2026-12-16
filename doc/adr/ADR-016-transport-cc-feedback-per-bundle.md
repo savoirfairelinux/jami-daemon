@@ -1,0 +1,43 @@
+# ADR-016: Own Transport-cc Feedback per BUNDLE Transport
+
+**Status:** Proposed
+**Origin:** Contemporary
+**Decision date:** 2026-12-16
+**Recorded:** 2026-12-16
+
+## Context
+
+Under ADR-015, a bundle shares one transport-wide sequence space, but
+each session consumes the feedback addressed to its own SSRC. The
+receiver alternates feedback between its audio and video sessions, so
+the video controller sees part of it and under-measures the
+acknowledged bitrate, which blocks increases. Moving reports between
+sessions instead depends on the addressed session's reader, reorders
+reports across threads, lets several video controllers compete for
+them, and applies a combined audio and video estimate to video alone.
+
+## Decision
+
+- The BUNDLE transport parses `transport-cc` feedback once, in arrival
+  order, at dispatch.
+- Bundled DTLS-SRTP sessions share their keys, so the transport
+  decrypts incoming SRTCP before dispatching it.
+- One controller per bundle estimates the combined audio and video
+  bitrate.
+- Video sessions get the estimate minus the audio bitrate.
+- A video session that did not negotiate `transport-cc` keeps REMB and
+  receiver reports.
+- Sessions that are not bundled keep a controller per session.
+
+## Consequences
+
+- Feedback handling no longer depends on which session it is addressed
+  to or which threads read RTCP.
+- SRTCP decryption and its replay window move from each session to the
+  transport.
+- Several video streams on one bundle split the video share equally;
+  another split needs its own decision.
+
+## References
+
+- [ADR-015](ADR-015-transport-wide-congestion-control.md)

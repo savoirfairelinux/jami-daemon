@@ -24,3 +24,4 @@ Open only the records relevant to your task. Authoring rules:
 | [ADR-013](ADR-013-retain-feed-invitations-after-leaving.md) | Retain Feed Invitations after Leaving | Accepted | Contemporary | 2026-11-11 |
 | [ADR-014](ADR-014-client-metadata.md) | Support Private Client Metadata | Accepted | Contemporary | 2026-11 |
 | [ADR-015](ADR-015-transport-wide-congestion-control.md) | Adapt Video Bitrate with Transport-Wide Congestion Control | Accepted | Retrospective | 2026-09 |
+| [ADR-016](ADR-016-transport-cc-feedback-per-bundle.md) | Own Transport-cc Feedback per BUNDLE Transport | Proposed | Contemporary | 2026-12-16 |
