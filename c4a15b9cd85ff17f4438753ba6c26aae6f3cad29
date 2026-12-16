@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "89ba6a35_3fa8b63e",
+        "filename": "doc/adr/ADR-015-transport-wide-congestion-control.md",
+        "patchSetId": 1
+      },
+      "lineNbr": 10,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-16T19:02:32Z",
+      "side": 1,
+      "message": "[warning] Line 10: 🟡 Please document the evidenced reason for choosing transport-cc over the existing REMB/RR approach, or omit the retrospective ADR if that rationale cannot be established. The current context only states the prior mechanism and topology; the cited compatibility constraints explain fallback, not why the decision was made. Without that rationale, readers cannot judge when this accepted decision should be reconsidered.",
+      "revId": "c4a15b9cd85ff17f4438753ba6c26aae6f3cad29",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "c9948f3c_73e06ba3",
+        "filename": "doc/adr/ADR-015-transport-wide-congestion-control.md",
+        "patchSetId": 1
+      },
+      "lineNbr": 29,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-16T19:02:32Z",
+      "side": 1,
+      "message": "[warning] Line 29: 🟡 Qualify this as covering streams that negotiate transport-cc, rather than every stream in the bundle. Negotiation and extension IDs are per media section (`sdp.cpp` and `RtpSession::setTransportCcExtension`), and `recordTransportCcReceive` ignores packets without the negotiated extension, so a partially negotiated bundle can contain streams absent from feedback.",
+      "revId": "c4a15b9cd85ff17f4438753ba6c26aae6f3cad29",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
