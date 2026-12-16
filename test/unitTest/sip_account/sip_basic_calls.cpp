@@ -20,11 +20,13 @@
 #include <cppunit/extensions/HelperMacros.h>
 
 #include <condition_variable>
+#include <future>
 #include <string>
 
 #include "callmanager_interface.h"
 #include "manager.h"
 #include "sip/sipaccount.h"
+#include "sip/sipvoiplink.h"
 #include "../../test_runner.h"
 #include "jami.h"
 #include "jami/media_const.h"
@@ -94,6 +96,7 @@ public:
 
 private:
     // Test cases.
+    void resolves_sip_server_addresses();
     void tls_cipher_list_with_separators();
     void audio_only_test();
     void audio_video_test();
@@ -102,6 +105,7 @@ private:
     void blind_transfer_test();
 
     CPPUNIT_TEST_SUITE(SipBasicCallTest);
+    CPPUNIT_TEST(resolves_sip_server_addresses);
     CPPUNIT_TEST(tls_cipher_list_with_separators);
     CPPUNIT_TEST(audio_only_test);
     CPPUNIT_TEST(audio_video_test);
@@ -536,6 +540,36 @@ SipBasicCallTest::audio_video_call(std::vector<MediaAttribute> offer,
     CPPUNIT_ASSERT(waitForSignal(callDataMap_["ALICE"], libjami::CallSignal::StateChange::name, StateEvent::HUNGUP));
 
     JAMI_LOG("Call terminated on both sides");
+}
+
+void
+SipBasicCallTest::resolves_sip_server_addresses()
+{
+    const struct
+    {
+        const char* server;
+        const char* address;
+        pjsip_transport_type_e transport;
+        uint16_t port;
+    } cases[] {
+        {"2001:db8::31", "2001:db8::31", PJSIP_TRANSPORT_UDP, 5060},
+        {"[2001:db8::31]", "2001:db8::31", PJSIP_TRANSPORT_TLS, 5061},
+        {"[2001:db8::31]:5070", "2001:db8::31", PJSIP_TRANSPORT_UDP, 5070},
+        {"127.0.0.1:5070", "127.0.0.1", PJSIP_TRANSPORT_UDP, 5070},
+    };
+
+    for (const auto& test : cases) {
+        auto resolved = std::make_shared<std::promise<std::vector<dhtnet::IpAddr>>>();
+        auto result = resolved->get_future();
+        Manager::instance().sipVoIPLink().resolveSrvName(test.server, test.transport, [resolved](auto addresses) {
+            resolved->set_value(std::move(addresses));
+        });
+        CPPUNIT_ASSERT_MESSAGE(test.server, result.wait_for(std::chrono::seconds(5)) == std::future_status::ready);
+        const auto addresses = result.get();
+        CPPUNIT_ASSERT_EQUAL_MESSAGE(test.server, size_t {1}, addresses.size());
+        CPPUNIT_ASSERT_EQUAL_MESSAGE(test.server, std::string(test.address), addresses.front().toString());
+        CPPUNIT_ASSERT_EQUAL_MESSAGE(test.server, test.port, addresses.front().getPort());
+    }
 }
 
 void

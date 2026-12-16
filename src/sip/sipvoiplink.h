@@ -94,6 +94,7 @@ public:
     std::unique_ptr<SipTransportBroker> sipTransportBroker;
 
     typedef std::function<void(std::vector<dhtnet::IpAddr>)> SrvResolveCallback;
+    // An IPv6 literal may be bare, but must be bracketed to specify a port.
     void resolveSrvName(const std::string& name, pjsip_transport_type_e type, SrvResolveCallback&& cb);
 
     /**

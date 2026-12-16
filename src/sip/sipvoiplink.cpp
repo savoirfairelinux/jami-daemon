@@ -1562,23 +1562,21 @@ SIPVoIPLink::resolveSrvName(const std::string& name, pjsip_transport_type_e type
         return;
     }
 
-    // extract port if name is in form "server:port"
-    int port;
-    pj_ssize_t name_size;
-    const auto n = name.rfind(':');
-    if (n != std::string::npos) {
-        port = std::atoi(name.c_str() + n + 1);
-        name_size = static_cast<pj_ssize_t>(n);
-    } else {
-        port = 0;
-        name_size = static_cast<pj_ssize_t>(name.size());
+    pj_str_t hostPart {};
+    pj_uint16_t port {};
+    const auto server = CONST_PJ_STR(name);
+    if (pj_sockaddr_parse2(pj_AF_UNSPEC(), 0, &server, &hostPart, &port, nullptr) != PJ_SUCCESS || hostPart.slen == 0) {
+        JAMI_ERROR("Invalid SIP server address '{}'", name);
+        cb({});
+        return;
     }
+    const std::string host(sip_utils::as_view(hostPart));
     JAMI_LOG("Attempt to resolve '{}' (port: {})", name, port);
 
     pjsip_host_info host_info {
         /*.flag = */ 0,
         /*.type = */ type,
-        /*.addr = */ {{(char*) name.c_str(), name_size}, port},
+        /*.addr = */ {CONST_PJ_STR(host), port},
     };
 
     const auto token = std::hash<std::string>()(name + std::to_string(type));
@@ -1588,7 +1586,10 @@ SIPVoIPLink::resolveSrvName(const std::string& name, pjsip_transport_type_e type
                 if (s != PJ_SUCCESS || !r) {
                     JAMI_WARNING("Unable to resolve \"{}\" using pjsip_endpt_resolve, attempting getaddrinfo.", name);
                     dht::ThreadPool::io().run([=, cb = std::move(cb)]() {
-                        auto ips = dhtnet::ip_utils::getAddrList(name.c_str());
+                        auto ips = dhtnet::ip_utils::getAddrList(host);
+                        const auto fallbackPort = port ? port : pjsip_transport_get_default_port_for_type(type);
+                        for (auto& ip : ips)
+                            ip.setPort(fallbackPort);
                         runOnMainThread(std::bind(cb, std::move(ips)));
                     });
                 } else {
