@@ -81,6 +81,7 @@ struct TransportCcControllerEstimate
     uint64_t targetBitrateBps {};
     uint64_t acknowledgedBitrateBps {};
     uint64_t sentBitrateBps {};
+    uint64_t untrackedBitrateBps {};
     double packetLossRatio {};
     size_t receivedPackets {};
     size_t lostPackets {};
@@ -120,8 +121,10 @@ class TransportCcController
 public:
     explicit TransportCcController(TransportCcControllerConfig config = {});
 
+    // untrackedBitrateBps: traffic on the transport without transport-cc numbers, counted as sent and delivered.
     std::optional<TransportCcControllerEstimate> update(uint64_t currentBitrateBps,
-                                                        const std::list<TransportCcReport>& reports);
+                                                        const std::list<TransportCcReport>& reports,
+                                                        uint64_t untrackedBitrateBps = 0);
     void setBitrateBounds(uint64_t minBitrateBps, uint64_t maxBitrateBps);
     const std::optional<TransportCcControllerEstimate>& lastEstimate() const { return lastEstimate_; }
     uint64_t currentTargetBitrateBps() const { return targetBitrateBps_; }
