@@ -330,7 +330,7 @@ export interface JamiSwig {
   declineConversationRequest(accountId: string, conversationId: string): void
 
   // Conversation members
-  addConversationMember(accountId: string, conversationId: string, uri: string): void
+  addConversationMember(accountId: string, conversationId: string, uri: string, silent?: boolean): void
   removeConversationMember(accountId: string, conversationId: string, uri: string): void
 
   // Conversation preferences

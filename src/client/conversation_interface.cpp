@@ -163,7 +163,10 @@ getConversationPreferences(const std::string& accountId, const std::string& conv
 
 // Member management
 void
-addConversationMember(const std::string& accountId, const std::string& conversationId, const std::string& contactUri)
+addConversationMember(const std::string& accountId,
+                      const std::string& conversationId,
+                      const std::string& contactUri,
+                      bool silent)
 {
     if (auto acc = jami::Manager::instance().getAccount<jami::JamiAccount>(accountId))
         if (auto* convModule = acc->convModule(true)) {
@@ -172,7 +175,7 @@ addConversationMember(const std::string& accountId, const std::string& conversat
                 JAMI_ERROR("addConversationMember: invalid contact URI `{}`", contactUri);
                 return;
             }
-            convModule->addConversationMember(conversationId, h);
+            convModule->addConversationMember(conversationId, h, true, silent);
         }
 }
 

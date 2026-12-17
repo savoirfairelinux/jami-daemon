@@ -77,6 +77,7 @@ public:
     void testAcceptTrustRemoveConvReq();
     void acceptConvReqAlsoAddContact();
     void testGetRequests();
+    void testSilentGroupInvitation();
     void testDeclineRequest();
     void testSyncDeclinedRequestTwiceDoesNotRetrigger();
     void testSyncDeclinedRequestPreservesNewerTrustRequest();
@@ -125,6 +126,7 @@ private:
     CPPUNIT_TEST(testAcceptTrustRemoveConvReq);
     CPPUNIT_TEST(acceptConvReqAlsoAddContact);
     CPPUNIT_TEST(testGetRequests);
+    CPPUNIT_TEST(testSilentGroupInvitation);
     CPPUNIT_TEST(testDeclineRequest);
     CPPUNIT_TEST(testSyncDeclinedRequestTwiceDoesNotRetrigger);
     CPPUNIT_TEST(testSyncDeclinedRequestPreservesNewerTrustRequest);
@@ -450,6 +452,50 @@ ConversationRequestTest::testGetRequests()
     auto requests = libjami::getConversationRequests(bobId);
     CPPUNIT_ASSERT(requests.size() == 1);
     CPPUNIT_ASSERT(requests.front()["id"] == convId);
+}
+
+void
+ConversationRequestTest::testSilentGroupInvitation()
+{
+    add_confirmed_contact(bobId, aliceId);
+    connectSignals();
+
+    auto bobAccount = Manager::instance().getAccount<JamiAccount>(bobId);
+    auto bobUri = bobAccount->getUsername();
+    auto convId = libjami::startConversation(aliceId);
+
+    libjami::addConversationMember(aliceId, convId, bobUri, true);
+    {
+        std::unique_lock lk {mtx};
+        CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&]() { return bobData.requestReceived; }));
+    }
+
+    const auto requests = libjami::getConversationRequests(bobId);
+    CPPUNIT_ASSERT_EQUAL(std::size_t(1), requests.size());
+    CPPUNIT_ASSERT_EQUAL(convId, requests.front().at("id"));
+    CPPUNIT_ASSERT_EQUAL(std::string("true"), requests.front().at("silent"));
+    const auto outgoing = ConversationModule::convInfos(aliceId).at(convId);
+    CPPUNIT_ASSERT(outgoing.silentInvites.contains(bobUri));
+
+    auto aliceAccount = Manager::instance().getAccount<JamiAccount>(aliceId);
+    auto module = aliceAccount->convModule();
+    SyncMsg snapshot;
+    auto& synced = snapshot.c[convId];
+    synced = outgoing;
+    const auto sent = outgoing.invited.at(bobUri);
+    synced.setInvitation(bobUri, sent);
+    module->onSyncData(snapshot, aliceAccount->getUsername(), {});
+    CPPUNIT_ASSERT(ConversationModule::convInfos(aliceId).at(convId).silentInvites.contains(bobUri));
+
+    synced.setInvitation(bobUri, sent + 1ms);
+    module->onSyncData(snapshot, aliceAccount->getUsername(), {});
+    const auto newer = ConversationModule::convInfos(aliceId).at(convId);
+    CPPUNIT_ASSERT(newer.invited.at(bobUri) == sent + 1ms);
+    CPPUNIT_ASSERT(!newer.silentInvites.contains(bobUri));
+
+    libjami::acceptConversationRequest(bobId, convId);
+    std::unique_lock lk {mtx};
+    CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&]() { return bobData.conversationId == convId; }));
 }
 
 void

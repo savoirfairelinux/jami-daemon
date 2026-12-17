@@ -734,8 +734,8 @@ class libjamiCtrl(Thread):
     def listConversationsMembers(self, account, conversationId):
         return self.configurationmanager.getConversationMembers(account, conversationId)
 
-    def addConversationMember(self, account, conversationId, member):
-        return self.configurationmanager.addConversationMember(account, conversationId, member)
+    def addConversationMember(self, account, conversationId, member, silent=False):
+        return self.configurationmanager.addConversationMember(account, conversationId, member, silent)
 
     def acceptConversationRequest(self, account, conversationId):
         return self.configurationmanager.acceptConversationRequest(account, conversationId)
