@@ -1,0 +1,72 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "0f0a9950_ea5c0a3e",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 10
+      },
+      "lineNbr": 827,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-17T19:41:14Z",
+      "side": 1,
+      "message": "[warning] Line 827: 🟡 Feedback is now parsed immediately on the ICE receive callback, but sent history is inserted only after `writeData()` returns. If the sending thread is descheduled after sending, feedback can arrive before the history entry exists; the report is discarded (or marked missing history) and is never retried. Make history registration and send/feedback processing ordered, with rollback on send failure, or defer unmatched feedback until the send record is visible.",
+      "revId": "70e607fb9b7ec53fbc9e1480de570260055ed131",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "ea670701_ed5e8136",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 10
+      },
+      "lineNbr": 1167,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-17T19:41:14Z",
+      "side": 1,
+      "message": "[error] Line 1167: 🔴 When a fixed stream does not send transport-cc, its rate is added to `currentBitrateBps`, but neither the acknowledged nor sent bitrate computed by the controller includes that traffic. For example, 1 Mbps of fully utilized TWCC video plus 256 kbps of non-TWCC audio fails the controller\u0027s 85% utilization threshold, so video cannot increase even on a clear link. Keep the controller\u0027s measured and current rates in the same domain, then reserve the fixed traffic when allocating; add a sustained mixed-negotiation growth test.",
+      "revId": "70e607fb9b7ec53fbc9e1480de570260055ed131",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "643c8dae_daa5f7e9",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 10
+      },
+      "lineNbr": 1287,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-17T19:41:14Z",
+      "side": 1,
+      "message": "[error] Line 1287: 🔴 A stream remains `adaptive` until its SocketPair is destroyed, even when its video sender is muted or auto-quality is disabled. `stopSender()` retains the SocketPair, so a muted video continues contributing its old current/minimum bitrate and receiving a share, starving other bundled videos and making the transport appear underutilized. Unregister or deactivate the stream when adaptation/sending stops and register it again on resume.",
+      "revId": "70e607fb9b7ec53fbc9e1480de570260055ed131",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "eb6e3ff4_2ea719ac",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 10
+      },
+      "lineNbr": 2255,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-17T19:41:14Z",
+      "side": 1,
+      "message": "[warning] Line 2255: 🟡 NACK retransmissions bypass `writeCallback()` via `retransmitNackPackets()` → `writeData()`, so they never reach `recordRtpSend`. A fixed-rate bundled stream undergoing loss can therefore consume substantially more bandwidth than the rate reserved here, oversubscribing the transport. Account for successful retransmissions in the per-stream rate as well.",
+      "revId": "70e607fb9b7ec53fbc9e1480de570260055ed131",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
