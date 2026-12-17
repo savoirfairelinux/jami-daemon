@@ -158,7 +158,6 @@ VideoRtpSession::VideoRtpSession(const string& callId,
     , videoBitrateInfo_ {}
     , rtcpCheckerThread_([] { return true; }, [this] { processRtcpChecker(); }, [] {})
     , cc(std::make_unique<CongestionControl>())
-    , transportCcController_(std::make_unique<TransportCcController>())
 {
     recorder_ = rec;
     setupVideoBitrateInfo(); // reset bitrate
@@ -660,8 +659,6 @@ VideoRtpSession::start(std::unique_ptr<dhtnet::IceSocket> rtp_sock, std::unique_
         return;
     }
 
-    transportCcController_->reset();
-
     try {
         startReceiver();
         startSender();
@@ -979,18 +976,15 @@ VideoRtpSession::check_RCTP_Info_REMB(uint64_t* br)
 bool
 VideoRtpSession::check_RTCP_Info_TCC(uint64_t* br, RTCPInfo& rtcpi)
 {
-    auto reports = socketPair_->getRtcpTransportCcReports();
-    if (reports.empty())
+    socketPair_->setTransportCcBitrate(uint64_t(videoBitrateInfo_.videoBitrateCurrent) * BITS_PER_KILOBIT,
+                                       uint64_t(videoBitrateInfo_.videoBitrateMin) * BITS_PER_KILOBIT,
+                                       uint64_t(videoBitrateInfo_.videoBitrateMax) * BITS_PER_KILOBIT);
+    const auto share = socketPair_->getTransportCcBandwidthShare();
+    if (!share)
         return false;
 
-    const auto currentBitrateBps = uint64_t(videoBitrateInfo_.videoBitrateCurrent) * BITS_PER_KILOBIT;
-    transportCcController_->setBitrateBounds(uint64_t(videoBitrateInfo_.videoBitrateMin) * BITS_PER_KILOBIT,
-                                             uint64_t(videoBitrateInfo_.videoBitrateMax) * BITS_PER_KILOBIT);
-    auto estimate = transportCcController_->update(currentBitrateBps, reports);
-    if (!estimate)
-        return false;
-
-    *br = clampVideoBitrateBps(estimate->targetBitrateBps);
+    const auto* estimate = &share->estimate;
+    *br = clampVideoBitrateBps(share->targetBitrateBps);
     JAMI_DEBUG("[BandwidthAdapt][TCC] target={} Kbps ack={} Kbps sent={} Kbps confidence={:.2f} feedbackAge={} us "
                "loss={:.2f}% lossType={} delay={} us queue={} us received={} lost={} feedback={} "
                "missingFeedback={} reorderedFeedback={} missingHistory={} probe={} probeTarget={} Kbps "
