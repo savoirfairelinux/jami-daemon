@@ -78,6 +78,8 @@ public:
     void testRemoveConversationWithMember();
     void testFeedInviteDoesNotAddMember();
     void testFeedInvitesAllContacts();
+    void testFeedInvitesAllContactsSilently();
+    void checkFeedInvitesAllContacts(bool silent);
     void testFeedFollowerCanResubscribe();
     void testAddMember();
     void testMemberAddedNoBadFile();
@@ -139,6 +141,7 @@ private:
     CPPUNIT_TEST(testRemoveConversationWithMember);
     CPPUNIT_TEST(testFeedInviteDoesNotAddMember);
     CPPUNIT_TEST(testFeedInvitesAllContacts);
+    CPPUNIT_TEST(testFeedInvitesAllContactsSilently);
     CPPUNIT_TEST(testFeedFollowerCanResubscribe);
     CPPUNIT_TEST(testAddMember);
     CPPUNIT_TEST(testMemberAddedNoBadFile);
@@ -584,6 +587,18 @@ ConversationMembersEventTest::testFeedInviteDoesNotAddMember()
 void
 ConversationMembersEventTest::testFeedInvitesAllContacts()
 {
+    checkFeedInvitesAllContacts(false);
+}
+
+void
+ConversationMembersEventTest::testFeedInvitesAllContactsSilently()
+{
+    checkFeedInvitesAllContacts(true);
+}
+
+void
+ConversationMembersEventTest::checkFeedInvitesAllContacts(bool silent)
+{
     add_confirmed_contact(bobId, aliceId);
     Manager::instance().sendRegister(carlaId, true);
     wait_for_announcement_of({carlaId});
@@ -597,10 +612,12 @@ ConversationMembersEventTest::testFeedInvitesAllContacts()
     const auto carlaUri = carla->getUsername();
     const auto carlaDevice = std::string(carla->currentDeviceId());
     auto module = alice->convModule();
-    const auto convId = libjami::startFeedConversation(aliceId, {{"title", "Contact updates"}}, true);
+    const auto convId = libjami::startFeedConversation(aliceId, {{"title", "Contact updates"}}, true, silent);
     CPPUNIT_ASSERT(!convId.empty());
     CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&] { return bobData.requestReceived; }));
-    CPPUNIT_ASSERT_EQUAL("Contact updates"s, libjami::getConversationRequests(bobId).front().at("title"));
+    const auto bobRequest = libjami::getConversationRequests(bobId).front();
+    CPPUNIT_ASSERT_EQUAL("Contact updates"s, bobRequest.at("title"));
+    CPPUNIT_ASSERT_EQUAL(silent, bobRequest.contains("silent"));
     CPPUNIT_ASSERT(libjami::getConversationRequests(carlaId).empty());
     CPPUNIT_ASSERT(!module->mayServeFeed(convId, carlaUri, carlaDevice));
 
@@ -613,6 +630,7 @@ ConversationMembersEventTest::testFeedInvitesAllContacts()
     const auto head = module->getConversation(convId)->lastCommitId();
     libjami::addContact(aliceId, carlaUri);
     CPPUNIT_ASSERT(cv.wait_for(lk, 30s, [&] { return carlaData.requestReceived; }));
+    CPPUNIT_ASSERT_EQUAL(silent, libjami::getConversationRequests(carlaId).front().contains("silent"));
     CPPUNIT_ASSERT_EQUAL(head, module->getConversation(convId)->lastCommitId());
 
     // Simulate an interrupted clone, after the publisher staged the ADD.

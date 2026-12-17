@@ -69,6 +69,9 @@ static constexpr const char* RECEIVED_MS {"receivedMs"};
 static constexpr const char* DECLINED_MS {"declinedMs"};
 static constexpr const char* INVITED {"invited"};
 static constexpr const char* INVITE_ALL_CONTACTS {"inviteAllContacts"};
+static constexpr const char* SILENT {"silent"};
+static constexpr const char* SILENT_INVITES {"silentInvites"};
+static constexpr const char* SILENT_AUTOMATIC_INVITES {"silentAutomaticInvites"};
 } // namespace ConversationMapKeys
 
 namespace ConversationDirectories {
@@ -111,6 +114,7 @@ struct ConversationRequest
 
     TimePoint received {};
     TimePoint declined {};
+    bool silent {false};
 
     ConversationRequest() = default;
     ConversationRequest(const Json::Value& json);
@@ -166,7 +170,9 @@ struct ConversationRequest
                                        ConversationMapKeys::RECEIVED_MS,
                                        receivedMs,
                                        ConversationMapKeys::DECLINED_MS,
-                                       declinedMs)
+                                       declinedMs,
+                                       ConversationMapKeys::SILENT,
+                                       silent)
             .msgpack_pack(pk);
     }
     void msgpack_unpack(const msgpack::object& o);
@@ -187,7 +193,9 @@ struct ConvInfo
     // sendTrustRequest()), keyed by peer URI. For feeds this also authorizes
     // staging a repository invitation when the peer first clones.
     std::map<std::string, TimePoint> invited {};
+    std::set<std::string> silentInvites;
     bool inviteAllContacts {false};
+    bool silentAutomaticInvites {false};
 
     ConvInfo() = default;
     ConvInfo(const ConvInfo&) = default;
@@ -202,6 +210,8 @@ struct ConvInfo
     ConvInfo& operator=(ConvInfo&&) = default;
 
     Json::Value toJson() const;
+    void setInvitation(const std::string& uri, TimePoint sent, bool silent = false);
+    bool mergeInvitations(const ConvInfo& other);
 
     // Hand-written msgpack serialization (replaces MSGPACK_DEFINE_MAP) to emit
     // dual keys: legacy seconds (created/removed/erased) + milliseconds
@@ -244,7 +254,11 @@ struct ConvInfo
                                        ConversationMapKeys::INVITED,
                                        invitedMs,
                                        ConversationMapKeys::INVITE_ALL_CONTACTS,
-                                       inviteAllContacts)
+                                       inviteAllContacts,
+                                       ConversationMapKeys::SILENT_INVITES,
+                                       silentInvites,
+                                       ConversationMapKeys::SILENT_AUTOMATIC_INVITES,
+                                       silentAutomaticInvites)
             .msgpack_pack(pk);
     }
     void msgpack_unpack(const msgpack::object& o);
@@ -546,9 +560,10 @@ public:
      * @param sent  timestamp of the explicit action that caused this invite to be (re)sent
      *              (e.g. addConversationMember()). Callers that merely relay/resend an
      *              already-generated invite must pass the originally recorded timestamp.
+     * @param silent  Whether the invitation requests suppression of alerts
      * @return the invite to send
      */
-    std::map<std::string, std::string> generateInvitation(TimePoint sent) const;
+    std::map<std::string, std::string> generateInvitation(TimePoint sent, bool silent = false) const;
 
     /**
      * Leave a conversation
