@@ -24,6 +24,7 @@
 #include "media_io_handle.h"
 #include "rtp_pacer.h"
 #include "transport_cc.h"
+#include "transport_cc_controller.h"
 
 #ifndef _WIN32
 #include <sys/socket.h>
@@ -142,6 +143,14 @@ typedef struct
 struct DtlsSrtpContext;
 enum class DtlsSetup : uint8_t;
 
+struct TransportCcBandwidthShare
+{
+    // Estimate for the whole transport.
+    TransportCcControllerEstimate estimate {};
+    // Part of the estimate left to this stream.
+    uint64_t targetBitrateBps {};
+};
+
 class SocketPair
 {
 public:
@@ -235,6 +244,12 @@ public:
     std::list<rtcpREMBHeader> getRtcpREMB();
     std::list<TransportCcFeedback> getRtcpTransportCc();
     std::list<TransportCcReport> getRtcpTransportCcReports();
+    // Adapt this stream to the transport's transport-cc estimate. Ignored unless it sends transport-cc.
+    void setTransportCcBitrate(uint64_t currentBitrateBps, uint64_t minBitrateBps, uint64_t maxBitrateBps);
+    // Stop adapting this stream; it keeps its sent rate as fixed traffic.
+    void clearTransportCcBitrate();
+    // The estimate produced since the last call, if this stream adapts to it.
+    std::optional<TransportCcBandwidthShare> getTransportCcBandwidthShare();
     size_t getTransportCcSentPacketCount() const;
     // Build one bounded report, retaining unreported receives for the next call.
     std::vector<uint8_t> createRtcpTransportCcFeedback(uint32_t senderSsrc, uint32_t mediaSsrc);
@@ -298,7 +313,12 @@ private:
     std::optional<RtpPacerPacket> paceRtpPacket(const uint8_t* buf, int buf_size);
     std::optional<uint16_t> nextTransportCcSequenceNumber();
     void recordTransportCcSend(uint16_t sequenceNumber, size_t packetSize);
-    std::optional<TransportCcReport> createTransportCcReport(const TransportCcFeedback& feedback);
+    void forgetTransportCcSend(uint16_t sequenceNumber);
+    void recordRtpSend(size_t packetSize, bool transportCc);
+    static std::optional<TransportCcReport> createTransportCcReport(TransportCcState& state,
+                                                                    const TransportCcFeedback& feedback);
+    static void handleTransportCcReport(TransportCcState& state, TransportCcReport&& report);
+    void notifyRtcpReceived();
     static void recordTransportCcReceive(const std::shared_ptr<PacketState>& packetState,
                                          const uint8_t* buf,
                                          size_t len);
@@ -314,6 +334,8 @@ private:
 
     std::shared_ptr<PacketState> packetState_;
     std::shared_ptr<BundleContext> bundleContext_;
+    // Standalone ICE also uses a BundleContext; a shared one parses transport-cc feedback itself.
+    bool sharedBundle_ {false};
 
     int rtpHandle_ {-1};
     int rtcpHandle_ {-1};
@@ -342,7 +364,6 @@ private:
     std::list<rtcpRRHeader> listRtcpRRHeader_;
     std::list<rtcpREMBHeader> listRtcpREMBHeader_;
     std::list<TransportCcFeedback> listRtcpTransportCc_;
-    std::list<TransportCcReport> listRtcpTransportCcReports_;
     std::mutex rtcpInfo_mutex_;
     bool rtcpReceivedSinceLastWait_ {false};
     std::condition_variable cvRtcpPacketReadyToRead_;

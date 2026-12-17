@@ -211,6 +211,7 @@ private:
     void targetRecoversAfterCapacityDropClears();
     void nearCapacityCleanFeedbackProbesUpward();
     void cleanNearCapacityFeedbackRampsUpOverTime();
+    void untrackedTrafficDoesNotBlockIncrease();
     void delayTrendlineWindowExpiresOldDelaySamples();
     void acknowledgedBitrateUsesRollingWindowForSparseFeedback();
     void cleanStartupFeedbackTransitionsToNormal();
@@ -273,6 +274,7 @@ private:
     CPPUNIT_TEST(targetRecoversAfterCapacityDropClears);
     CPPUNIT_TEST(nearCapacityCleanFeedbackProbesUpward);
     CPPUNIT_TEST(cleanNearCapacityFeedbackRampsUpOverTime);
+    CPPUNIT_TEST(untrackedTrafficDoesNotBlockIncrease);
     CPPUNIT_TEST(delayTrendlineWindowExpiresOldDelaySamples);
     CPPUNIT_TEST(acknowledgedBitrateUsesRollingWindowForSparseFeedback);
     CPPUNIT_TEST(cleanStartupFeedbackTransitionsToNormal);
@@ -598,6 +600,27 @@ TransportCcControllerTest::cleanNearCapacityFeedbackRampsUpOverTime()
     }
 
     CPPUNIT_ASSERT(targetBitrateBps > 1'000'000);
+}
+
+void
+TransportCcControllerTest::untrackedTrafficDoesNotBlockIncrease()
+{
+    // Fully used video plus audio sent without transport-cc numbers on the same transport.
+    constexpr uint64_t untrackedBitrateBps = 256'000;
+    TransportCcController controller;
+    auto videoBitrateBps = uint64_t(1'000'000);
+
+    for (auto step = 0; step < 8; ++step) {
+        const auto report = makeUtilizedCleanReport(static_cast<uint16_t>(25'000 + step * 100), videoBitrateBps, 0.95);
+        const auto estimate = controller.update(videoBitrateBps + untrackedBitrateBps,
+                                                std::list<TransportCcReport> {report},
+                                                untrackedBitrateBps);
+
+        CPPUNIT_ASSERT(estimate);
+        CPPUNIT_ASSERT(estimate->state == TransportCcBandwidthState::Increase);
+        CPPUNIT_ASSERT(estimate->targetBitrateBps > videoBitrateBps + untrackedBitrateBps);
+        videoBitrateBps = estimate->targetBitrateBps - untrackedBitrateBps;
+    }
 }
 
 void
