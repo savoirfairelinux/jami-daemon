@@ -51,6 +51,24 @@
       "message": "[error] Line 1170: 🔴 A NACK retransmission still carries the original transport-cc sequence number. If it arrives before feedback, the receiver reports that sequence as received, so the controller credits its bytes through TWCC and again through `untrackedBytes`, masking loss and inflating delivered bandwidth. Give retransmissions fresh transport-cc sequence numbers and history, or otherwise prevent the duplicate delivery credit. Add a test with an actual lost packet retransmitted before feedback.",
       "revId": "29ec6e3a354c57bfd0aac8288f1883590d2fabd4",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "ab8c17fa_2c087558",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 14
+      },
+      "lineNbr": 1170,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-17T21:20:22Z",
+      "side": 1,
+      "message": "Done in PS15: retransmissions are reserved from the shares (outside the encoder rate) but no longer added as untracked, so the only delivery credit is the feedback for the original number. Fresh numbers would need re-protecting cached SRTP packets; not done here. Test retransmissionIsReservedAndCreditedOnce loses a video packet, retransmits it on NACK before feedback, and checks no loss, no untracked credit, and the reservation.",
+      "parentUuid": "8e89b316_96909079",
+      "revId": "29ec6e3a354c57bfd0aac8288f1883590d2fabd4",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
   ]
 }
