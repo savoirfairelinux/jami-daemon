@@ -16,6 +16,24 @@
       "message": "[error] Line 1171: 🔴 Retransmissions of RTP that never had a transport-cc number are excluded here too, so neither the original nor the retry has feedback that can credit the retry. For example, 1 Mbps video plus 256 kbps unnumbered audio and 256 kbps audio retries yields only 1.256 Mbps measured against 1.512 Mbps current, blocking growth on the 85% utilization threshold. Preserve whether the cached packet had a transport-cc number and count retries of unnumbered packets as untracked; add a mixed-negotiation NACK test.",
       "revId": "972d90a35261e04cc339bb28ee4677cc81bae4aa",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "e958dad4_71945073",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 15
+      },
+      "lineNbr": 1171,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-17T21:30:25Z",
+      "side": 1,
+      "message": "Done in PS16: the packet cache keeps whether each packet had a transport-cc number. A retry counts as untracked when its original was unnumbered, and every retry is reserved. Test unnumberedRetransmissionIsUntracked (audio without transport-cc, NACKed retry).",
+      "parentUuid": "49f15d00_b18272bd",
+      "revId": "972d90a35261e04cc339bb28ee4677cc81bae4aa",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
   ]
 }
