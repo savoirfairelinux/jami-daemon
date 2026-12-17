@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "49a79e99_60c87e15",
+        "filename": "src/media/transport_cc_controller.cpp",
+        "patchSetId": 16
+      },
+      "lineNbr": 236,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-17T21:51:39Z",
+      "side": 1,
+      "message": "[warning] Line 236: 🟡 Add `untrackedBitrateBps` even when the TWCC acknowledged estimate is zero. With feedback containing only lost packets (or a sparse report whose estimate is zero), this guard drops known untracked delivery entirely, contrary to the new accounting contract; the analogous sent-rate guard below can likewise omit untracked traffic when its TWCC estimate is zero.",
+      "revId": "37d43763cff7e6a2c3f6280e5774248954ae4ef6",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
