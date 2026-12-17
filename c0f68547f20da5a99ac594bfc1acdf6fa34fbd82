@@ -18,6 +18,24 @@
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "6c3922be_6b12ae67",
+        "filename": "doc/adr/ADR-015-support-silent-feed-invitations.md",
+        "patchSetId": 1
+      },
+      "lineNbr": 5,
+      "author": {
+        "id": 1141
+      },
+      "writtenOn": "2026-12-17T16:34:50Z",
+      "side": 1,
+      "message": "Acknowledged",
+      "parentUuid": "444920f9_266dec98",
+      "revId": "c0f68547f20da5a99ac594bfc1acdf6fa34fbd82",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "9bf9e16c_18b744ca",
@@ -31,6 +49,24 @@
       "writtenOn": "2026-12-11T22:03:46Z",
       "side": 1,
       "message": "[warning] Line 24: 🟡 The ADR-015 table row uses `Unknown` in the date column. Prefer a concrete date format consistent with other entries (e.g., `2026-12-11` or `2026-12`) to keep sorting/filtering and historical tracking reliable.",
+      "revId": "c0f68547f20da5a99ac594bfc1acdf6fa34fbd82",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "1d421f88_7173f466",
+        "filename": "doc/adr/INDEX.md",
+        "patchSetId": 1
+      },
+      "lineNbr": 24,
+      "author": {
+        "id": 1141
+      },
+      "writtenOn": "2026-12-17T16:34:50Z",
+      "side": 1,
+      "message": "Acknowledged",
+      "parentUuid": "9bf9e16c_18b744ca",
       "revId": "c0f68547f20da5a99ac594bfc1acdf6fa34fbd82",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
