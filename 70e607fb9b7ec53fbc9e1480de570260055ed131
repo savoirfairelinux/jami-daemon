@@ -18,6 +18,24 @@
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "ce58cc43_a9116818",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 10
+      },
+      "lineNbr": 827,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-17T19:54:00Z",
+      "side": 1,
+      "message": "Done in PS11. writeCallback records the transport-cc send before writeData and removes it if the write fails or is interrupted.",
+      "parentUuid": "0f0a9950_ea5c0a3e",
+      "revId": "70e607fb9b7ec53fbc9e1480de570260055ed131",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "ea670701_ed5e8136",
@@ -31,6 +49,24 @@
       "writtenOn": "2026-12-17T19:41:14Z",
       "side": 1,
       "message": "[error] Line 1167: 🔴 When a fixed stream does not send transport-cc, its rate is added to `currentBitrateBps`, but neither the acknowledged nor sent bitrate computed by the controller includes that traffic. For example, 1 Mbps of fully utilized TWCC video plus 256 kbps of non-TWCC audio fails the controller\u0027s 85% utilization threshold, so video cannot increase even on a clear link. Keep the controller\u0027s measured and current rates in the same domain, then reserve the fixed traffic when allocating; add a sustained mixed-negotiation growth test.",
+      "revId": "70e607fb9b7ec53fbc9e1480de570260055ed131",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "e558ecfa_9bf1619c",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 10
+      },
+      "lineNbr": 1167,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-17T19:54:00Z",
+      "side": 1,
+      "message": "Done in PS11, with the domains made consistent by moving the untracked traffic into the controller rather than out of it. Reserving it outside the controller would cut the video share by that amount on every Hold, since Hold keeps the current transport-cc rate, and the share would shrink to the minimum. RTP sent without transport-cc numbers is now passed to TransportCcController::update() and counted in both the sent and acknowledged rates, so the working rate, the measured rates and the reservation all cover the whole transport. New test: TransportCcControllerTest::untrackedTrafficDoesNotBlockIncrease (8 rounds of fully used 1 Mbps video plus 256 kbps of untracked traffic; it fails without the fix).",
+      "parentUuid": "ea670701_ed5e8136",
       "revId": "70e607fb9b7ec53fbc9e1480de570260055ed131",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     },
@@ -52,6 +88,24 @@
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "21304493_1c27d57b",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 10
+      },
+      "lineNbr": 1287,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-17T19:54:00Z",
+      "side": 1,
+      "message": "Done in PS11. A stream gets a share only while it is adaptive and has sent RTP in the last second. Otherwise it counts as fixed traffic at its sent rate, which is zero when muted. It shares again automatically on its first packet after resume. When auto-quality is disabled, the RTCP checker clears the adaptive flag (clearTransportCcBitrate). New test: TransportCcBundleTest::mutedStreamGetsNoShare.",
+      "parentUuid": "643c8dae_daa5f7e9",
+      "revId": "70e607fb9b7ec53fbc9e1480de570260055ed131",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "eb6e3ff4_2ea719ac",
@@ -65,6 +119,24 @@
       "writtenOn": "2026-12-17T19:41:14Z",
       "side": 1,
       "message": "[warning] Line 2255: 🟡 NACK retransmissions bypass `writeCallback()` via `retransmitNackPackets()` → `writeData()`, so they never reach `recordRtpSend`. A fixed-rate bundled stream undergoing loss can therefore consume substantially more bandwidth than the rate reserved here, oversubscribing the transport. Account for successful retransmissions in the per-stream rate as well.",
+      "revId": "70e607fb9b7ec53fbc9e1480de570260055ed131",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "798a5832_4320f704",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 10
+      },
+      "lineNbr": 2255,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-17T19:54:00Z",
+      "side": 1,
+      "message": "Done in PS11. Successful NACK retransmissions are recorded in the stream\u0027s rate as untracked traffic, because they carry no new transport-cc sequence number.",
+      "parentUuid": "eb6e3ff4_2ea719ac",
       "revId": "70e607fb9b7ec53fbc9e1480de570260055ed131",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
