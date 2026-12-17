@@ -220,7 +220,8 @@ public:
     std::string startConversation(ConversationMode mode = ConversationMode::INVITES_ONLY,
                                   const dht::InfoHash& otherMember = {},
                                   const std::map<std::string, std::string>& feedProfile = {},
-                                  bool inviteAllContacts = false);
+                                  bool inviteAllContacts = false,
+                                  bool silentAutomaticInvites = false);
     void inviteNewContactToFeeds(const std::string& uri);
 
     /**
