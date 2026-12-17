@@ -16,6 +16,24 @@
       "message": "[warning] Line 236: 🟡 Add `untrackedBitrateBps` even when the TWCC acknowledged estimate is zero. With feedback containing only lost packets (or a sparse report whose estimate is zero), this guard drops known untracked delivery entirely, contrary to the new accounting contract; the analogous sent-rate guard below can likewise omit untracked traffic when its TWCC estimate is zero.",
       "revId": "37d43763cff7e6a2c3f6280e5774248954ae4ef6",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "1f07802d_4cdaa8bc",
+        "filename": "src/media/transport_cc_controller.cpp",
+        "patchSetId": 16
+      },
+      "lineNbr": 236,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-17T21:52:49Z",
+      "side": 1,
+      "message": "Keeping the guard. A zero TWCC acknowledged or sent rate means no measurement, and update() skips the caps for it (the min() on loss/delay decrease and the sender-limited check). Adding untracked to a zero would turn \"unknown\" into a measurement covering only the untracked traffic: e.g. feedback with only lost packets would cap the decrease to the untracked (audio) rate and leave video no share. Untracked traffic is added only when there is a TWCC measurement to complete.",
+      "parentUuid": "49a79e99_60c87e15",
+      "revId": "37d43763cff7e6a2c3f6280e5774248954ae4ef6",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
   ]
 }
