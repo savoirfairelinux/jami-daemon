@@ -18,6 +18,24 @@
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "634b1867_954613bf",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 14
+      },
+      "lineNbr": 1168,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-17T21:20:21Z",
+      "side": 1,
+      "message": "Done in PS15: original RTP without a transport-cc number is now recorded apart from retransmissions. It counts as untracked (sent and delivered) but is no longer reserved for an adaptive stream, since it is in its encoder rate. Test adaptiveStreamUnnumberedRtpIsNotReserved.",
+      "parentUuid": "c43bd6df_0ee4938b",
+      "revId": "29ec6e3a354c57bfd0aac8288f1883590d2fabd4",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "8e89b316_96909079",
