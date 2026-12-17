@@ -16,6 +16,24 @@
       "message": "[warning] Line 1158: 🟡 This skips all recent sends from an adaptive stream, including NACK retransmissions now recorded with `transportCc \u003d\u003d false` at line 1262. Those retransmissions are absent from TWCC packet history but still consume transport capacity, so the controller can overestimate the share available to encoders. Count these untracked bytes as fixed transport traffic and include them in the controller\u0027s untracked rate before continuing.",
       "revId": "1c96555a2a73d926851fde88ed798fdf24c77d56",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "05e0d4d7_6e7073fe",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 13
+      },
+      "lineNbr": 1158,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-17T21:09:28Z",
+      "side": 1,
+      "message": "Done in PS14: an adaptive stream\u0027s sends without a transport-cc sequence number (e.g. NACK retransmissions) are now reserved as fixed and passed as untracked. Test adaptiveStreamUntrackedTrafficIsReserved added.",
+      "parentUuid": "641b5f65_99acb513",
+      "revId": "1c96555a2a73d926851fde88ed798fdf24c77d56",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
   ]
 }
