@@ -31,6 +31,7 @@
 #include <string>
 #include <algorithm>
 #include <chrono>
+#include <map>
 #include <optional>
 #include <string_view>
 #include <thread>
@@ -559,6 +560,72 @@ struct SocketPair::TransportCcState
     std::vector<SentPacket> sentPackets {};
     // Newest feedback reference time, extended past the 24-bit wrap.
     std::optional<int64_t> latestReferenceTime {};
+    // Recent reports, kept for inspection.
+    std::list<TransportCcReport> reports {};
+
+    // A stream sending on this transport, keyed by its PacketState.
+    struct SentRtp
+    {
+        std::chrono::steady_clock::time_point time {};
+        size_t size {};
+        RtpSendKind kind {};
+    };
+
+    struct Stream
+    {
+        // Packets sent in the last RATE_WINDOW.
+        std::deque<SentRtp> sent {};
+        bool adaptive {false};
+        // Part of the latest allocation: adaptive and still sending.
+        bool hasShare {false};
+        uint64_t currentBitrateBps {};
+        uint64_t minBitrateBps {};
+        uint64_t maxBitrateBps {};
+        uint64_t targetBitrateBps {};
+        uint64_t seenEstimates {};
+        std::function<void()> notify {};
+    };
+    static constexpr std::chrono::seconds RATE_WINDOW {1};
+    std::map<const void*, Stream> streams {};
+    // One controller per transport, fed every report in arrival order.
+    TransportCcController controller {};
+    std::optional<TransportCcControllerEstimate> estimate {};
+    uint64_t estimates {};
+
+    static void pruneSent(Stream& stream, std::chrono::steady_clock::time_point now)
+    {
+        while (!stream.sent.empty() && now - stream.sent.front().time > RATE_WINDOW)
+            stream.sent.pop_front();
+    }
+
+    // Each stream gets its minimum, then the rest is split equally up to each maximum.
+    static void allocate(const std::vector<Stream*>& streams, uint64_t available)
+    {
+        std::vector<Stream*> open;
+        for (auto* stream : streams) {
+            const auto min = std::min(stream->minBitrateBps, available);
+            stream->targetBitrateBps = min;
+            available -= min;
+            if (!stream->maxBitrateBps || stream->maxBitrateBps > stream->targetBitrateBps)
+                open.push_back(stream);
+        }
+        while (available && !open.empty()) {
+            const auto share = std::max<uint64_t>(available / open.size(), 1);
+            std::vector<Stream*> next;
+            for (auto* stream : open) {
+                if (!available)
+                    break;
+                auto add = std::min(share, available);
+                if (stream->maxBitrateBps)
+                    add = std::min(add, stream->maxBitrateBps - stream->targetBitrateBps);
+                stream->targetBitrateBps += add;
+                available -= add;
+                if (!stream->maxBitrateBps || stream->targetBitrateBps < stream->maxBitrateBps)
+                    next.push_back(stream);
+            }
+            open = std::move(next);
+        }
+    }
 };
 
 struct SocketPair::BundleContext
@@ -608,6 +675,7 @@ struct SocketPair::BundleContext
 
     ssize_t dispatch(uint8_t* buf, size_t len, bool fromRtcpSocket)
     {
+        const auto receivedLen = static_cast<ssize_t>(len);
         std::vector<std::shared_ptr<PacketState>> subscribers;
         {
             std::lock_guard lk(subscribersMutex_);
@@ -623,10 +691,20 @@ struct SocketPair::BundleContext
         }
 
         if (subscribers.empty())
-            return static_cast<ssize_t>(len);
+            return receivedLen;
 
         const bool isRtcp = fromRtcpSocket || (rtcpMux_ && SocketPair::isRtcpPacket(buf, len));
-        const std::vector<uint8_t> packet(buf, buf + len);
+        std::vector<uint8_t> packet;
+        if (isRtcp) {
+            auto plaintext = handleRtcp(buf, len);
+            if (!plaintext)
+                return receivedLen;
+            packet = std::move(*plaintext);
+            buf = packet.data();
+            len = packet.size();
+        } else {
+            packet.assign(buf, buf + len);
+        }
 
         const auto deliverPacket =
             [&](const std::shared_ptr<PacketState>& subscriber, bool deliverRtcp, std::optional<uint32_t> remoteSsrc) {
@@ -686,7 +764,7 @@ struct SocketPair::BundleContext
             for (const auto& subscriber : matchedSubscribers)
                 deliverPacket(subscriber, true, std::nullopt);
 
-            return static_cast<ssize_t>(len);
+            return receivedLen;
         }
 
         const auto remoteSsrc = getRtpSsrc(buf, len);
@@ -714,11 +792,11 @@ struct SocketPair::BundleContext
             for (const auto& subscriber : midMatchedSubscribers)
                 deliverPacket(subscriber, false, remoteSsrc);
 
-            return static_cast<ssize_t>(len);
+            return receivedLen;
         }
 
         if (hasMidRouting && packetHadMid)
-            return static_cast<ssize_t>(len);
+            return receivedLen;
 
         for (const auto& subscriber : subscribers) {
             if (subscriber->rtpPayloadType && *subscriber->rtpPayloadType != payloadType)
@@ -726,12 +804,70 @@ struct SocketPair::BundleContext
             deliverPacket(subscriber, false, remoteSsrc);
         }
 
-        return static_cast<ssize_t>(len);
+        return receivedLen;
+    }
+
+    // Decrypt SRTCP and parse transport-cc feedback once for the whole bundle.
+    std::optional<std::vector<uint8_t>> handleRtcp(const uint8_t* buf, size_t len)
+    {
+        std::vector<uint8_t> packet(buf, buf + len);
+        {
+            std::lock_guard lk(rtcpSrtpMutex_);
+            if (rtcpSrtp_ && rtcpSrtp_->srtp_in.aes) {
+                int decryptedLen = static_cast<int>(packet.size());
+                if (ff_srtp_decrypt(&rtcpSrtp_->srtp_in, packet.data(), &decryptedLen) == 0)
+                    packet.resize(static_cast<size_t>(decryptedLen));
+                else if (!isCompleteRtcpCompoundPacket(packet.data(), static_cast<int>(packet.size())))
+                    return std::nullopt;
+            }
+        }
+
+        if (!shared_)
+            return packet;
+
+        size_t offset = 0;
+        while (offset + 4 <= packet.size()) {
+            const auto* header = packet.data() + offset;
+            const auto packetSize = 4u * (static_cast<size_t>((header[2] << 8) | header[3]) + 1u);
+            if ((header[0] >> 6) != 2 || offset + packetSize > packet.size())
+                break;
+            if (header[1] == RTCP_PT_RTPFB && (header[0] & 0x1f) == TRANSPORT_CC_RTCP_FORMAT) {
+                if (auto feedback = parseTransportCcFeedbackPacket(header, packetSize)) {
+                    if (auto report = SocketPair::createTransportCcReport(*transportCcState_, *feedback)) {
+                        // Feedback covers the whole bundle transport, whichever stream it names.
+                        report->feedback.mediaSsrc = 0;
+                        SocketPair::handleTransportCcReport(*transportCcState_, std::move(*report));
+                    }
+                }
+            }
+            offset += packetSize;
+        }
+        return packet;
+    }
+
+    void setRtcpSrtp(const DtlsSrtpContext& context)
+    {
+        std::lock_guard lk(rtcpSrtpMutex_);
+        rtcpSrtp_ = std::make_unique<SRTPProtoContext>(nullptr,
+                                                       nullptr,
+                                                       context.suite.c_str(),
+                                                       context.inboundKeyInfo.c_str());
+    }
+
+    bool decryptsRtcp()
+    {
+        std::lock_guard lk(rtcpSrtpMutex_);
+        return rtcpSrtp_ != nullptr;
     }
 
     std::unique_ptr<dhtnet::IceSocket> rtp_sock_;
     std::unique_ptr<dhtnet::IceSocket> rtcp_sock_;
     bool rtcpMux_ {false};
+    // Several streams share this transport.
+    std::atomic_bool shared_ {false};
+    std::mutex rtcpSrtpMutex_;
+    // Bundled DTLS-SRTP sessions share their keys (RFC 8843), so incoming SRTCP is decrypted here.
+    std::unique_ptr<SRTPProtoContext> rtcpSrtp_;
     std::mutex subscribersMutex_;
     std::vector<std::weak_ptr<PacketState>> subscribers_;
     std::shared_ptr<TransportCcState> transportCcState_;
@@ -854,6 +990,7 @@ SocketPair::ensureBundleDtlsContext(const std::shared_ptr<BundleContext>& bundle
                                          certificate,
                                          privateKey,
                                          abort);
+    bundleContext->setRtcpSrtp(dtlsContext);
     bundleContext->installCallbacks(bundleContext);
     bundleContext->dtlsSrtpContext_ = dtlsContext;
     return dtlsContext;
@@ -870,6 +1007,7 @@ SocketPair::setBundleDtlsContext(const std::shared_ptr<BundleContext>& bundleCon
         return;
 
     bundleContext->dtlsSrtpContext_ = context;
+    bundleContext->setRtcpSrtp(context);
     bundleContext->installCallbacks(bundleContext);
 }
 
@@ -893,6 +1031,8 @@ SocketPair::SocketPair(const std::shared_ptr<BundleContext>& bundleContext,
 {
     if (!bundleContext_)
         throw std::runtime_error("Missing shared ICE socket context");
+    sharedBundle_ = true;
+    bundleContext_->shared_ = true;
 
     packetState_->rtpPayloadType = rtpPayloadType;
     packetState_->transportCcState = bundleContext_->transportCcState_;
@@ -902,6 +1042,10 @@ SocketPair::SocketPair(const std::shared_ptr<BundleContext>& bundleContext,
 SocketPair::~SocketPair()
 {
     interrupt();
+    if (const auto& state = packetState_->transportCcState) {
+        std::lock_guard lock(state->mutex);
+        state->streams.erase(packetState_.get());
+    }
     closeSockets();
     JAMI_LOG("[{}] Instance destroyed", fmt::ptr(this));
 }
@@ -971,23 +1115,89 @@ SocketPair::saveRtcpTransportCcPacket(uint8_t* buf, size_t len)
     if (!feedback)
         return;
 
-    auto report = createTransportCcReport(*feedback);
+    if (auto report = createTransportCcReport(*packetState_->transportCcState, *feedback))
+        handleTransportCcReport(*packetState_->transportCcState, std::move(*report));
 
-    std::lock_guard lock(rtcpInfo_mutex_);
-
-    if (listRtcpTransportCc_.size() >= MAX_LIST_SIZE)
-        listRtcpTransportCc_.pop_front();
-
-    listRtcpTransportCc_.push_back(std::move(*feedback));
-
-    if (report) {
-        if (listRtcpTransportCcReports_.size() >= MAX_LIST_SIZE)
-            listRtcpTransportCcReports_.pop_front();
-        listRtcpTransportCcReports_.push_back(std::move(*report));
+    {
+        std::lock_guard lock(rtcpInfo_mutex_);
+        if (listRtcpTransportCc_.size() >= MAX_LIST_SIZE)
+            listRtcpTransportCc_.pop_front();
+        listRtcpTransportCc_.push_back(std::move(*feedback));
     }
-    rtcpReceivedSinceLastWait_ = true;
+    notifyRtcpReceived();
+}
 
+void
+SocketPair::notifyRtcpReceived()
+{
+    std::lock_guard lock(rtcpInfo_mutex_);
+    rtcpReceivedSinceLastWait_ = true;
     cvRtcpPacketReadyToRead_.notify_one();
+}
+
+void
+SocketPair::handleTransportCcReport(TransportCcState& state, TransportCcReport&& report)
+{
+    std::lock_guard lock(state.mutex);
+    if (state.reports.size() >= MAX_LIST_SIZE)
+        state.reports.pop_front();
+    state.reports.push_back(report);
+
+    const auto now = clock::now();
+    uint64_t fixedBytes = 0;
+    uint64_t untrackedBytes = 0;
+    uint64_t currentBitrateBps = 0;
+    uint64_t minBitrateBps = 0;
+    uint64_t maxBitrateBps = 0;
+    bool unboundedMax = false;
+    std::vector<TransportCcState::Stream*> adaptive;
+    for (auto& [key, stream] : state.streams) {
+        TransportCcState::pruneSent(stream, now);
+        stream.hasShare = false;
+        // A muted stream sends nothing and keeps no share.
+        const auto isAdaptive = stream.adaptive && !stream.sent.empty();
+        if (isAdaptive) {
+            adaptive.push_back(&stream);
+            currentBitrateBps += stream.currentBitrateBps;
+            minBitrateBps += stream.minBitrateBps;
+            maxBitrateBps += stream.maxBitrateBps;
+            unboundedMax |= stream.maxBitrateBps == 0;
+        }
+        // Retransmissions are outside the encoder rate. They reuse the original transport-cc
+        // number, so feedback for it already credits their delivery.
+        for (const auto& sent : stream.sent) {
+            if (!isAdaptive || sent.kind == RtpSendKind::Retransmission)
+                fixedBytes += sent.size;
+            if (sent.kind == RtpSendKind::Untracked)
+                untrackedBytes += sent.size;
+        }
+    }
+    const auto fixedBitrateBps = fixedBytes * 8 / TransportCcState::RATE_WINDOW.count();
+    const auto untrackedBitrateBps = untrackedBytes * 8 / TransportCcState::RATE_WINDOW.count();
+    if (adaptive.empty())
+        return;
+    if (unboundedMax)
+        maxBitrateBps = 0;
+
+    // Streams that do not adapt keep their rate; the adaptive ones share the rest. Zero means unbounded.
+    state.controller.setBitrateBounds(minBitrateBps ? minBitrateBps + fixedBitrateBps : 0,
+                                      maxBitrateBps ? maxBitrateBps + fixedBitrateBps : 0);
+    auto estimate = state.controller.update(currentBitrateBps ? currentBitrateBps + fixedBitrateBps : 0,
+                                            {report},
+                                            untrackedBitrateBps);
+    if (!estimate)
+        return;
+
+    const auto available = estimate->targetBitrateBps > fixedBitrateBps ? estimate->targetBitrateBps - fixedBitrateBps
+                                                                        : 0;
+    TransportCcState::allocate(adaptive, available);
+    state.estimate = *estimate;
+    ++state.estimates;
+    for (auto* stream : adaptive) {
+        stream->hasShare = true;
+        if (stream->notify)
+            stream->notify();
+    }
 }
 
 void
@@ -1051,6 +1261,8 @@ SocketPair::retransmitNackPackets(const uint8_t* buf, size_t len)
     for (const auto& packet : retransmissions) {
         if (writeData(packet.data(), static_cast<int>(packet.size())) != static_cast<int>(packet.size()))
             JAMI_WARNING("Failed to retransmit cached RTP packet");
+        else
+            recordRtpSend(packet.size(), RtpSendKind::Retransmission);
     }
     if (missedPackets != 0 && keyframeRequestCallback_) {
         const auto now = clock::now();
@@ -1085,8 +1297,47 @@ SocketPair::getRtcpTransportCc()
 std::list<TransportCcReport>
 SocketPair::getRtcpTransportCcReports()
 {
-    std::lock_guard lock(rtcpInfo_mutex_);
-    return std::move(listRtcpTransportCcReports_);
+    const auto& state = packetState_->transportCcState;
+    std::lock_guard lock(state->mutex);
+    return std::exchange(state->reports, {});
+}
+
+void
+SocketPair::setTransportCcBitrate(uint64_t currentBitrateBps, uint64_t minBitrateBps, uint64_t maxBitrateBps)
+{
+    const auto& state = packetState_->transportCcState;
+    std::lock_guard lock(state->mutex);
+    auto& stream = state->streams[packetState_.get()];
+    stream.adaptive = localTransportCcExtId_.has_value();
+    stream.currentBitrateBps = currentBitrateBps;
+    stream.minBitrateBps = minBitrateBps;
+    stream.maxBitrateBps = maxBitrateBps;
+    if (!stream.notify)
+        stream.notify = [this] {
+            notifyRtcpReceived();
+        };
+}
+
+void
+SocketPair::clearTransportCcBitrate()
+{
+    const auto& state = packetState_->transportCcState;
+    std::lock_guard lock(state->mutex);
+    if (auto stream = state->streams.find(packetState_.get()); stream != state->streams.end())
+        stream->second.adaptive = false;
+}
+
+std::optional<TransportCcBandwidthShare>
+SocketPair::getTransportCcBandwidthShare()
+{
+    const auto& state = packetState_->transportCcState;
+    std::lock_guard lock(state->mutex);
+    const auto stream = state->streams.find(packetState_.get());
+    if (stream == state->streams.end() || !stream->second.adaptive || !stream->second.hasShare || !state->estimate
+        || stream->second.seenEstimates == state->estimates)
+        return std::nullopt;
+    stream->second.seenEstimates = state->estimates;
+    return TransportCcBandwidthShare {*state->estimate, stream->second.targetBitrateBps};
 }
 
 size_t
@@ -1176,30 +1427,57 @@ SocketPair::recordTransportCcSend(uint16_t sequenceNumber, size_t packetSize)
     if (state->sentPackets.size() >= MAX_TRANSPORT_CC_SEND_HISTORY)
         state->sentPackets.erase(state->sentPackets.begin());
 
-    state->sentPackets.push_back({sequenceNumber, std::chrono::steady_clock::now(), packetSize});
+    const auto now = std::chrono::steady_clock::now();
+    state->sentPackets.push_back({sequenceNumber, now, packetSize});
 }
 
-std::optional<TransportCcReport>
-SocketPair::createTransportCcReport(const TransportCcFeedback& feedback)
+void
+SocketPair::forgetTransportCcSend(uint16_t sequenceNumber)
 {
     const auto state = packetState_->transportCcState;
     if (!state)
-        return std::nullopt;
+        return;
 
+    std::lock_guard l(state->mutex);
+    auto& sent = state->sentPackets;
+    const auto packet = std::find_if(sent.rbegin(), sent.rend(), [sequenceNumber](const auto& packet) {
+        return packet.sequenceNumber == sequenceNumber;
+    });
+    if (packet != sent.rend())
+        sent.erase(std::next(packet).base());
+}
+
+void
+SocketPair::recordRtpSend(size_t packetSize, RtpSendKind kind)
+{
+    const auto state = packetState_->transportCcState;
+    if (!state)
+        return;
+
+    std::lock_guard l(state->mutex);
+    const auto now = std::chrono::steady_clock::now();
+    auto& stream = state->streams[packetState_.get()];
+    TransportCcState::pruneSent(stream, now);
+    stream.sent.push_back({now, packetSize, kind});
+}
+
+std::optional<TransportCcReport>
+SocketPair::createTransportCcReport(TransportCcState& state, const TransportCcFeedback& feedback)
+{
     std::vector<TransportCcState::SentPacket> sentPackets;
     int64_t referenceTime = feedback.referenceTime;
     {
-        std::lock_guard l(state->mutex);
-        sentPackets = state->sentPackets;
-        if (state->latestReferenceTime) {
+        std::lock_guard l(state.mutex);
+        sentPackets = state.sentPackets;
+        if (state.latestReferenceTime) {
             // Unwrap relative to the newest reference time; reordered feedback lands within half the range.
-            auto delta = (referenceTime - *state->latestReferenceTime) & 0x00ffffff;
+            auto delta = (referenceTime - *state.latestReferenceTime) & 0x00ffffff;
             if (delta >= 0x00800000)
                 delta -= 0x01000000;
-            referenceTime = *state->latestReferenceTime + delta;
+            referenceTime = *state.latestReferenceTime + delta;
         }
-        if (!state->latestReferenceTime || referenceTime > *state->latestReferenceTime)
-            state->latestReferenceTime = referenceTime;
+        if (!state.latestReferenceTime || referenceTime > *state.latestReferenceTime)
+            state.latestReferenceTime = referenceTime;
     }
 
     if (sentPackets.empty())
@@ -1255,16 +1533,16 @@ SocketPair::createTransportCcReport(const TransportCcFeedback& feedback)
     report.sendTimeBaseUs = baseSendTimeUs;
 
     {
-        std::lock_guard l(state->mutex);
-        state->sentPackets.erase(std::remove_if(state->sentPackets.begin(),
-                                                state->sentPackets.end(),
-                                                [&reportedSequences](const auto& sent) {
-                                                    return std::find(reportedSequences.begin(),
-                                                                     reportedSequences.end(),
-                                                                     sent.sequenceNumber)
-                                                           != reportedSequences.end();
-                                                }),
-                                 state->sentPackets.end());
+        std::lock_guard l(state.mutex);
+        state.sentPackets.erase(std::remove_if(state.sentPackets.begin(),
+                                               state.sentPackets.end(),
+                                               [&reportedSequences](const auto& sent) {
+                                                   return std::find(reportedSequences.begin(),
+                                                                    reportedSequences.end(),
+                                                                    sent.sequenceNumber)
+                                                          != reportedSequences.end();
+                                               }),
+                                state.sentPackets.end());
     }
 
     return report;
@@ -1719,7 +1997,8 @@ SocketPair::readCallback(uint8_t* buf, int buf_size)
             len = readRtcpData(buf, buf_size);
             // SRTCP decrypt (RFC 3711 3.4). Fall back to the packet as-is on
             // failure: legacy peers exchange plaintext RTCP.
-            if (len > 0 and rtcpProtection_ and srtpContext_ and srtpContext_->srtp_in.aes) {
+            const bool decryptedByBundle = bundleContext_ && bundleContext_->decryptsRtcp();
+            if (len > 0 and rtcpProtection_ and not decryptedByBundle and srtpContext_ and srtpContext_->srtp_in.aes) {
                 int decryptedLen = len;
                 if (ff_srtp_decrypt(&srtpContext_->srtp_in, buf, &decryptedLen) == 0)
                     len = decryptedLen;
@@ -1757,7 +2036,8 @@ SocketPair::readCallback(uint8_t* buf, int buf_size)
                     else if (header->pt == RTCP_PT_RTPFB) {
                         if ((packet[0] & 0x1f) == RTCP_RTPFB_GENERIC_NACK)
                             retransmitNackPackets(packet, packetSize);
-                        else if ((packet[0] & 0x1f) == TRANSPORT_CC_RTCP_FORMAT)
+                        // A shared bundle already parsed transport-cc feedback on receipt.
+                        else if ((packet[0] & 0x1f) == TRANSPORT_CC_RTCP_FORMAT && !sharedBundle_)
                             saveRtcpTransportCcPacket(packet, packetSize);
                     }
                     // Sender reports and source descriptions need no local action.
@@ -2005,9 +2285,16 @@ SocketPair::writeCallback(const uint8_t* buf, int buf_size)
         buf_size = static_cast<int>(pacedPacket->payload.size());
     }
 
+    // Record the send before writing: feedback for it can be parsed on another thread as soon as it is sent.
+    if (transportCcSequenceNumber)
+        recordTransportCcSend(*transportCcSequenceNumber, static_cast<size_t>(buf_size));
+
     do {
-        if (packetState_->interrupted)
+        if (packetState_->interrupted) {
+            if (transportCcSequenceNumber)
+                forgetTransportCcSend(*transportCcSequenceNumber);
             return -EINTR;
+        }
         ret = writeData(buf, buf_size);
     } while (ret < 0 and errno == EAGAIN);
 
@@ -2018,10 +2305,13 @@ SocketPair::writeCallback(const uint8_t* buf, int buf_size)
                      buf_size,
                      ret);
     }
-    if (ret > 0 && transportCcSequenceNumber)
-        recordTransportCcSend(*transportCcSequenceNumber, static_cast<size_t>(buf_size));
-    if (ret > 0 && !isRTCP)
+    if (ret <= 0 && transportCcSequenceNumber)
+        forgetTransportCcSend(*transportCcSequenceNumber);
+    if (ret > 0 && !isRTCP) {
+        recordRtpSend(static_cast<size_t>(buf_size),
+                      transportCcSequenceNumber ? RtpSendKind::TransportCc : RtpSendKind::Untracked);
         cacheSentRtpPacket(buf, static_cast<size_t>(buf_size));
+    }
 
     return ret < 0 ? -errno : ret;
 }

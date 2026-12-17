@@ -221,7 +221,9 @@ TransportCcController::TransportCcController(TransportCcControllerConfig config)
 {}
 
 std::optional<TransportCcControllerEstimate>
-TransportCcController::update(uint64_t currentBitrateBps, const std::list<TransportCcReport>& reports)
+TransportCcController::update(uint64_t currentBitrateBps,
+                              const std::list<TransportCcReport>& reports,
+                              uint64_t untrackedBitrateBps)
 {
     resetOnFeedbackMediaSsrcChange(reports);
 
@@ -231,7 +233,9 @@ TransportCcController::update(uint64_t currentBitrateBps, const std::list<Transp
 
     for (const auto& [receiveTimeUs, payloadSize] : stats.receivedSamples)
         addAcknowledgedBitrateSample(receiveTimeUs, payloadSize);
-    const auto acknowledgedBitrateBps = this->acknowledgedBitrateBps().value_or(estimateAcknowledgedBitrateBps(stats));
+    auto acknowledgedBitrateBps = this->acknowledgedBitrateBps().value_or(estimateAcknowledgedBitrateBps(stats));
+    if (acknowledgedBitrateBps)
+        acknowledgedBitrateBps += untrackedBitrateBps;
     auto workingBitrateBps = currentBitrateBps ? currentBitrateBps : targetBitrateBps_;
     if (workingBitrateBps == 0)
         workingBitrateBps = acknowledgedBitrateBps;
@@ -240,7 +244,10 @@ TransportCcController::update(uint64_t currentBitrateBps, const std::list<Transp
 
     TransportCcControllerEstimate estimate;
     estimate.acknowledgedBitrateBps = acknowledgedBitrateBps;
+    estimate.untrackedBitrateBps = untrackedBitrateBps;
     estimate.sentBitrateBps = estimateSentBitrateBps(stats);
+    if (estimate.sentBitrateBps)
+        estimate.sentBitrateBps += untrackedBitrateBps;
     const auto rawPacketLossRatio = static_cast<double>(stats.lostPackets) / static_cast<double>(stats.totalPackets);
     if (stats.delayTrendReset) {
         resetDelayTrendWindow();
