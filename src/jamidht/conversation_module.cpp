@@ -3499,7 +3499,8 @@ ConversationModule::fetchNewCommits(const std::string& peer,
 void
 ConversationModule::addConversationMember(const std::string& conversationId,
                                           const dht::InfoHash& contactUri,
-                                          bool sendRequest)
+                                          bool sendRequest,
+                                          bool silent)
 {
     auto conv = pimpl_->getConversation(conversationId);
     if (!conv) {
@@ -3521,9 +3522,9 @@ ConversationModule::addConversationMember(const std::string& conversationId,
         // Explicit re-add of a banned peer still uses the normal unban flow.
         if (!conv->conversation->isMemberBanned(contactUriStr)) {
             auto sent = nowMs();
-            conv->info.setInvitation(contactUriStr, sent);
+            conv->info.setInvitation(contactUriStr, sent, silent);
             pimpl_->addConvInfo(conv->info);
-            auto invite = conv->conversation->generateInvitation(sent);
+            auto invite = conv->conversation->generateInvitation(sent, silent);
             lk.unlock();
             pimpl_->needsSyncingCb_({});
             pimpl_->sendMsgCb_(contactUriStr, {}, std::move(invite), 0);
@@ -3535,24 +3536,19 @@ ConversationModule::addConversationMember(const std::string& conversationId,
         // Note: This should not be necessary, but if for whatever reason the other side didn't
         // join we should not forbid new invites
         auto sent = nowMs();
-        conv->info.setInvitation(contactUriStr, sent);
+        conv->info.setInvitation(contactUriStr, sent, silent);
         auto info = conv->info;
-        auto invite = conv->conversation->generateInvitation(sent);
+        auto invite = conv->conversation->generateInvitation(sent, silent);
         lk.unlock();
-        // convInfosMtx_ must not be taken while conv->mtx is held
-        // so update convInfos_/save only after unlocking conv->mtx.
-        {
-            std::lock_guard lkInfos(pimpl_->convInfosMtx_);
-            pimpl_->convInfos_[conversationId] = std::move(info);
-            pimpl_->saveConvInfos();
-        }
+        pimpl_->addConvInfo(info);
+        pimpl_->needsSyncingCb_({});
         pimpl_->sendMsgCb_(contactUriStr, {}, std::move(invite), 0);
         return;
     }
 
     conv->conversation->addMember(contactUriStr,
-                                  [this, conv, conversationId, sendRequest, contactUriStr](bool ok,
-                                                                                           const std::string& commitId) {
+                                  [this, conv, sendRequest, silent, contactUriStr](bool ok,
+                                                                                   const std::string& commitId) {
                                       if (ok) {
                                           std::unique_lock lk(conv->mtx);
                                           pimpl_->sendMessageNotification(*conv->conversation,
@@ -3560,16 +3556,12 @@ ConversationModule::addConversationMember(const std::string& conversationId,
                                                                           commitId); // For the other members
                                           if (sendRequest) {
                                               auto sent = nowMs();
-                                              conv->info.setInvitation(contactUriStr, sent);
+                                              conv->info.setInvitation(contactUriStr, sent, silent);
                                               auto info = conv->info;
-                                              auto invite = conv->conversation->generateInvitation(sent);
+                                              auto invite = conv->conversation->generateInvitation(sent, silent);
                                               lk.unlock();
-                                              // convInfosMtx_ must be taken after releasing conv->mtx
-                                              {
-                                                  std::lock_guard lkInfos(pimpl_->convInfosMtx_);
-                                                  pimpl_->convInfos_[conversationId] = std::move(info);
-                                                  pimpl_->saveConvInfos();
-                                              }
+                                              pimpl_->addConvInfo(info);
+                                              pimpl_->needsSyncingCb_({});
                                               pimpl_->sendMsgCb_(contactUriStr, {}, std::move(invite), 0);
                                           }
                                       }
