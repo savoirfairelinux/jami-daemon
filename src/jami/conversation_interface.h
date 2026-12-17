@@ -61,6 +61,11 @@ LIBJAMI_PUBLIC std::string startFeedConversation(const std::string& accountId);
 LIBJAMI_PUBLIC std::string startFeedConversation(const std::string& accountId,
                                                  const std::map<std::string, std::string>& profile,
                                                  bool inviteAllContacts);
+// When auto-inviting contacts, send both current and future invitations silently if requested.
+LIBJAMI_PUBLIC std::string startFeedConversation(const std::string& accountId,
+                                                 const std::map<std::string, std::string>& profile,
+                                                 bool inviteAllContacts,
+                                                 bool silentAutomaticInvites);
 LIBJAMI_PUBLIC void acceptConversationRequest(const std::string& accountId, const std::string& conversationId);
 LIBJAMI_PUBLIC void declineConversationRequest(const std::string& accountId, const std::string& conversationId);
 /**
