@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "1b3b70f7_0db40a7e",
+        "filename": "doc/adr/ADR-015-transport-wide-congestion-control.md",
+        "patchSetId": 5
+      },
+      "lineNbr": 18,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-17T19:38:35Z",
+      "side": 1,
+      "message": "[warning] Line 18: 🟡 Please retain the distinction between shared transport-cc state and the per-video-session controller/bitrate target. `SocketPair` shares the transport state through `BundleContext`, but each `VideoRtpSession` owns its controller and applies its estimate to that session. Removing this boundary can suggest there is one coordinated bitrate budget for the bundle, which the implementation does not provide.",
+      "revId": "db1d18deb95a43e042a26a7c9c020050de28e24c",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
