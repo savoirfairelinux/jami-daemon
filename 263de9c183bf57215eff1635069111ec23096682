@@ -16,6 +16,24 @@
       "message": "[warning] Line 1319: 🟡 When this call changes a previously adaptive stream to non-adaptive (for example after transport-cc is no longer negotiated), `hasShare` remains true. `getTransportCcBandwidthShare()` does not check `adaptive`, so it can still return the old allocation and make the session use transport-cc instead of its fallback until another report happens to clear the flag. Clear `hasShare` when disabling adaptation and/or require `adaptive` in the getter.",
       "revId": "263de9c183bf57215eff1635069111ec23096682",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "06fa6150_e28af884",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 11
+      },
+      "lineNbr": 1319,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-17T20:01:03Z",
+      "side": 1,
+      "message": "Done in PS12. getTransportCcBandwidthShare() now requires the stream to be adaptive as well as part of the latest allocation. New test: TransportCcBundleTest::streamThatStopsAdaptingGetsNoShare (fails without the check).",
+      "parentUuid": "eac22cf3_115bd0d7",
+      "revId": "263de9c183bf57215eff1635069111ec23096682",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
   ]
 }
