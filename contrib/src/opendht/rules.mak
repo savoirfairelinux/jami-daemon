@@ -1,5 +1,5 @@
 # OPENDHT
-OPENDHT_VERSION := 4.4.99
+OPENDHT_VERSION := 4.5.0-rc.5
 OPENDHT_URL := https://github.com/savoirfairelinux/opendht/archive/v$(OPENDHT_VERSION).tar.gz
 
 PKGS += opendht
