@@ -80,7 +80,7 @@ endif
 endif
 
 VPX_CONF := \
-	--as=yasm \
+	--as=auto \
 	--disable-docs \
 	--disable-tools \
 	--disable-examples \
