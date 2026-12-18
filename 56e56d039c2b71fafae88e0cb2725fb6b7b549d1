@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "3bd7f6b3_fbde7841",
+        "filename": "contrib/src/vpx/rules.mak",
+        "patchSetId": 1
+      },
+      "lineNbr": 83,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-18T21:47:37Z",
+      "side": 1,
+      "message": "[warning] Line 83: 🟡 With `BUILD_EXTRA_TOOLS\u003dON` (or the documented extra-tools bootstrap), `extras/tools/bootstrap` still checks only for yasm and builds it even when NASM is installed. `contrib/src/main.mak` then prepends that yasm to PATH, so this configuration continues using the obsolete assembler instead of falling back to NASM. Update the bootstrap check to accept either assembler when NASM is sufficient.",
+      "revId": "56e56d039c2b71fafae88e0cb2725fb6b7b549d1",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
