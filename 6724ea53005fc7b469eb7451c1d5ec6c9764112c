@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "a94270cf_fed04bf3",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 15
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 943
+      },
+      "writtenOn": "2026-12-18T23:16:31Z",
+      "side": 1,
+      "message": "There is an older patch related to permission management for different users. Although this patch appears to be outdated by now, as it was adapted to an older version of Jami and apparently is no longer intended to be merged, I still wanted to mention it here for completeness.\n\nAre there any parts of that patch that might also be relevant here, or that we could or should incorporate into this implementation?\n\nHere is the link: https://review.jami.net/c/jami-daemon/+/30126\n\nOr should we completely ignore and discard the other patch mentioned here, including the parts related to assigning permissions to other users and administrators?",
+      "revId": "6724ea53005fc7b469eb7451c1d5ec6c9764112c",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
