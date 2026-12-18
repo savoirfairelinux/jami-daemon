@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "f539b657_10e58e50",
+        "filename": "src/jamidht/conversation_module.cpp",
+        "patchSetId": 3
+      },
+      "lineNbr": 3686,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-18T18:39:41Z",
+      "side": 1,
+      "message": "[error] Line 3686: 🔴 With cached invitation metadata, `created` remains the invitation receipt time while `createdMs` now describes the persisted conversation creation/acceptance time. These are documented as seconds and milliseconds variants of the same timestamp, so older and newer clients can display or sort the same conversation differently (the new test actually exercises this mismatch). Populate both keys from the same timestamp, or use a distinct key for the acceptance time.",
+      "revId": "d192279149686d305f1e3ab8c0bd852179a3337f",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "33ea49ae_4cb9f2e2",
+        "filename": "src/jamidht/conversation_module.cpp",
+        "patchSetId": 3
+      },
+      "lineNbr": 3687,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-18T18:39:41Z",
+      "side": 1,
+      "message": "[warning] Line 3687: 🟡 This reads `conv-\u003einfo.created`, whereas the uncached path reads `convInfos_`; those can differ even when both are nonzero. For example, `onSyncData` updates `conv-\u003einfo` but can skip `addConvInfo` for an existing conversation from a device, and a throttled clone returns without persisting it. The timestamp then depends on whether invitation metadata is cached and can change after restart. Read the persisted value in both paths, or ensure updates are persisted before exposing them.",
+      "revId": "d192279149686d305f1e3ab8c0bd852179a3337f",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
