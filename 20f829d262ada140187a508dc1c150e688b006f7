@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "77e4518e_828edb87",
+        "filename": "contrib/src/ffmpeg/rules.mak",
+        "patchSetId": 2
+      },
+      "lineNbr": 451,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-20T20:28:12Z",
+      "side": 1,
+      "message": "[error] Line 451: 🔴 The daemon still declares VideoToolbox\u0027s `dynBitrate` capability as `false` in `src/media/video/accel.cpp`. Consequently, `MediaEncoder::setBitrate()` returns before changing the codec context, and `VideoRtpSession` restarts the sender on every bitrate change, so this patch is never used for its intended purpose. Enable the capability when this patched FFmpeg is in use, and update the VideoToolbox test to verify an actual live bitrate change without restarting.",
+      "revId": "20f829d262ada140187a508dc1c150e688b006f7",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "85b0ee8f_1275241b",
+        "filename": "contrib/src/ffmpeg/videotoolbox-dynamic-bitrate.patch",
+        "patchSetId": 2
+      },
+      "lineNbr": 87,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-20T20:28:12Z",
+      "side": 1,
+      "message": "[warning] Line 87: 🟡 If VideoToolbox permanently rejects `DataRateLimits`, `last_max_rate` is never updated, so every subsequent frame retries the same unsupported update and emits another warning. This can flood logs throughout a call while the requested cap remains unapplied. Detect permanent failures and provide a bounded retry/fallback or surface the failure to the caller; apply the same handling to `AverageBitRate`.",
+      "revId": "20f829d262ada140187a508dc1c150e688b006f7",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
