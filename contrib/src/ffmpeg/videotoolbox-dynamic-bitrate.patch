@@ -1,0 +1,110 @@
+Apply bitrate and max rate changes made to the codec context after the
+VideoToolbox session was created, so the bitrate can be adapted without
+reopening the encoder.
+
+diff --git a/libavcodec/videotoolboxenc.c b/libavcodec/videotoolboxenc.c
+index ae56350..1204ce9 100644
+--- a/libavcodec/videotoolboxenc.c
++++ b/libavcodec/videotoolboxenc.c
+@@ -290,6 +290,9 @@ typedef struct VTEncContext {
+     int power_efficient;
+     int max_ref_frames;
+     int spatialaq;
++
++    int64_t last_bit_rate;
++    int64_t last_max_rate;
+ } VTEncContext;
+ 
+ static void vtenc_free_buf_node(BufNode *info)
+@@ -1218,6 +1221,9 @@ static int vtenc_create_encoder(AVCodecContext   *avctx,
+         return AVERROR_EXTERNAL;
+     }
+ 
++    vtctx->last_bit_rate = avctx->bit_rate;
++    vtctx->last_max_rate = avctx->rc_max_rate;
++
+ #if defined (MAC_OS_X_VERSION_10_13) && (MAC_OS_X_VERSION_MAX_ALLOWED >= MAC_OS_X_VERSION_10_13)
+     if (__builtin_available(macOS 10.13, iOS 11.0, *)) {
+         if (vtctx->supported_props) {
+@@ -2546,6 +2552,73 @@ out:
+     return status;
+ }
+ 
++/*
++ * Apply bitrate changes made to the codec context after the session was
++ * created, so that callers can adapt the bitrate without reopening the
++ * encoder (which would force a new keyframe).
++ */
++static void vtenc_update_bitrate(AVCodecContext *avctx)
++{
++    VTEncContext *vtctx = avctx->priv_data;
++    int64_t bit_rate = avctx->bit_rate;
++    int64_t max_rate = avctx->rc_max_rate;
++    OSStatus status;
++
++    if (!vtctx->session || vtctx->constant_bit_rate ||
++        avctx->flags & AV_CODEC_FLAG_QSCALE || avctx->global_quality > 0 ||
++        (vtctx->codec_id != AV_CODEC_ID_H264 && vtctx->codec_id != AV_CODEC_ID_HEVC))
++        return;
++
++    if (bit_rate > 0 && bit_rate != vtctx->last_bit_rate) {
++        SInt32 value = (SInt32)FFMIN(bit_rate, INT32_MAX);
++        CFNumberRef bit_rate_num = CFNumberCreate(kCFAllocatorDefault,
++                                                  kCFNumberSInt32Type,
++                                                  &value);
++        if (bit_rate_num) {
++            status = VTSessionSetProperty(vtctx->session,
++                                          kVTCompressionPropertyKey_AverageBitRate,
++                                          bit_rate_num);
++            CFRelease(bit_rate_num);
++            if (status)
++                av_log(avctx, AV_LOG_WARNING, "Error updating bitrate property: %d\n", (int)status);
++            else
++                vtctx->last_bit_rate = bit_rate;
++        }
++    }
++
++    if (max_rate > 0 && max_rate != vtctx->last_max_rate) {
++        int64_t bytes_per_second_value = max_rate >> 3;
++        int64_t one_second_value = 1;
++        CFNumberRef bytes_per_second = CFNumberCreate(kCFAllocatorDefault,
++                                                      kCFNumberSInt64Type,
++                                                      &bytes_per_second_value);
++        CFNumberRef one_second = CFNumberCreate(kCFAllocatorDefault,
++                                                kCFNumberSInt64Type,
++                                                &one_second_value);
++        CFArrayRef data_rate_limits = NULL;
++
++        if (bytes_per_second && one_second) {
++            const void *nums[2] = { bytes_per_second, one_second };
++            data_rate_limits = CFArrayCreate(kCFAllocatorDefault, nums, 2,
++                                             &kCFTypeArrayCallBacks);
++        }
++        if (data_rate_limits) {
++            status = VTSessionSetProperty(vtctx->session,
++                                          kVTCompressionPropertyKey_DataRateLimits,
++                                          data_rate_limits);
++            if (status)
++                av_log(avctx, AV_LOG_WARNING, "Error updating max bitrate property: %d\n", (int)status);
++            else
++                vtctx->last_max_rate = max_rate;
++            CFRelease(data_rate_limits);
++        }
++        if (bytes_per_second)
++            CFRelease(bytes_per_second);
++        if (one_second)
++            CFRelease(one_second);
++    }
++}
++
+ static av_cold int vtenc_frame(
+     AVCodecContext *avctx,
+     AVPacket       *pkt,
+@@ -2559,6 +2632,7 @@ static av_cold int vtenc_frame(
+     ExtraSEI sei = {0};
+ 
+     if (frame) {
++        vtenc_update_bitrate(avctx);
+         status = vtenc_send_frame(avctx, vtctx, frame);
+ 
+         if (status) {
