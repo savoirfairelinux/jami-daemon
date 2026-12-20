@@ -1194,7 +1194,13 @@ MediaEncoder::initAccel(AVCodecContext* encoderCtx, uint64_t br)
         av_opt_set_int(encoderCtx, "crf", -1, AV_OPT_SEARCH_CHILDREN);
         av_opt_set_int(encoderCtx, "b", static_cast<int64_t>(val), AV_OPT_SEARCH_CHILDREN);
     } else if (accel_->getName() == "videotoolbox"sv) {
-        av_opt_set_int(encoderCtx, "b", static_cast<int64_t>(val), AV_OPT_SEARCH_CHILDREN);
+        // VideoToolbox undershoots its average bitrate: target the full
+        // bitrate and allow short bursts above it, otherwise congestion
+        // control sees the sender as application limited and never ramps up.
+        const auto bitrate = static_cast<int64_t>(br) * 1000;
+        av_opt_set_int(encoderCtx, "b", bitrate, AV_OPT_SEARCH_CHILDREN);
+        av_opt_set_int(encoderCtx, "maxrate", bitrate * 3 / 2, AV_OPT_SEARCH_CHILDREN);
+        av_opt_set_int(encoderCtx, "realtime", 1, AV_OPT_SEARCH_CHILDREN);
     } else if (accel_->getName() == "qsv"sv) {
         // Use Video Conferencing Mode
         av_opt_set_int(encoderCtx, "vcm", 1, AV_OPT_SEARCH_CHILDREN);
