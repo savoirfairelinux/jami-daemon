@@ -56,6 +56,8 @@ constexpr double LOGREG_PARAM_B {-5.};
 constexpr double LOGREG_PARAM_A_HEVC {96};
 constexpr double LOGREG_PARAM_B_HEVC {-5.};
 constexpr int64_t NVENC_CQ {23};
+// Same as x264's default keyint
+constexpr int VIDEOTOOLBOX_GOP_SIZE {250};
 constexpr double VIDEO_CONFERENCE_TARGET_BPP {0.06};
 constexpr int VIDEO_DIMENSION_ALIGNMENT {2};
 constexpr int VIDEO_MIN_WIDTH {160};
@@ -1194,6 +1196,9 @@ MediaEncoder::initAccel(AVCodecContext* encoderCtx, uint64_t br)
         av_opt_set_int(encoderCtx, "crf", -1, AV_OPT_SEARCH_CHILDREN);
         av_opt_set_int(encoderCtx, "b", static_cast<int64_t>(val), AV_OPT_SEARCH_CHILDREN);
     } else if (accel_->getName() == "videotoolbox"sv) {
+        // Keyframes are sent on request (PLI/FIR). FFmpeg's default GOP of
+        // 12 frames would spend most of the bitrate on IDR frames.
+        encoderCtx->gop_size = VIDEOTOOLBOX_GOP_SIZE;
         // VideoToolbox undershoots its average bitrate: target the full
         // bitrate and allow short bursts above it, otherwise congestion
         // control sees the sender as application limited and never ramps up.
