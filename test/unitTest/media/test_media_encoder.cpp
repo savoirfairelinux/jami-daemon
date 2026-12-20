@@ -53,7 +53,7 @@ private:
     void testPassthroughBitrateChangeKeepsStream();
     void testVP8DynamicBitrate();
     void testVP8BitrateKeepsResolution();
-    void testVideoToolboxLiveBitrateAndResizeRequiresRestart();
+    void testVideoToolboxLiveBitrate();
     void testVideoSizeSelection();
     void testSourceSizeChangesWithinEightPixels();
     void testHardwareEncodingResolution();
@@ -66,7 +66,7 @@ private:
     CPPUNIT_TEST(testPassthroughBitrateChangeKeepsStream);
     CPPUNIT_TEST(testVP8DynamicBitrate);
     CPPUNIT_TEST(testVP8BitrateKeepsResolution);
-    CPPUNIT_TEST(testVideoToolboxLiveBitrateAndResizeRequiresRestart);
+    CPPUNIT_TEST(testVideoToolboxLiveBitrate);
     CPPUNIT_TEST(testVideoSizeSelection);
     CPPUNIT_TEST(testSourceSizeChangesWithinEightPixels);
     CPPUNIT_TEST(testHardwareEncodingResolution);
@@ -495,7 +495,7 @@ MediaEncoderTest::testVP8BitrateKeepsResolution()
 }
 
 void
-MediaEncoderTest::testVideoToolboxLiveBitrateAndResizeRequiresRestart()
+MediaEncoderTest::testVideoToolboxLiveBitrate()
 {
 #ifdef ENABLE_HWACCEL
     const constexpr int width = 1280;
@@ -510,7 +510,7 @@ MediaEncoderTest::testVideoToolboxLiveBitrateAndResizeRequiresRestart()
         return;
 
     CPPUNIT_ASSERT_EQUAL(std::string("h264_videotoolbox"), videoToolbox->getCodecName());
-    CPPUNIT_ASSERT(!videoToolbox->dynBitrate());
+    CPPUNIT_ASSERT(videoToolbox->dynBitrate());
 
     if (!std::getenv("JAMI_TEST_HW_ENCODERS") || !avcodec_find_encoder_by_name("h264_videotoolbox"))
         return;
@@ -534,10 +534,13 @@ MediaEncoderTest::testVideoToolboxLiveBitrateAndResizeRequiresRestart()
         if (encoder_->getStream("v", videoIdx).format != AV_PIX_FMT_NV12)
             return;
 
-        CPPUNIT_ASSERT_EQUAL(0, encoder_->setBitrate(constrainedBitrate));
+        CPPUNIT_ASSERT_EQUAL(initialBitrate * 1000, encoder_->getStream("v", videoIdx).bitrate);
+
+        CPPUNIT_ASSERT_EQUAL(1, encoder_->setBitrate(constrainedBitrate));
         CPPUNIT_ASSERT_EQUAL(width, encoder_->getWidth());
         CPPUNIT_ASSERT_EQUAL(height, encoder_->getHeight());
         encodeVideoFrame(*encoder_, videoIdx, width, height, 1);
+        CPPUNIT_ASSERT_EQUAL(constrainedBitrate * 1000, encoder_->getStream("v", videoIdx).bitrate);
     } catch (const MediaEncoderException& e) {
         CPPUNIT_FAIL(e.what());
     }
