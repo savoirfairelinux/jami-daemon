@@ -1,0 +1,55 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "7bc99974_e8c558dd",
+        "filename": "bin/dbus/cx.ring.Ring.ConfigurationManager.xml",
+        "patchSetId": 1
+      },
+      "lineNbr": 1492,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-21T17:29:55Z",
+      "side": 1,
+      "message": "[warning] Line 1492: 🟡 This does not necessarily apply on the next call: concurrent calls share the existing playback stream, so starting another call does not recreate the audio unit. Document that the change takes effect after the audio stream is fully stopped and restarted, or implement the promised behavior; update the matching setter and C++ comments too.",
+      "revId": "ddbbed5be4083d51bea336bea2bf5824e391fd9f",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "dfc20264_f4911b89",
+        "filename": "src/jami/configurationmanager_interface.h",
+        "patchSetId": 1
+      },
+      "lineNbr": 185,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-21T17:29:55Z",
+      "side": 1,
+      "message": "[warning] Line 185: 🟡 The macOS Node.js addon generates its exports from `bin/nodejs/configurationmanager.i`, which does not declare either new method. Node.js clients therefore cannot configure this setting. Add both declarations to the SWIG interface and corresponding TypeScript API.",
+      "revId": "ddbbed5be4083d51bea336bea2bf5824e391fd9f",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "9c102f46_175882b6",
+        "filename": "src/media/audio/coreaudio/osx/corelayer.mm",
+        "patchSetId": 1
+      },
+      "lineNbr": 175,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-21T17:29:55Z",
+      "side": 1,
+      "message": "[error] Line 175: 🔴 This read runs on `audioConfigurationQueueMacOS`, while `setOtherAudioDuckingState()` writes the same non-atomic preference on the caller\u0027s thread. Changing the setting while a stream is starting or restarting therefore causes a C++ data race. Synchronize all accesses to this preference, including serialization, or use a copyable atomic-backed representation.",
+      "revId": "ddbbed5be4083d51bea336bea2bf5824e391fd9f",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
