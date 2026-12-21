@@ -2549,6 +2549,24 @@ Manager::setEchoCancellationState(const std::string& state)
     saveConfig();
 }
 
+std::string
+Manager::getOtherAudioDuckingState() const
+{
+    return std::string(toString(audioPreference.getOtherAudioDucking()));
+}
+
+void
+Manager::setOtherAudioDuckingState(const std::string& state)
+{
+    auto mode = otherAudioDuckingFromString(state);
+    if (!mode) {
+        JAMI_WARNING("[audio] Ignoring unknown other audio ducking mode: {}", state);
+        return;
+    }
+    audioPreference.setOtherAudioDucking(*mode);
+    saveConfig();
+}
+
 bool
 Manager::getVoiceActivityDetectionState() const
 {

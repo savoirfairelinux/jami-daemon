@@ -984,6 +984,18 @@ setEchoCancellationState(const std::string& state)
     jami::Manager::instance().setEchoCancellationState(state);
 }
 
+std::string
+getOtherAudioDuckingState()
+{
+    return jami::Manager::instance().getOtherAudioDuckingState();
+}
+
+void
+setOtherAudioDuckingState(const std::string& state)
+{
+    jami::Manager::instance().setOtherAudioDuckingState(state);
+}
+
 bool
 getVoiceActivityDetectionState()
 {

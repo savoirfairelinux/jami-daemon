@@ -182,6 +182,8 @@ LIBJAMI_PUBLIC std::string getNoiseSuppressState();
 LIBJAMI_PUBLIC void setNoiseSuppressState(const std::string& state);
 LIBJAMI_PUBLIC std::string getEchoCancellationState();
 LIBJAMI_PUBLIC void setEchoCancellationState(const std::string& state);
+LIBJAMI_PUBLIC std::string getOtherAudioDuckingState();
+LIBJAMI_PUBLIC void setOtherAudioDuckingState(const std::string& state);
 LIBJAMI_PUBLIC bool getVoiceActivityDetectionState();
 LIBJAMI_PUBLIC void setVoiceActivityDetectionState(bool state);
 

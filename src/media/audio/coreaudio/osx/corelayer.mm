@@ -19,6 +19,8 @@
 #include "manager.h"
 #include "audiodevice.h"
 
+#include <optional>
+
 namespace jami {
 
 dispatch_queue_t audioConfigurationQueueMacOS() {
@@ -57,6 +59,23 @@ audioFormatFromDescription(const AudioStreamBasicDescription& descr) {
     return AudioFormat {static_cast<unsigned int>(descr.mSampleRate),
                         static_cast<unsigned int>(descr.mChannelsPerFrame),
                         getFormatFromStreamDescription(descr)};
+}
+
+// Maps the preference to the voice-processing unit's configuration for
+// lowering other apps' audio. Normal returns nothing: the property is left
+// unset, which keeps the system default behavior.
+static std::optional<AUVoiceIOOtherAudioDuckingConfiguration>
+otherAudioDuckingConfiguration(OtherAudioDucking mode)
+{
+    switch (mode) {
+    case OtherAudioDucking::Normal:
+        return std::nullopt;
+    case OtherAudioDucking::Light:
+        // Advanced (voice-activity) ducking stays off: with it, macOS first ducks other audio
+        // fully for about 2 s each time the unit starts, then follows speech.
+        return AUVoiceIOOtherAudioDuckingConfiguration {false, kAUVoiceIOOtherAudioDuckingLevelMin};
+    }
+    return std::nullopt;
 }
 
 // AudioLayer implementation.
@@ -150,6 +169,18 @@ CoreLayer::initAudioLayerIO(AudioDeviceType stream)
     if (initError) {
         checkErr(initError);
         return;
+    }
+
+    // Read on every unit creation, so a changed setting applies from the next call.
+    const auto duckingMode = pref_.getOtherAudioDucking();
+    if (auto ducking = otherAudioDuckingConfiguration(duckingMode)) {
+        JAMI_LOG("[audiolayer] Other audio ducking: {}", toString(duckingMode));
+        checkErr(AudioUnitSetProperty(ioUnit_,
+                                      kAUVoiceIOProperty_OtherAudioDuckingConfiguration,
+                                      kAudioUnitScope_Global,
+                                      0,
+                                      &*ducking,
+                                      sizeof(*ducking)));
     }
 
     AudioDeviceID inputDeviceID = 0;

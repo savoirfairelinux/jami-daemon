@@ -342,6 +342,13 @@ public:
 
     void setEchoCancellationState(const std::string& state) { libjami::setEchoCancellationState(state); }
 
+    auto getOtherAudioDuckingState() -> decltype(libjami::getOtherAudioDuckingState())
+    {
+        return libjami::getOtherAudioDuckingState();
+    }
+
+    void setOtherAudioDuckingState(const std::string& state) { libjami::setOtherAudioDuckingState(state); }
+
     auto getVoiceActivityDetectionState() -> decltype(libjami::getVoiceActivityDetectionState())
     {
         return libjami::getVoiceActivityDetectionState();

@@ -20,7 +20,9 @@
 
 #include "config/serializable.h"
 #include "client/jami_signal.h"
+#include <optional>
 #include <string>
+#include <string_view>
 #include <set>
 #include <vector>
 #include <chrono>
@@ -37,6 +39,18 @@ struct pjsip_msg;
 namespace jami {
 
 class AudioLayer;
+
+/**
+ * How much other apps' audio is lowered during calls (macOS only).
+ * Stored and exposed through the API as the strings of toString().
+ */
+enum class OtherAudioDucking {
+    Normal, ///< "normal": the system's default, strong lowering
+    Light,  ///< "light": lowered as little as the system allows
+};
+
+std::string_view toString(OtherAudioDucking mode);
+std::optional<OtherAudioDucking> otherAudioDuckingFromString(std::string_view name);
 
 class Preferences : public Serializable
 {
@@ -236,6 +250,11 @@ public:
 
     void setEchoCancel(const std::string& canceller) { echoCanceller_ = canceller; }
 
+    /** Applied when the audio unit is created, so from the next call. */
+    OtherAudioDucking getOtherAudioDucking() const { return otherAudioDucking_; }
+
+    void setOtherAudioDucking(OtherAudioDucking mode) { otherAudioDucking_ = mode; }
+
 private:
     std::string audioApi_;
 
@@ -268,6 +287,7 @@ private:
     bool agcEnabled_;
     bool vadEnabled_;
     std::string echoCanceller_;
+    OtherAudioDucking otherAudioDucking_;
 
     bool captureMuted_;
     bool playbackMuted_;

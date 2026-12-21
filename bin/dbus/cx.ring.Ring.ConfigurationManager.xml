@@ -1486,6 +1486,24 @@
             </arg>
         </method>
 
+        <method name="getOtherAudioDuckingState" tp:name-for-bindings="getOtherAudioDuckingState">
+            <tp:docstring>
+                How much other apps' audio is lowered during calls (macOS only):
+                "normal" or "light". Applies from the next call.
+            </tp:docstring>
+            <arg type="s" name="state" direction="out">
+            </arg>
+        </method>
+
+        <method name="setOtherAudioDuckingState" tp:name-for-bindings="setOtherAudioDuckingState">
+            <tp:docstring>
+                Set how much other apps' audio is lowered during calls (macOS only).
+                Unknown values are ignored. Applies from the next call.
+            </tp:docstring>
+            <arg type="s" name="state" direction="in">
+            </arg>
+        </method>
+
         <method name="getVoiceActivityDetectionState" tp:name-for-bindings="getVoiceActivityDetectionState">
             <arg type="b" name="state" direction="out">
             </arg>

@@ -573,6 +573,13 @@ public:
     void setEchoCancellationState(const std::string& state);
 
     /**
+     * How much other apps' audio is lowered during calls (macOS only):
+     * "normal" or "light". Applies from the next call.
+     */
+    std::string getOtherAudioDuckingState() const;
+    void setOtherAudioDuckingState(const std::string& state);
+
+    /**
      * Get the voice activity detection engine state from
      * the current audio layer.
      * @return bool The current state of voice activity detection

@@ -63,11 +63,13 @@
 #include "connectivity/sip_utils.h"
 #include <algorithm>
 #include <stdexcept>
+#include <string_view>
 #include "fileutils.h"
 
 namespace jami {
 
 using yaml_utils::parseValue;
+using yaml_utils::parseValueOptional;
 
 constexpr const char* const Preferences::CONFIG_LABEL;
 const char* const Preferences::DFT_ZONE = "North America";
@@ -116,6 +118,7 @@ static constexpr const char* CAPTURE_MUTED_KEY {"captureMuted"};
 static constexpr const char* PLAYBACK_MUTED_KEY {"playbackMuted"};
 static constexpr const char* VAD_KEY {"voiceActivityDetection"};
 static constexpr const char* ECHO_CANCEL_KEY {"echoCancel"};
+static constexpr const char* OTHER_AUDIO_DUCKING_KEY {"otherAudioDucking"};
 
 #ifdef ENABLE_VIDEO
 // video preferences
@@ -316,6 +319,7 @@ AudioPreference::AudioPreference()
 #else
     , echoCanceller_("auto")
 #endif // __linux__
+    , otherAudioDucking_(OtherAudioDucking::Normal)
     , captureMuted_(false)
     , playbackMuted_(false)
 {}
@@ -480,7 +484,30 @@ AudioPreference::serialize(YAML::Emitter& out) const
     out << YAML::Key << VAD_KEY << YAML::Value << vadEnabled_;
     out << YAML::Key << NOISE_REDUCE_KEY << YAML::Value << denoise_;
     out << YAML::Key << ECHO_CANCEL_KEY << YAML::Value << echoCanceller_;
+    out << YAML::Key << OTHER_AUDIO_DUCKING_KEY << YAML::Value << std::string(toString(otherAudioDucking_));
     out << YAML::EndMap;
+}
+
+std::string_view
+toString(OtherAudioDucking mode)
+{
+    switch (mode) {
+    case OtherAudioDucking::Normal:
+        return "normal";
+    case OtherAudioDucking::Light:
+        return "light";
+    }
+    return "normal";
+}
+
+std::optional<OtherAudioDucking>
+otherAudioDuckingFromString(std::string_view name)
+{
+    for (auto mode : {OtherAudioDucking::Normal, OtherAudioDucking::Light}) {
+        if (toString(mode) == name)
+            return mode;
+    }
+    return std::nullopt;
 }
 
 bool
@@ -537,6 +564,11 @@ AudioPreference::unserialize(const YAML::Node& in)
     parseValue(node, AUDIO_PROCESSOR_KEY, audioProcessor_);
     parseValue(node, VAD_KEY, vadEnabled_);
     parseValue(node, ECHO_CANCEL_KEY, echoCanceller_);
+
+    // Optional: absent from configs written before this setting existed.
+    std::string otherAudioDucking;
+    parseValueOptional(node, OTHER_AUDIO_DUCKING_KEY, otherAudioDucking);
+    otherAudioDucking_ = otherAudioDuckingFromString(otherAudioDucking).value_or(OtherAudioDucking::Normal);
 }
 
 #ifdef ENABLE_VIDEO
