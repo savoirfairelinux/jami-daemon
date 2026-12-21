@@ -22,6 +22,30 @@
       },
       "revId": "bc2ad89c287a55440cdaa3a04a6c1bd8806fd8b6",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "f878c95b_dfc7372a",
+        "filename": "doc/adr/ADR-015-support-silent-conversation-invitations.md",
+        "patchSetId": 3
+      },
+      "lineNbr": 11,
+      "author": {
+        "id": 1141
+      },
+      "writtenOn": "2026-12-21T19:05:02Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "44669ede_2fc0df25",
+      "range": {
+        "startLine": 10,
+        "startChar": 0,
+        "endLine": 11,
+        "endChar": 17
+      },
+      "revId": "bc2ad89c287a55440cdaa3a04a6c1bd8806fd8b6",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
   ]
 }
