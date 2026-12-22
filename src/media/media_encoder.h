@@ -158,6 +158,7 @@ private:
     bool isDynPacketLossSupported(AVCodecID codecid);
     void initAccel(AVCodecContext* encoderCtx, uint64_t br);
     std::pair<int, int> targetVideoSize(uint64_t br) const;
+    bool needsResolutionRestart(uint64_t br) const;
     bool applyVideoBitrateTarget(uint64_t br);
 #ifdef ENABLE_VIDEO
     int getHWFrame(const std::shared_ptr<VideoFrame>& input, std::shared_ptr<VideoFrame>& output);

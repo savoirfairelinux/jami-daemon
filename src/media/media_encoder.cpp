@@ -59,6 +59,7 @@ constexpr int64_t NVENC_CQ {23};
 // Same as x264's default keyint
 constexpr int VIDEOTOOLBOX_GOP_SIZE {250};
 constexpr double VIDEO_CONFERENCE_TARGET_BPP {0.06};
+constexpr uint64_t RESOLUTION_DOWNSCALE_BITRATE_TOLERANCE {3};
 constexpr int VIDEO_DIMENSION_ALIGNMENT {2};
 constexpr int VIDEO_MIN_WIDTH {160};
 constexpr int VIDEO_MIN_HEIGHT {90};
@@ -965,7 +966,7 @@ MediaEncoder::setBitrate(uint64_t br)
 
     AVCodecID codecId = encoderCtx->codec_id;
 
-    if (not isDynBitrateSupported(codecId))
+    if (not isDynBitrateSupported(codecId) or needsResolutionRestart(br))
         return 0; // Restart needed
 
     if (videoOpts_.isValid())
@@ -1298,6 +1299,25 @@ MediaEncoder::targetVideoSize(uint64_t br) const
     const auto minWidth = std::min(sourceVideoWidth_, VIDEO_MIN_WIDTH);
     const auto minHeight = std::min(sourceVideoHeight_, VIDEO_MIN_HEIGHT);
     return {minWidth, minHeight};
+}
+
+bool
+MediaEncoder::needsResolutionRestart(uint64_t br) const
+{
+#ifdef ENABLE_HWACCEL
+    if (passthrough_ or not adaptiveResolution_ or not accel_ or accel_->getName() != "videotoolbox"sv)
+        return false;
+
+    const auto targetPixels = [this](uint64_t bitrate) {
+        const auto [width, height] = targetVideoSize(bitrate);
+        return alignVideoDimension(width) * alignVideoDimension(height);
+    };
+    const auto currentPixels = videoOpts_.width * videoOpts_.height;
+    return targetPixels(br) > currentPixels
+           or targetPixels(br * RESOLUTION_DOWNSCALE_BITRATE_TOLERANCE) < currentPixels;
+#else
+    return false;
+#endif
 }
 
 bool

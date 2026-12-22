@@ -501,7 +501,7 @@ MediaEncoderTest::testVideoToolboxLiveBitrate()
     const constexpr int width = 1280;
     const constexpr int height = 720;
     const constexpr int initialBitrate = 2500;
-    const constexpr int constrainedBitrate = 300;
+    const constexpr int constrainedBitrate = 900;
     auto compatibleAccel = video::HardwareAccel::getCompatibleAccel(AV_CODEC_ID_H264, width, height, CODEC_ENCODER);
     auto videoToolbox = std::find_if(compatibleAccel.begin(), compatibleAccel.end(), [](const auto& accel) {
         return accel.getName() == "videotoolbox";
