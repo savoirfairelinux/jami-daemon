@@ -2209,6 +2209,15 @@ SocketPair::writeCallback(const uint8_t* buf, int buf_size)
             setLocalSsrc(*localSsrc);
     }
 
+    std::optional<RtpPacerPacket> pacedPacket;
+    if (!isRTCP && rtpPacingBitrateBps_.load(std::memory_order_relaxed) != 0) {
+        pacedPacket = paceRtpPacket(buf, buf_size);
+        if (!pacedPacket)
+            return packetState_->interrupted ? -EINTR : buf_size;
+        buf = pacedPacket->payload.data();
+        buf_size = static_cast<int>(pacedPacket->payload.size());
+    }
+
     if (!isRTCP && localRtpMidExtId_ && !localRtpMid_.empty()) {
         appendRtpExtension(*localRtpMidExtId_, localRtpMid_);
     }
@@ -2282,15 +2291,6 @@ SocketPair::writeCallback(const uint8_t* buf, int buf_size)
         encryptedPacket.assign(srtpContext_->encryptbuf, srtpContext_->encryptbuf + encryptedSize);
         buf = encryptedPacket.data();
         buf_size = encryptedSize;
-    }
-
-    std::optional<RtpPacerPacket> pacedPacket;
-    if (!isRTCP && rtpPacingBitrateBps_.load(std::memory_order_relaxed) != 0) {
-        pacedPacket = paceRtpPacket(buf, buf_size);
-        if (!pacedPacket)
-            return packetState_->interrupted ? -EINTR : buf_size;
-        buf = pacedPacket->payload.data();
-        buf_size = static_cast<int>(pacedPacket->payload.size());
     }
 
     // Record the send before writing: feedback for it can be parsed on another thread as soon as it is sent.
