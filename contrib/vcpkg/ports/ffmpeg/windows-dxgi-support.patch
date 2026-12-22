@@ -674,7 +674,7 @@ new file mode 100644
 index 0000000..977a7c9
 --- /dev/null
 +++ b/libavdevice/windows_capture.cpp
-@@ -0,0 +1,184 @@
+@@ -0,0 +1,223 @@
 +/*
 + * This file is part of FFmpeg.
 + *
@@ -702,6 +702,9 @@ index 0000000..977a7c9
 +#include "dxgigrab.h"
 +
 +#include <d3d11.h>
++
++#include <algorithm>
++#include <cstring>
 +
 +using namespace winrt;
 +using namespace Windows;
@@ -737,7 +740,6 @@ index 0000000..977a7c9
 +        2,
 +        m_DeviceSize);
 +    m_session = m_framePool.CreateCaptureSession(m_item);
-+    auto sup = m_session.IsSupported();
 +}
 +
 +// Start sending capture frames
@@ -749,24 +751,38 @@ index 0000000..977a7c9
 +    m_session.StartCapture();
 +}
 +
-+// Process captured frames
++// Release every capture resource. Safe to call more than once: it is
++// called both by dxgigrab_read_close() and by the destructor.
 +void
 +WindowsCapture::Close()
 +{
 +    std::lock_guard lk(mtx_);
 +    running_ = false;
-+    if (texture) {
-+        texture->Release();
++    m_stagingTexture = nullptr;
++    try {
++        if (m_session) {
++            m_session.Close();
++        }
++        if (m_framePool) {
++            m_framePool.Close();
++        }
++        if (m_d3dContext) {
++            m_d3dContext->ClearState();
++            m_d3dContext->Flush();
++        }
++    } catch (...) {
++        // Never let an exception escape into FFmpeg's C code.
 +    }
-+    m_framePool.Close();
-+    m_session.Close();
-+    m_d3dContext->ClearState();
-+    m_d3dContext->Flush();
-+    m_d3dDevice->Release();
 +
-+    texture = nullptr;
-+    m_framePool = nullptr;
++    // These are reference-counted smart pointers: dropping them releases the
++    // references we own. Never call Release() on them directly, as this would
++    // over-release the D3D device and make the driver tear it down while the
++    // capture framework still uses it.
 +    m_session = nullptr;
++    m_framePool = nullptr;
++    m_d3dContext = nullptr;
++    m_d3dDevice = nullptr;
++    m_device = nullptr;
 +    m_item = nullptr;
 +}
 +
@@ -774,88 +790,111 @@ index 0000000..977a7c9
 +WindowsCapture::checkNewFrameArrived()
 +{
 +    std::lock_guard lk(mtx_);
-+    if (!running_)
-+        return false;
-+    auto shouldResize = false;
++    return acquireFrame();
++}
 +
-+    auto frame = m_framePool.TryGetNextFrame();
-+    if (!frame)
-+        return false;
-+
-+    auto frameSurface = GetDXGIInterfaceFromObject<ID3D11Texture2D>(frame.Surface());
-+
-+    D3D11_TEXTURE2D_DESC desc;
-+    frameSurface->GetDesc(&desc);
-+    auto frameContentSize = frame.ContentSize();
-+    if (desc.Width <= 0 || desc.Height <= 0)
++// Must be called with mtx_ held.
++bool
++WindowsCapture::acquireFrame()
++{
++    if (!running_ || !m_framePool || !m_d3dDevice || !m_d3dContext)
 +        return false;
 +
-+    shouldResize = frameContentSize.Width != m_DeviceSize.Width || frameContentSize.Height != m_DeviceSize.Height;
++    try {
++        auto frame = m_framePool.TryGetNextFrame();
++        if (!frame)
++            return false;
 +
-+    if (shouldResize) {
-+        m_DeviceSize.Width = frameContentSize.Width;
-+        m_DeviceSize.Height = frameContentSize.Height;
-+        m_framePool.Recreate(m_device, DirectXPixelFormat::R8G8B8A8UIntNormalized, 2, m_DeviceSize);
++        auto frameSurface = GetDXGIInterfaceFromObject<ID3D11Texture2D>(frame.Surface());
++
++        D3D11_TEXTURE2D_DESC desc;
++        frameSurface->GetDesc(&desc);
++        auto frameContentSize = frame.ContentSize();
++        if (desc.Width == 0 || desc.Height == 0)
++            return false;
++
++        if (frameContentSize.Width != m_DeviceSize.Width || frameContentSize.Height != m_DeviceSize.Height) {
++            m_DeviceSize.Width = frameContentSize.Width;
++            m_DeviceSize.Height = frameContentSize.Height;
++            frame.Close();
++            m_framePool.Recreate(m_device, DirectXPixelFormat::R8G8B8A8UIntNormalized, 2, m_DeviceSize);
++            return false;
++        }
++
++        // Reuse the staging texture as long as the frame layout is unchanged
++        // instead of allocating (and freeing) a GPU resource for every frame.
++        if (m_stagingTexture) {
++            D3D11_TEXTURE2D_DESC stagingDesc;
++            m_stagingTexture->GetDesc(&stagingDesc);
++            if (stagingDesc.Width != desc.Width || stagingDesc.Height != desc.Height
++                || stagingDesc.Format != desc.Format)
++                m_stagingTexture = nullptr;
++        }
++        if (!m_stagingTexture) {
++            D3D11_TEXTURE2D_DESC texDesc = {};
++            texDesc.Width = desc.Width;
++            texDesc.Height = desc.Height;
++            texDesc.MipLevels = 1;
++            texDesc.ArraySize = 1;
++            texDesc.Format = desc.Format;
++            texDesc.SampleDesc.Count = 1;
++            texDesc.SampleDesc.Quality = 0;
++            texDesc.Usage = D3D11_USAGE_STAGING;
++            texDesc.BindFlags = 0;
++            texDesc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
++            texDesc.MiscFlags = 0;
++
++            if (FAILED(m_d3dDevice->CreateTexture2D(&texDesc, nullptr, m_stagingTexture.put()))) {
++                m_stagingTexture = nullptr;
++                return false;
++            }
++        }
++
++        // copy the texture to a staging resource
++        m_d3dContext->CopyResource(m_stagingTexture.get(), frameSurface.get());
++        frame.Close();
++        return true;
++    } catch (...) {
++        // Device lost/removed or capture item closed: stop capturing rather
++        // than propagating the exception through FFmpeg's C code.
++        running_ = false;
++        m_stagingTexture = nullptr;
 +        return false;
 +    }
-+
-+    texDesc.Width = desc.Width;
-+    texDesc.Height = desc.Height;
-+    texDesc.MipLevels = desc.MipLevels;
-+    texDesc.ArraySize = desc.ArraySize;
-+    texDesc.Format = desc.Format;
-+    texDesc.SampleDesc = desc.SampleDesc;
-+    texDesc.Usage = D3D11_USAGE_STAGING;
-+    texDesc.BindFlags = 0;
-+    texDesc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-+    texDesc.MiscFlags = 0;
-+
-+    m_d3dDevice->CreateTexture2D(&texDesc, nullptr, &texture);
-+
-+    // copy the texture to a staging resource
-+    m_d3dContext->CopyResource(texture, frameSurface.get());
-+
-+    return true;
 +}
 +
 +int
 +WindowsCapture::GetPkt(AVPacket *pkt)
 +{
-+    if (!checkNewFrameArrived() || !running_ || !texture)
-+        return 0;
 +    std::lock_guard lk(mtx_);
++    if (!acquireFrame() || !m_stagingTexture)
++        return 0;
 +
 +    // now, map the staging resource TO CPU
 +    D3D11_MAPPED_SUBRESOURCE mapInfo;
-+    m_d3dContext->Map(
-+        texture,
-+        0,
-+        D3D11_MAP_READ,
-+        0,
-+        &mapInfo);
++    if (FAILED(m_d3dContext->Map(m_stagingTexture.get(), 0, D3D11_MAP_READ, 0, &mapInfo)))
++        return 0;
 +
-+    m_d3dContext->Unmap(texture, 0);
++    D3D11_TEXTURE2D_DESC desc;
++    m_stagingTexture->GetDesc(&desc);
++    const size_t dstStride = static_cast<size_t>(m_DeviceSize.Width) * 4;
++    const size_t rowSize = static_cast<size_t>(std::min<UINT>(desc.Width, m_DeviceSize.Width)) * 4;
++    const size_t rows = std::min<UINT>(desc.Height, m_DeviceSize.Height);
 +
-+    auto ret = av_new_packet(pkt, mapInfo.DepthPitch);
++    auto ret = av_new_packet(pkt, static_cast<int>(dstStride * m_DeviceSize.Height));
 +    if (ret < 0) {
-+        if (mapInfo.DepthPitch) {
-+            av_packet_unref(pkt);
-+        }
-+        texture->Release();
-+        texture = nullptr;
++        m_d3dContext->Unmap(m_stagingTexture.get(), 0);
 +        return ret;
 +    }
++    if (rowSize != dstStride || rows != static_cast<size_t>(m_DeviceSize.Height))
++        memset(pkt->data, 0, pkt->size);
 +
-+    auto idx = 0;
-+    for (auto y = 0; y < m_DeviceSize.Height; y++) {
-+        for (auto x = 0; x < m_DeviceSize.Width * 4; x++) {
-+            pkt->data[idx] = static_cast<uint8_t*>(mapInfo.pData)[y * mapInfo.RowPitch + x];
-+            idx++;
-+        }
-+    }
++    // Copy while the resource is still mapped: pData is invalid after Unmap.
++    auto* src = static_cast<const uint8_t*>(mapInfo.pData);
++    for (size_t y = 0; y < rows; y++)
++        memcpy(pkt->data + y * dstStride, src + y * mapInfo.RowPitch, rowSize);
 +
-+    texture->Release();
-+    texture = nullptr;
++    m_d3dContext->Unmap(m_stagingTexture.get(), 0);
 +
 +    return 0;
 +}
@@ -864,7 +903,7 @@ new file mode 100644
 index 0000000..3e9269e
 --- /dev/null
 +++ b/libavdevice/windows_capture.h
-@@ -0,0 +1,82 @@
+@@ -0,0 +1,83 @@
 +/*
 + * This file is part of FFmpeg.
 + *
@@ -941,9 +980,10 @@ index 0000000..3e9269e
 +    winrt::com_ptr<ID3D11Device> m_d3dDevice{nullptr};
 +    winrt::com_ptr<ID3D11DeviceContext> m_d3dContext {nullptr};
 +
-+    D3D11_TEXTURE2D_DESC texDesc;
-+    ID3D11Texture2D *texture {nullptr};
++    winrt::com_ptr<ID3D11Texture2D> m_stagingTexture {nullptr};
++
++    bool acquireFrame();
 +
 +    std::mutex mtx_;
-+    bool running_;
++    bool running_ {false};
 +};
