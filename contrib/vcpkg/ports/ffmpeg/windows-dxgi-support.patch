@@ -173,10 +173,10 @@ index 0000000..62c9b08
 +}
 diff --git a/libavdevice/dxgigrab.cpp b/libavdevice/dxgigrab.cpp
 new file mode 100644
-index 0000000..9774e72
+index 0000000..e709049
 --- /dev/null
 +++ b/libavdevice/dxgigrab.cpp
-@@ -0,0 +1,233 @@
+@@ -0,0 +1,267 @@
 +/*
 + * DXGI video grab interface
 + *
@@ -274,7 +274,13 @@ index 0000000..9774e72
 +                   "This device does not support partial screen sharing.\n");
 +            return AVERROR_PATCHWELCOME;
 +        }
-+        monitorData.desiredId = std::stoi(display_number);
++        try {
++            monitorData.desiredId = std::stoi(display_number);
++        } catch (...) {
++            av_freep(&display_number);
++            av_log(s1, AV_LOG_ERROR, "Invalid screen number in '%s'.\n", s1->url);
++            return AVERROR_EXTERNAL;
++        }
 +        av_freep(&display_number);
 +        try {
 +            LPARAM lParam = reinterpret_cast<LPARAM>(&monitorData);
@@ -306,15 +312,17 @@ index 0000000..9774e72
 +
 +    std::lock_guard lk(x_internal->mtx);
 +    if (openWindow) {
-+        auto d3dDevice = CreateD3DDevice();
-+        auto dxgiDevice = d3dDevice.as<IDXGIDevice>();
-+        auto m_device = CreateDirect3DDevice(dxgiDevice.get());
-+
-+        auto activation_factory = winrt::get_activation_factory<winrt::Windows::Graphics::Capture::GraphicsCaptureItem>();
-+        auto interop_factory = activation_factory.as<IGraphicsCaptureItemInterop>();
++        winrt::Windows::Graphics::DirectX::Direct3D11::IDirect3DDevice m_device { nullptr };
++        winrt::com_ptr<IGraphicsCaptureItemInterop> interop_factory;
 +        winrt::Windows::Graphics::Capture::GraphicsCaptureItem windowItem = { nullptr };
 +
 +        try {
++            auto d3dDevice = CreateD3DDevice();
++            auto dxgiDevice = d3dDevice.as<IDXGIDevice>();
++            m_device = CreateDirect3DDevice(dxgiDevice.get());
++
++            auto activation_factory = winrt::get_activation_factory<winrt::Windows::Graphics::Capture::GraphicsCaptureItem>();
++            interop_factory = activation_factory.as<IGraphicsCaptureItemInterop>();
 +            if (s->hwnd) {
 +                winrt::check_hresult(interop_factory
 +                    ->CreateForWindow(s->hwnd, // we should have create for display too
@@ -327,7 +335,7 @@ index 0000000..9774e72
 +                                    reinterpret_cast<void**>(winrt::put_abi(windowItem))));
 +            }
 +        }  catch (winrt::hresult_error &err) {
-+            av_log(s, AV_LOG_ERROR, "CreateForWindow failed: %s\n", err.message().c_str());
++            av_log(s, AV_LOG_ERROR, "CreateForWindow failed: %s\n", winrt::to_string(err.message()).c_str());
 +            return AVERROR_EXTERNAL;
 +        } catch (...) {
 +            av_log(s, AV_LOG_ERROR, "CreateForWindow failed\n");
@@ -335,11 +343,26 @@ index 0000000..9774e72
 +        }
 +        av_log(s, AV_LOG_ERROR, "CreateForWindow success\n");
 +
-+        x_internal->m_capture.reset(new WindowsCapture(m_device, windowItem, monitorData));
-+        x_internal->m_capture->StartCapture();
++        try {
++            x_internal->m_capture.reset(new WindowsCapture(m_device, windowItem, monitorData));
++            x_internal->m_capture->StartCapture();
++        } catch (winrt::hresult_error &err) {
++            x_internal->m_capture.reset();
++            av_log(s, AV_LOG_ERROR, "Unable to start capture: %s\n", winrt::to_string(err.message()).c_str());
++            return AVERROR_EXTERNAL;
++        } catch (...) {
++            x_internal->m_capture.reset();
++            av_log(s, AV_LOG_ERROR, "Unable to start capture\n");
++            return AVERROR_EXTERNAL;
++        }
 +        x_internal->m_capture->checkNewFrameArrived();
 +        x_internal->m_capture->window = handle;
 +        x_internal->windowHandle = handle;
++    }
++
++    if (!x_internal->m_capture) {
++        av_log(s, AV_LOG_ERROR, "Capture is not initialized\n");
++        return AVERROR_EXTERNAL;
 +    }
 +
 +    s->time_base   = av_inv_q(s->framerate);
@@ -377,6 +400,8 @@ index 0000000..9774e72
 +{
 +    struct dxgigrab *s = static_cast<dxgigrab*>(s1->priv_data);
 +    struct dxgigrab_internal *x_internal = static_cast<dxgigrab_internal*>(s->internal_struct);
++    if (!x_internal)
++        return AVERROR_EXTERNAL;
 +    std::lock_guard lk(x_internal->mtx);
 +    int ret = 0;
 +    int64_t pts = av_gettime();
@@ -402,11 +427,20 @@ index 0000000..9774e72
 +{
 +    struct dxgigrab* s = static_cast<dxgigrab*>(s1->priv_data);
 +    struct dxgigrab_internal* x_internal = static_cast<dxgigrab_internal*>(s->internal_struct);
-+    std::lock_guard lk(x_internal->mtx);
++    if (!x_internal)
++        return 0;
 +
-+    if (!x_internal->m_capture)
-+        return 0; // If m_capture not available, no need to close it
-+    x_internal->m_capture->Close();
++    {
++        std::lock_guard lk(x_internal->mtx);
++        if (x_internal->m_capture) {
++            x_internal->m_capture->Close();
++            x_internal->m_capture.reset();
++        }
++    }
++    // priv_data is freed by avformat after read_close, so release the
++    // capture state here instead of leaking it on every restart.
++    delete x_internal;
++    s->internal_struct = nullptr;
 +
 +    return 0;
 +}
@@ -501,10 +535,10 @@ index 0000000..92cad7d
 +#endif /* AVDEVICE_DXGI_H */
 diff --git a/libavdevice/dxgigrab_c.c b/libavdevice/dxgigrab_c.c
 new file mode 100644
-index 0000000..6dc3a58
+index 0000000..d61d8dd
 --- /dev/null
 +++ b/libavdevice/dxgigrab_c.c
-@@ -0,0 +1,59 @@
+@@ -0,0 +1,60 @@
 +/*
 + * DXGI video grab interface
 + *
@@ -563,10 +597,11 @@ index 0000000..6dc3a58
 +    .read_header    = dxgigrab_read_header,
 +    .read_packet    = dxgigrab_read_packet,
 +    .read_close     = dxgigrab_read_close,
++    .flags_internal = FF_INFMT_FLAG_INIT_CLEANUP,
 +};
 diff --git a/libavdevice/dxgigrab_c.h b/libavdevice/dxgigrab_c.h
 new file mode 100644
-index 0000000..d624ca0
+index 0000000..94ff1dc
 --- /dev/null
 +++ b/libavdevice/dxgigrab_c.h
 @@ -0,0 +1,99 @@
@@ -671,10 +706,10 @@ index 0000000..d624ca0
 +#endif /* AVDEVICE_DXGI_C_H */
 diff --git a/libavdevice/windows_capture.cpp b/libavdevice/windows_capture.cpp
 new file mode 100644
-index 0000000..977a7c9
+index 0000000..2f2c07c
 --- /dev/null
 +++ b/libavdevice/windows_capture.cpp
-@@ -0,0 +1,184 @@
+@@ -0,0 +1,233 @@
 +/*
 + * This file is part of FFmpeg.
 + *
@@ -702,6 +737,10 @@ index 0000000..977a7c9
 +#include "dxgigrab.h"
 +
 +#include <d3d11.h>
++
++#include <algorithm>
++#include <climits>
++#include <cstring>
 +
 +using namespace winrt;
 +using namespace Windows;
@@ -737,7 +776,12 @@ index 0000000..977a7c9
 +        2,
 +        m_DeviceSize);
 +    m_session = m_framePool.CreateCaptureSession(m_item);
-+    auto sup = m_session.IsSupported();
++}
++
++WindowsCapture::~WindowsCapture()
++{
++    std::lock_guard lk(mtx_);
++    CloseLocked();
 +}
 +
 +// Start sending capture frames
@@ -745,38 +789,71 @@ index 0000000..977a7c9
 +WindowsCapture::StartCapture()
 +{
 +    std::lock_guard lk(mtx_);
++    if (closed_)
++        return;
 +    running_ = true;
 +    m_session.StartCapture();
 +}
 +
-+// Process captured frames
 +void
 +WindowsCapture::Close()
 +{
 +    std::lock_guard lk(mtx_);
++    CloseLocked();
++}
++
++// Release every D3D/WinRT resource exactly once. The D3D device is owned by
++// com_ptr/IDirect3DDevice references, so it must never be released manually:
++// over-releasing it frees the device while the driver still uses it.
++void
++WindowsCapture::CloseLocked() noexcept
++{
++    if (closed_)
++        return;
++    closed_ = true;
 +    running_ = false;
-+    if (texture) {
-+        texture->Release();
-+    }
-+    m_framePool.Close();
-+    m_session.Close();
-+    m_d3dContext->ClearState();
-+    m_d3dContext->Flush();
-+    m_d3dDevice->Release();
 +
 +    texture = nullptr;
-+    m_framePool = nullptr;
++    try {
++        if (m_session)
++            m_session.Close();
++    } catch (...) {
++    }
++    try {
++        if (m_framePool)
++            m_framePool.Close();
++    } catch (...) {
++    }
++    if (m_d3dContext) {
++        m_d3dContext->ClearState();
++        m_d3dContext->Flush();
++    }
++
 +    m_session = nullptr;
++    m_framePool = nullptr;
 +    m_item = nullptr;
++    m_d3dContext = nullptr;
++    m_d3dDevice = nullptr;
++    m_device = nullptr;
 +}
 +
 +bool
 +WindowsCapture::checkNewFrameArrived()
 +{
 +    std::lock_guard lk(mtx_);
-+    if (!running_)
++    try {
++        return checkNewFrameArrivedLocked();
++    } catch (...) {
++        // WinRT errors (e.g. device removed) must not cross the C demuxer API.
 +        return false;
-+    auto shouldResize = false;
++    }
++}
++
++bool
++WindowsCapture::checkNewFrameArrivedLocked()
++{
++    if (!running_ || !m_framePool)
++        return false;
 +
 +    auto frame = m_framePool.TryGetNextFrame();
 +    if (!frame)
@@ -787,33 +864,42 @@ index 0000000..977a7c9
 +    D3D11_TEXTURE2D_DESC desc;
 +    frameSurface->GetDesc(&desc);
 +    auto frameContentSize = frame.ContentSize();
-+    if (desc.Width <= 0 || desc.Height <= 0)
++    if (desc.Width == 0 || desc.Height == 0)
 +        return false;
 +
-+    shouldResize = frameContentSize.Width != m_DeviceSize.Width || frameContentSize.Height != m_DeviceSize.Height;
-+
-+    if (shouldResize) {
++    if (frameContentSize.Width != m_DeviceSize.Width || frameContentSize.Height != m_DeviceSize.Height) {
 +        m_DeviceSize.Width = frameContentSize.Width;
 +        m_DeviceSize.Height = frameContentSize.Height;
++        texture = nullptr;
 +        m_framePool.Recreate(m_device, DirectXPixelFormat::R8G8B8A8UIntNormalized, 2, m_DeviceSize);
 +        return false;
 +    }
 +
-+    texDesc.Width = desc.Width;
-+    texDesc.Height = desc.Height;
-+    texDesc.MipLevels = desc.MipLevels;
-+    texDesc.ArraySize = desc.ArraySize;
-+    texDesc.Format = desc.Format;
-+    texDesc.SampleDesc = desc.SampleDesc;
-+    texDesc.Usage = D3D11_USAGE_STAGING;
-+    texDesc.BindFlags = 0;
-+    texDesc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-+    texDesc.MiscFlags = 0;
++    // Reuse the staging texture across frames: allocating one per frame
++    // exhausts video memory and stresses the driver's deallocation path.
++    if (!texture || texDesc.Width != desc.Width || texDesc.Height != desc.Height
++        || texDesc.Format != desc.Format || texDesc.MipLevels != desc.MipLevels
++        || texDesc.ArraySize != desc.ArraySize) {
++        texture = nullptr;
++        texDesc.Width = desc.Width;
++        texDesc.Height = desc.Height;
++        texDesc.MipLevels = desc.MipLevels;
++        texDesc.ArraySize = desc.ArraySize;
++        texDesc.Format = desc.Format;
++        texDesc.SampleDesc = desc.SampleDesc;
++        texDesc.Usage = D3D11_USAGE_STAGING;
++        texDesc.BindFlags = 0;
++        texDesc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
++        texDesc.MiscFlags = 0;
 +
-+    m_d3dDevice->CreateTexture2D(&texDesc, nullptr, &texture);
++        if (FAILED(m_d3dDevice->CreateTexture2D(&texDesc, nullptr, texture.put()))) {
++            texture = nullptr;
++            return false;
++        }
++    }
 +
 +    // copy the texture to a staging resource
-+    m_d3dContext->CopyResource(texture, frameSurface.get());
++    m_d3dContext->CopyResource(texture.get(), frameSurface.get());
 +
 +    return true;
 +}
@@ -821,50 +907,48 @@ index 0000000..977a7c9
 +int
 +WindowsCapture::GetPkt(AVPacket *pkt)
 +{
-+    if (!checkNewFrameArrived() || !running_ || !texture)
-+        return 0;
 +    std::lock_guard lk(mtx_);
++    try {
++        if (!checkNewFrameArrivedLocked() || !running_ || !texture)
++            return 0;
++    } catch (...) {
++        return AVERROR_EXTERNAL;
++    }
 +
 +    // now, map the staging resource TO CPU
-+    D3D11_MAPPED_SUBRESOURCE mapInfo;
-+    m_d3dContext->Map(
-+        texture,
-+        0,
-+        D3D11_MAP_READ,
-+        0,
-+        &mapInfo);
++    D3D11_MAPPED_SUBRESOURCE mapInfo {};
++    if (FAILED(m_d3dContext->Map(texture.get(), 0, D3D11_MAP_READ, 0, &mapInfo)) || !mapInfo.pData)
++        return AVERROR_EXTERNAL;
 +
-+    m_d3dContext->Unmap(texture, 0);
++    auto width = std::min<size_t>(texDesc.Width, static_cast<size_t>(std::max(m_DeviceSize.Width, 0)));
++    auto height = std::min<size_t>(texDesc.Height, static_cast<size_t>(std::max(m_DeviceSize.Height, 0)));
++    auto rowSize = width * 4;
++    if (rowSize > mapInfo.RowPitch || rowSize * height > INT_MAX) {
++        m_d3dContext->Unmap(texture.get(), 0);
++        return AVERROR_EXTERNAL;
++    }
 +
-+    auto ret = av_new_packet(pkt, mapInfo.DepthPitch);
++    auto ret = av_new_packet(pkt, static_cast<int>(rowSize * height));
 +    if (ret < 0) {
-+        if (mapInfo.DepthPitch) {
-+            av_packet_unref(pkt);
-+        }
-+        texture->Release();
-+        texture = nullptr;
++        m_d3dContext->Unmap(texture.get(), 0);
 +        return ret;
 +    }
 +
-+    auto idx = 0;
-+    for (auto y = 0; y < m_DeviceSize.Height; y++) {
-+        for (auto x = 0; x < m_DeviceSize.Width * 4; x++) {
-+            pkt->data[idx] = static_cast<uint8_t*>(mapInfo.pData)[y * mapInfo.RowPitch + x];
-+            idx++;
-+        }
-+    }
++    // Copy while the resource is still mapped.
++    auto src = static_cast<const uint8_t*>(mapInfo.pData);
++    for (size_t y = 0; y < height; y++)
++        memcpy(pkt->data + y * rowSize, src + y * mapInfo.RowPitch, rowSize);
 +
-+    texture->Release();
-+    texture = nullptr;
++    m_d3dContext->Unmap(texture.get(), 0);
 +
 +    return 0;
 +}
 diff --git a/libavdevice/windows_capture.h b/libavdevice/windows_capture.h
 new file mode 100644
-index 0000000..3e9269e
+index 0000000..14064fc
 --- /dev/null
 +++ b/libavdevice/windows_capture.h
-@@ -0,0 +1,82 @@
+@@ -0,0 +1,86 @@
 +/*
 + * This file is part of FFmpeg.
 + *
@@ -919,7 +1003,7 @@ index 0000000..3e9269e
 +        winrt::Windows::Graphics::DirectX::Direct3D11::IDirect3DDevice const& device,
 +        winrt::Windows::Graphics::Capture::GraphicsCaptureItem const& item,
 +        MonitorData& monitorData);
-+    ~WindowsCapture() { Close(); }
++    ~WindowsCapture();
 +
 +    void StartCapture();
 +
@@ -933,6 +1017,9 @@ index 0000000..3e9269e
 +    std::pair<bool, RECT> screen;
 +
 +private:
++    bool checkNewFrameArrivedLocked();
++    void CloseLocked() noexcept;
++
 +    winrt::Windows::Graphics::Capture::GraphicsCaptureItem m_item{ nullptr };
 +    winrt::Windows::Graphics::Capture::Direct3D11CaptureFramePool m_framePool{ nullptr };
 +    winrt::Windows::Graphics::Capture::GraphicsCaptureSession m_session{ nullptr };
@@ -941,9 +1028,10 @@ index 0000000..3e9269e
 +    winrt::com_ptr<ID3D11Device> m_d3dDevice{nullptr};
 +    winrt::com_ptr<ID3D11DeviceContext> m_d3dContext {nullptr};
 +
-+    D3D11_TEXTURE2D_DESC texDesc;
-+    ID3D11Texture2D *texture {nullptr};
++    D3D11_TEXTURE2D_DESC texDesc {};
++    winrt::com_ptr<ID3D11Texture2D> texture {nullptr};
 +
 +    std::mutex mtx_;
-+    bool running_;
++    bool running_ {false};
++    bool closed_ {false};
 +};
