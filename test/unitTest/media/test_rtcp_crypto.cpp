@@ -316,6 +316,17 @@ RtcpCryptoTest::transportCcFeedbackPreservesUnreportedPackets()
                                  second->packets[i].status == TransportCcPacketStatus::NotReceived);
         }
         CPPUNIT_ASSERT(socketPair.createRtcpTransportCcFeedback(1, 0x11223344).empty());
+
+        const auto newSequence = static_cast<uint16_t>(baseSequence + tailOffset + 3);
+        for (const auto reportedOffset : {1, 2})
+            receivePacket(static_cast<uint16_t>(baseSequence + reportedOffset));
+        CPPUNIT_ASSERT(socketPair.createRtcpTransportCcFeedback(1, 0x11223344).empty());
+        receivePacket(newSequence);
+        const auto thirdPacket = socketPair.createRtcpTransportCcFeedback(1, 0x11223344);
+        const auto third = parseTransportCcFeedbackPacket(thirdPacket.data(), thirdPacket.size());
+        CPPUNIT_ASSERT(third);
+        CPPUNIT_ASSERT_EQUAL(newSequence, third->baseSequenceNumber);
+        CPPUNIT_ASSERT_EQUAL(size_t(1), third->packets.size());
     }
 }
 

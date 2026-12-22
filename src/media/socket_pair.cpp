@@ -556,6 +556,7 @@ struct SocketPair::TransportCcState
     uint16_t nextSequenceNumber {};
     uint8_t feedbackPacketCount {};
     std::optional<int64_t> latestReceivedSequence {};
+    std::optional<int64_t> nextSequenceToReport {};
     std::vector<ReceivedPacket> receivedPackets {};
     std::vector<SentPacket> sentPackets {};
     // Newest feedback reference time, extended past the 24-bit wrap.
@@ -1583,6 +1584,8 @@ SocketPair::recordTransportCcReceive(const std::shared_ptr<PacketState>& packetS
     // the retained tail is not mistaken for a packet from the next wrap.
     const auto latest = state->latestReceivedSequence.value_or(*sequenceNumber);
     const auto extendedSequence = latest + static_cast<int16_t>(*sequenceNumber - static_cast<uint16_t>(latest));
+    if (state->nextSequenceToReport && extendedSequence < *state->nextSequenceToReport)
+        return;
     if (std::any_of(state->receivedPackets.begin(),
                     state->receivedPackets.end(),
                     [extendedSequence](const auto& packet) { return packet.sequenceNumber == extendedSequence; })) {
@@ -1695,6 +1698,7 @@ SocketPair::createRtcpTransportCcFeedback(uint32_t senderSsrc, uint32_t mediaSsr
     }
 
     receivedPackets.erase(receivedPackets.begin(), receivedPacket);
+    state->nextSequenceToReport = expectedSequenceNumber;
     ++state->feedbackPacketCount;
     return packet;
 }
