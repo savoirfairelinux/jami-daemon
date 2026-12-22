@@ -76,7 +76,9 @@ std::unique_ptr<pj_pool_t, std::function<void(pj_pool_t*)>>
 makePool(const char* name)
 {
     return {pj_pool_create(&Manager::instance().sipVoIPLink().getCachingPool()->factory, name, 4096, 4096, nullptr),
-            [](pj_pool_t* pool) { pj_pool_release(pool); }};
+            [](pj_pool_t* pool) {
+                pj_pool_release(pool);
+            }};
 }
 
 pjmedia_sdp_session*
@@ -262,6 +264,8 @@ SrtpHybridSdpTest::bundleUsesNegotiatedTagDtlsParameters()
         CPPUNIT_ASSERT(sdp.startNegotiation());
         const auto slots = sdp.getMediaSlots();
         CPPUNIT_ASSERT_EQUAL(size_t(2), slots.size());
+        CPPUNIT_ASSERT(sdp.getBundleTagMediaIndex(false) == 1u);
+        CPPUNIT_ASSERT(sdp.getBundleTagMediaIndex(true) == 1u);
         for (unsigned i = rejectFirst ? 1 : 0; i < slots.size(); ++i) {
             const auto& [local, remote] = slots[i];
             CPPUNIT_ASSERT(local.enabled && remote.enabled);
@@ -286,6 +290,7 @@ SrtpHybridSdpTest::bundleUsesNegotiatedTagDtlsParameters()
         CPPUNIT_ASSERT(offerer.createOfferFromExternalSdp(raw));
         offerer.setActiveLocalSdpSession(offerer.getLocalSdpSession());
         offerer.setActiveRemoteSdpSession(answer);
+        CPPUNIT_ASSERT(offerer.getBundleTagMediaIndex(true) == 1u);
         const auto offeredSlots = offerer.getMediaSlots();
         CPPUNIT_ASSERT_EQUAL(size_t(2), offeredSlots.size());
         for (unsigned i = rejectFirst ? 1 : 0; i < offeredSlots.size(); ++i) {
