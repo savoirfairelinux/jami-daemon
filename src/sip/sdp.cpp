@@ -2089,6 +2089,33 @@ Sdp::addIceCandidates(unsigned media_index, const std::vector<std::string>& cand
     }
 }
 
+std::optional<unsigned>
+Sdp::getLocalBundleTagIndex() const
+{
+    const auto mids = getBundleMids(localSession_);
+    for (unsigned i = 0; not mids.empty() and i < localSession_->media_count; ++i) {
+        if (getMidValue(localSession_->media[i]) == mids.front())
+            return i;
+    }
+    return std::nullopt;
+}
+
+std::vector<std::string>
+Sdp::getBundleIceCandidates() const
+{
+    std::vector<std::string> candidates;
+    const auto* session = activeRemoteSession_ ? activeRemoteSession_ : remoteSession_;
+    for (unsigned i = 0; session and candidates.empty() and i < session->media_count; ++i) {
+        const auto* media = session->media[i];
+        for (unsigned j = 0; j < media->attr_count; ++j) {
+            const auto* attribute = media->attr[j];
+            if (pj_stricmp2(&attribute->name, "candidate") == 0)
+                candidates.emplace_back(attribute->value.ptr, attribute->value.slen);
+        }
+    }
+    return candidates;
+}
+
 std::vector<std::string>
 Sdp::getIceCandidates(unsigned media_index) const
 {

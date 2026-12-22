@@ -33,6 +33,7 @@
 #include <pj/assert.h>
 
 #include <vector>
+#include <optional>
 #include <string>
 #include <stdexcept>
 
@@ -236,6 +237,13 @@ public:
     void addIceCandidates(unsigned media_index, const std::vector<std::string>& cands);
 
     std::vector<std::string> getIceCandidates(unsigned media_index) const;
+
+    // Local media section identified by the BUNDLE tag.
+    std::optional<unsigned> getLocalBundleTagIndex() const;
+
+    // Remote candidates of the bundled transport, from the first section that
+    // lists any. Rejecting that section does not change the transport.
+    std::vector<std::string> getBundleIceCandidates() const;
 
     void clearIce();
 

@@ -2862,21 +2862,19 @@ SIPCall::addLocalIceAttributes()
                                            ? iceMedia->getLocalCandidates(0, ICE_COMP_ID_RTP)
                                            : iceMedia->getLocalCandidates(ICE_COMP_ID_RTP);
 
-        for (unsigned idx = 0; idx < rtpStreams_.size(); ++idx) {
-            auto const& stream = rtpStreams_[idx];
-            if (not stream.mediaAttribute_->enabled_) {
-                JAMI_DEBUG("[call:{}] Media [{}] @ {} is disabled, don't add bundled local candidates",
-                           getCallId(),
-                           stream.mediaAttribute_->toString(),
-                           idx);
-                continue;
-            }
-
-            JAMI_DEBUG("[call:{}] Add bundled ICE local candidates for media [{}] @ {}",
-                       getCallId(),
-                       stream.mediaAttribute_->toString(),
-                       idx);
-            sdp_->addIceCandidates(idx, bundledCandidates);
+        // Only the tagged media section carries the candidates. RFC 9143 10
+        // requires this in answers and subsequent offers, but asks for unique
+        // ICE properties in each section of an initial offer. We deviate there:
+        // a peer without BUNDLE support maps a copy in another section to that
+        // section's components and fails ICE before the fallback.
+        auto tagIdx = sdp_->getLocalBundleTagIndex();
+        for (unsigned idx = 0; !tagIdx && idx < rtpStreams_.size(); ++idx) {
+            if (rtpStreams_[idx].mediaAttribute_->enabled_)
+                tagIdx = idx;
+        }
+        if (tagIdx) {
+            JAMI_DEBUG("[call:{}] Add bundled ICE local candidates for media @ {}", getCallId(), *tagIdx);
+            sdp_->addIceCandidates(*tagIdx, bundledCandidates);
         }
         return;
     }
@@ -2938,18 +2936,12 @@ SIPCall::getAllRemoteCandidates(dhtnet::IceTransport& transport) const
     std::vector<IceCandidate> rem_candidates;
 
     if (bundleEnabled_) {
-        for (unsigned mediaIdx = 0; mediaIdx < static_cast<unsigned>(rtpStreams_.size()); mediaIdx++) {
-            if (!rtpStreams_[mediaIdx].mediaAttribute_ || !rtpStreams_[mediaIdx].mediaAttribute_->enabled_)
-                continue;
-
-            IceCandidate cand;
-            for (auto& line : sdp_->getIceCandidates(mediaIdx)) {
-                if (transport.parseIceAttributeLine(0, line, cand)) {
-                    JAMI_DEBUG("[call:{}] Add bundled remote ICE candidate: {}", getCallId(), line);
-                    rem_candidates.emplace_back(std::move(cand));
-                }
+        IceCandidate cand;
+        for (const auto& line : sdp_->getBundleIceCandidates()) {
+            if (transport.parseIceAttributeLine(0, line, cand)) {
+                JAMI_DEBUG("[call:{}] Add bundled remote ICE candidate: {}", getCallId(), line);
+                rem_candidates.emplace_back(std::move(cand));
             }
-            break;
         }
 
         return rem_candidates;
@@ -4414,7 +4406,9 @@ SIPCall::onReceiveReinvite(const pjmedia_sdp_session* offer, pjsip_rx_data* rdat
     std::shared_ptr<pjsip_transport> offerChannel;
     if (peerSupportsHandover() and generation and *generation > current and rdata) {
         pjsip_transport_add_ref(rdata->tp_info.transport);
-        offerChannel = {rdata->tp_info.transport, [](pjsip_transport* tp) { pjsip_transport_dec_ref(tp); }};
+        offerChannel = {rdata->tp_info.transport, [](pjsip_transport* tp) {
+                            pjsip_transport_dec_ref(tp);
+                        }};
     }
     runOnMainThread([callWkPtr = weak(),
                      mediaAttrList,

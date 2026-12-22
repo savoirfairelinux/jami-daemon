@@ -77,6 +77,7 @@ public:
 private:
     void testAudioCallNegotiatesDtlsSrtp();
     void testAudioVideoCallNegotiatesDtlsSrtp();
+    void testBundledCallWithRejectedAudio();
     void testAudioVideoCallFallsBackWithoutRtcpMux();
     void testAudioVideoCallFallsBackToLegacySdes();
     void testTransportFallbackWaitsForConfirmedDialog();
@@ -84,11 +85,13 @@ private:
     void testCallNegotiatesDtlsSrtp(bool withVideo,
                                     bool bobRtcpMuxEnabled = true,
                                     bool failTransportFallback = false,
-                                    bool bobSupportsDtls = true);
+                                    bool bobSupportsDtls = true,
+                                    bool rejectAudio = false);
 
     CPPUNIT_TEST_SUITE(DtlsCallTest);
     CPPUNIT_TEST(testAudioCallNegotiatesDtlsSrtp);
     CPPUNIT_TEST(testAudioVideoCallNegotiatesDtlsSrtp);
+    CPPUNIT_TEST(testBundledCallWithRejectedAudio);
     CPPUNIT_TEST(testAudioVideoCallFallsBackWithoutRtcpMux);
     CPPUNIT_TEST(testAudioVideoCallFallsBackToLegacySdes);
     CPPUNIT_TEST(testTransportFallbackWaitsForConfirmedDialog);
@@ -122,6 +125,12 @@ void
 DtlsCallTest::testAudioVideoCallNegotiatesDtlsSrtp()
 {
     testCallNegotiatesDtlsSrtp(true);
+}
+
+void
+DtlsCallTest::testBundledCallWithRejectedAudio()
+{
+    testCallNegotiatesDtlsSrtp(true, true, false, true, true);
 }
 
 void
@@ -204,10 +213,8 @@ DtlsCallTest::testTransportFallbackFailureEndsCall()
 }
 
 void
-DtlsCallTest::testCallNegotiatesDtlsSrtp(bool withVideo,
-                                         bool bobRtcpMuxEnabled,
-                                         bool failTransportFallback,
-                                         bool bobSupportsDtls)
+DtlsCallTest::testCallNegotiatesDtlsSrtp(
+    bool withVideo, bool bobRtcpMuxEnabled, bool failTransportFallback, bool bobSupportsDtls, bool rejectAudio)
 {
     auto aliceAccount = Manager::instance().getAccount<JamiAccount>(aliceId);
     auto bobAccount = Manager::instance().getAccount<JamiAccount>(bobId);
@@ -274,7 +281,9 @@ DtlsCallTest::testCallNegotiatesDtlsSrtp(bool withVideo,
     if (!bobSupportsDtls)
         bobCall->getSDP().setLocalDtlsFingerprint({}, {});
 
-    libjami::acceptWithMedia(bobId, bobCallId, mediaList);
+    if (rejectAudio)
+        media[0].enabled_ = false;
+    libjami::acceptWithMedia(bobId, bobCallId, MediaAttribute::mediaAttributesToMediaMaps(media));
     {
         std::unique_lock lock {mtx};
         CPPUNIT_ASSERT(cv.wait_for(lock, 60s, [&] { return aliceCallState == "CURRENT" && negotiationSuccess >= 2; }));
@@ -307,13 +316,18 @@ DtlsCallTest::testCallNegotiatesDtlsSrtp(bool withVideo,
     for (unsigned i = 0; i < activeOffer->media_count; ++i) {
         const auto* media = activeOffer->media[i];
         CPPUNIT_ASSERT_EQUAL(bobRtcpMuxEnabled, hasSdpAttribute(media->attr, media->attr_count, "rtcp-mux"));
+        // Bundled candidates repeated in another section break peers without BUNDLE support.
+        CPPUNIT_ASSERT_EQUAL(!bobRtcpMuxEnabled || i == 0, hasSdpAttribute(media->attr, media->attr_count, "candidate"));
     }
 
     const auto aliceSlots = aliceCall->getSDP().getMediaSlots();
     const auto bobSlots = bobCall->getSDP().getMediaSlots();
     CPPUNIT_ASSERT_EQUAL(media.size(), aliceSlots.size());
     CPPUNIT_ASSERT_EQUAL(media.size(), bobSlots.size());
-    if (bobSupportsDtls) {
+    if (rejectAudio) {
+        CPPUNIT_ASSERT(!aliceSlots[0].second.enabled);
+        CPPUNIT_ASSERT(aliceSlots[1].second.enabled);
+    } else if (bobSupportsDtls) {
         const auto aliceFingerprint = aliceSlots.front().first.dtls_fingerprint;
         const auto bobFingerprint = bobSlots.front().first.dtls_fingerprint;
         CPPUNIT_ASSERT(!aliceFingerprint.empty());
