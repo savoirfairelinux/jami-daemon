@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "e7bc5be2_49a8cfce",
+        "filename": "test/unitTest/media/test_transport_cc_bundle.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 671,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-22T22:21:38Z",
+      "side": 1,
+      "message": "[warning] Line 671: 🟡 The barrier only releases the writers together; it does not ensure audio is sent while video is waiting in the pacer. For example, audio can finish first on every iteration, letting the sequence-before-pacing regression pass. Use a controllable pacer or synchronization hook to force and verify that interleaving.",
+      "revId": "264cbbad8ca298fc30523a9b67011b5d052a25a5",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "d1fa830f_88676a91",
+        "filename": "test/unitTest/media/test_transport_cc_bundle.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 690,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-22T22:21:38Z",
+      "side": 1,
+      "message": "[warning] Line 690: 🟡 This never exercises wraparound: each test creates a fresh transport counter starting at 0, and only 256 packets are sent. Seed or advance the counter near 65535 and explicitly verify the 65535→0 transition, so the claimed wraparound coverage is real.",
+      "revId": "264cbbad8ca298fc30523a9b67011b5d052a25a5",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
