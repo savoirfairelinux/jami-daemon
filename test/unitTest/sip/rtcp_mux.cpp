@@ -449,13 +449,13 @@ RtcpMuxSdpTest::offerAdvertisesTransportCcAndRemb()
     CPPUNIT_ASSERT_EQUAL(1u, localSession->media_count);
     CPPUNIT_ASSERT(hasMediaAttributeValue(localSession->media[0],
                                           "extmap",
-                                          std::string("3 ") + std::string(TRANSPORT_CC_RTP_EXTENSION_URI)));
+                                          std::string("4 ") + std::string(TRANSPORT_CC_RTP_EXTENSION_URI)));
     CPPUNIT_ASSERT(hasMediaAttributeValue(localSession->media[0], "rtcp-fb", "* transport-cc"));
     CPPUNIT_ASSERT(hasMediaAttributeValue(localSession->media[0], "rtcp-fb", "* goog-remb"));
 
     const auto descriptions = sdp.getMediaDescriptions(localSession, false);
     CPPUNIT_ASSERT_EQUAL(static_cast<size_t>(1), descriptions.size());
-    CPPUNIT_ASSERT_EQUAL(3u, descriptions[0].transport_cc_rtp_ext_id);
+    CPPUNIT_ASSERT_EQUAL(4u, descriptions[0].transport_cc_rtp_ext_id);
     CPPUNIT_ASSERT(descriptions[0].rtcp_fb_transport_cc);
     CPPUNIT_ASSERT(descriptions[0].rtcp_fb_goog_remb);
 }
@@ -502,7 +502,7 @@ RtcpMuxSdpTest::offerAdvertisesTransportCcOnlyForActiveDirections()
         CPPUNIT_ASSERT_EQUAL(directionCase.expectTransportCc,
                              hasMediaAttributeValue(media,
                                                     "extmap",
-                                                    std::string("3 ") + std::string(TRANSPORT_CC_RTP_EXTENSION_URI)));
+                                                    std::string("4 ") + std::string(TRANSPORT_CC_RTP_EXTENSION_URI)));
         CPPUNIT_ASSERT_EQUAL(directionCase.expectTransportCc,
                              hasMediaAttributeValue(media, "rtcp-fb", "* transport-cc"));
     }
@@ -1416,10 +1416,10 @@ RtcpMuxSdpTest::answerSkipsBundleWhenOfferDoesNotAdvertiseIt()
                                            std::string("1 ") + std::string(MID_RTP_EXTENSION_URI)));
     CPPUNIT_ASSERT(hasMediaAttributeValue(localSession->media[0],
                                           "extmap",
-                                          std::string("3 ") + std::string(TRANSPORT_CC_RTP_EXTENSION_URI)));
+                                          std::string("4 ") + std::string(TRANSPORT_CC_RTP_EXTENSION_URI)));
     CPPUNIT_ASSERT(hasMediaAttributeValue(localSession->media[1],
                                           "extmap",
-                                          std::string("3 ") + std::string(TRANSPORT_CC_RTP_EXTENSION_URI)));
+                                          std::string("4 ") + std::string(TRANSPORT_CC_RTP_EXTENSION_URI)));
 
     const auto descriptions = sdp.getMediaDescriptions(localSession, false);
     CPPUNIT_ASSERT_EQUAL(static_cast<size_t>(2), descriptions.size());
@@ -1427,8 +1427,8 @@ RtcpMuxSdpTest::answerSkipsBundleWhenOfferDoesNotAdvertiseIt()
     CPPUNIT_ASSERT(descriptions[1].mid.empty());
     CPPUNIT_ASSERT_EQUAL(0u, descriptions[0].mid_rtp_ext_id);
     CPPUNIT_ASSERT_EQUAL(0u, descriptions[1].mid_rtp_ext_id);
-    CPPUNIT_ASSERT_EQUAL(3u, descriptions[0].transport_cc_rtp_ext_id);
-    CPPUNIT_ASSERT_EQUAL(3u, descriptions[1].transport_cc_rtp_ext_id);
+    CPPUNIT_ASSERT_EQUAL(4u, descriptions[0].transport_cc_rtp_ext_id);
+    CPPUNIT_ASSERT_EQUAL(4u, descriptions[1].transport_cc_rtp_ext_id);
 }
 
 void

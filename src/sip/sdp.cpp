@@ -196,7 +196,7 @@ constexpr std::array<std::string_view, 2> SDES_OFFER_CRYPTO_SUITES {
 
 constexpr std::string_view MID_RTP_EXTENSION_URI {"urn:ietf:params:rtp-hdrext:sdes:mid"};
 constexpr unsigned DEFAULT_MID_RTP_EXTENSION_ID {1};
-constexpr unsigned DEFAULT_TRANSPORT_CC_RTP_EXTENSION_ID {3};
+constexpr unsigned DEFAULT_TRANSPORT_CC_RTP_EXTENSION_ID {4};
 constexpr std::array<std::string_view, 3> TRANSPORT_CC_RTP_EXTENSION_URIS {
     "http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01",
     "http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-02",
