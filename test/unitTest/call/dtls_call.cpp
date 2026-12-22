@@ -307,6 +307,8 @@ DtlsCallTest::testCallNegotiatesDtlsSrtp(bool withVideo,
     for (unsigned i = 0; i < activeOffer->media_count; ++i) {
         const auto* media = activeOffer->media[i];
         CPPUNIT_ASSERT_EQUAL(bobRtcpMuxEnabled, hasSdpAttribute(media->attr, media->attr_count, "rtcp-mux"));
+        // Bundled candidates repeated in another section break peers without BUNDLE support.
+        CPPUNIT_ASSERT_EQUAL(!bobRtcpMuxEnabled || i == 0, hasSdpAttribute(media->attr, media->attr_count, "candidate"));
     }
 
     const auto aliceSlots = aliceCall->getSDP().getMediaSlots();

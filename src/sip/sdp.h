@@ -33,6 +33,7 @@
 #include <pj/assert.h>
 
 #include <vector>
+#include <optional>
 #include <string>
 #include <stdexcept>
 
@@ -236,6 +237,10 @@ public:
     void addIceCandidates(unsigned media_index, const std::vector<std::string>& cands);
 
     std::vector<std::string> getIceCandidates(unsigned media_index) const;
+
+    // Media section identified by the negotiated BUNDLE tag, which carries the
+    // candidates of the bundled transport (RFC 8843).
+    std::optional<unsigned> getBundleTagMediaIndex(bool remote) const;
 
     void clearIce();
 

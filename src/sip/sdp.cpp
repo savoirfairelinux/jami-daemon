@@ -2089,6 +2089,25 @@ Sdp::addIceCandidates(unsigned media_index, const std::vector<std::string>& cand
     }
 }
 
+std::optional<unsigned>
+Sdp::getBundleTagMediaIndex(bool remote) const
+{
+    const auto* localSession = remote && activeLocalSession_ ? activeLocalSession_ : localSession_;
+    const auto* remoteSession = activeRemoteSession_ ? activeRemoteSession_ : remoteSession_;
+    const auto* session = remote ? remoteSession : localSession;
+    // The answer decides the tag. Local candidates are added before an answer
+    // to our offer exists, so they follow the tag we propose.
+    const auto* bundleSession = remote && sdpDirection_ == SdpDirection::OFFER ? remoteSession : localSession;
+    const auto mids = getBundleMids(bundleSession);
+    if (not session || mids.empty())
+        return std::nullopt;
+    for (unsigned i = 0; i < session->media_count; ++i) {
+        if (getMidValue(session->media[i]) == mids.front())
+            return i;
+    }
+    return std::nullopt;
+}
+
 std::vector<std::string>
 Sdp::getIceCandidates(unsigned media_index) const
 {

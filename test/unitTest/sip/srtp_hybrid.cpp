@@ -262,6 +262,8 @@ SrtpHybridSdpTest::bundleUsesNegotiatedTagDtlsParameters()
         CPPUNIT_ASSERT(sdp.startNegotiation());
         const auto slots = sdp.getMediaSlots();
         CPPUNIT_ASSERT_EQUAL(size_t(2), slots.size());
+        CPPUNIT_ASSERT(sdp.getBundleTagMediaIndex(false) == 1u);
+        CPPUNIT_ASSERT(sdp.getBundleTagMediaIndex(true) == 1u);
         for (unsigned i = rejectFirst ? 1 : 0; i < slots.size(); ++i) {
             const auto& [local, remote] = slots[i];
             CPPUNIT_ASSERT(local.enabled && remote.enabled);
@@ -286,6 +288,7 @@ SrtpHybridSdpTest::bundleUsesNegotiatedTagDtlsParameters()
         CPPUNIT_ASSERT(offerer.createOfferFromExternalSdp(raw));
         offerer.setActiveLocalSdpSession(offerer.getLocalSdpSession());
         offerer.setActiveRemoteSdpSession(answer);
+        CPPUNIT_ASSERT(offerer.getBundleTagMediaIndex(true) == 1u);
         const auto offeredSlots = offerer.getMediaSlots();
         CPPUNIT_ASSERT_EQUAL(size_t(2), offeredSlots.size());
         for (unsigned i = rejectFirst ? 1 : 0; i < offeredSlots.size(); ++i) {
