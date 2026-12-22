@@ -36,6 +36,10 @@ constexpr std::string_view TRANSPORT_CC_RTP_EXTENSION_URI {
 constexpr auto TEST_ACCOUNT_ALIAS = "SDP_RTPCMUX_TEST";
 constexpr uint16_t TEST_AUDIO_RTP_PORT = 4000;
 constexpr uint16_t TEST_AUDIO_RTCP_PORT = 4001;
+constexpr auto TEST_DTLS_FINGERPRINT = "7B:8B:F0:65:5F:78:E2:51:3B:AC:6F:F3:3F:46:1B:35:"
+                                       "DC:B8:5F:64:1A:24:C2:43:F0:A1:58:D0:A1:2C:19:08";
+const auto DTLS_OFFER_ATTRIBUTES = std::string("a=fingerprint:sha-256 ") + TEST_DTLS_FINGERPRINT
+                                   + "\r\na=setup:actpass\r\n";
 
 bool
 hasMediaAttribute(const pjmedia_sdp_session* session, std::string_view attributeName)
@@ -863,6 +867,7 @@ RtcpMuxSdpTest::answerUsesOfferedH264PayloadForFmtp()
 
     Sdp sdp("h264-answer-payload");
     sdp.setPublishedIP("127.0.0.1", pj_AF_INET());
+    sdp.setLocalDtlsFingerprint("SHA-256", TEST_DTLS_FINGERPRINT);
     sdp.setLocalMediaCapabilities(MediaType::MEDIA_VIDEO, account_->getActiveAccountCodecInfoList(MEDIA_VIDEO));
     sdp.setLocalPublishedVideoPorts(TEST_AUDIO_RTP_PORT, 0);
 
@@ -874,7 +879,8 @@ RtcpMuxSdpTest::answerUsesOfferedH264PayloadForFmtp()
                                     "t=0 0\r\n"
                                     "m=video 5004 UDP/TLS/RTP/SAVPF 103\r\n"
                                     "a=rtpmap:103 H264/90000\r\n"
-                                    "a=fmtp:103 profile-level-id=428029;packetization-mode=1\r\n";
+                                    "a=fmtp:103 profile-level-id=428029;packetization-mode=1\r\n"
+                                    + DTLS_OFFER_ATTRIBUTES;
 
     auto* session = parseSdp(pool.get(), remoteOffer);
     CPPUNIT_ASSERT(session);
@@ -907,6 +913,7 @@ RtcpMuxSdpTest::answerNegotiatesPliAndFir()
 
     Sdp sdp("pli-fir-answer");
     sdp.setPublishedIP("127.0.0.1", pj_AF_INET());
+    sdp.setLocalDtlsFingerprint("SHA-256", TEST_DTLS_FINGERPRINT);
     sdp.setLocalMediaCapabilities(MediaType::MEDIA_VIDEO, account_->getActiveAccountCodecInfoList(MEDIA_VIDEO));
     sdp.setLocalPublishedVideoPorts(TEST_AUDIO_RTP_PORT, 0);
     sdp.enableRtcpMux(true);
@@ -922,7 +929,8 @@ RtcpMuxSdpTest::answerNegotiatesPliAndFir()
                                     "a=rtcp-mux\r\n"
                                     "a=rtcp-fb:96 nack\r\n"
                                     "a=rtcp-fb:96 nack pli\r\n"
-                                    "a=rtcp-fb:96 ccm fir\r\n";
+                                    "a=rtcp-fb:96 ccm fir\r\n"
+                                    + DTLS_OFFER_ATTRIBUTES;
 
     auto* session = parseSdp(pool.get(), remoteOffer);
     CPPUNIT_ASSERT(session);
@@ -958,6 +966,7 @@ RtcpMuxSdpTest::answerSkipsPliAndFirWhenOfferDoesNot()
 
     Sdp sdp("pli-fir-answer-none");
     sdp.setPublishedIP("127.0.0.1", pj_AF_INET());
+    sdp.setLocalDtlsFingerprint("SHA-256", TEST_DTLS_FINGERPRINT);
     sdp.setLocalMediaCapabilities(MediaType::MEDIA_VIDEO, account_->getActiveAccountCodecInfoList(MEDIA_VIDEO));
     sdp.setLocalPublishedVideoPorts(TEST_AUDIO_RTP_PORT, 0);
     sdp.enableRtcpMux(true);
@@ -970,7 +979,8 @@ RtcpMuxSdpTest::answerSkipsPliAndFirWhenOfferDoesNot()
                                     "t=0 0\r\n"
                                     "m=video 5004 UDP/TLS/RTP/SAVPF 96\r\n"
                                     "a=rtpmap:96 VP8/90000\r\n"
-                                    "a=rtcp-mux\r\n";
+                                    "a=rtcp-mux\r\n"
+                                    + DTLS_OFFER_ATTRIBUTES;
 
     auto* session = parseSdp(pool.get(), remoteOffer);
     CPPUNIT_ASSERT(session);
@@ -1161,6 +1171,7 @@ RtcpMuxSdpTest::answerKeepsRembFallbackWithoutTransportCcExtmap()
 
     Sdp sdp("transport-cc-answer-no-extmap");
     sdp.setPublishedIP("127.0.0.1", pj_AF_INET());
+    sdp.setLocalDtlsFingerprint("SHA-256", TEST_DTLS_FINGERPRINT);
     sdp.setLocalMediaCapabilities(MediaType::MEDIA_AUDIO, account_->getActiveAccountCodecInfoList(MEDIA_AUDIO));
     sdp.setLocalPublishedAudioPorts(TEST_AUDIO_RTP_PORT, 0);
     sdp.enableRtcpMux(true);
@@ -1175,7 +1186,8 @@ RtcpMuxSdpTest::answerKeepsRembFallbackWithoutTransportCcExtmap()
                                     "a=rtpmap:0 PCMU/8000\r\n"
                                     "a=rtcp-mux\r\n"
                                     "a=rtcp-fb:0 transport-cc\r\n"
-                                    "a=rtcp-fb:0 goog-remb\r\n";
+                                    "a=rtcp-fb:0 goog-remb\r\n"
+                                    + DTLS_OFFER_ATTRIBUTES;
 
     auto* session = parseSdp(pool.get(), remoteOffer);
     CPPUNIT_ASSERT(session);
@@ -1737,7 +1749,8 @@ RtcpMuxSdpTest::remoteSdpParsesTransportCcFeedback()
                                   + std::string(TRANSPORT_CC_RTP_EXTENSION_URI)
                                   + "\r\n"
                                     "a=rtcp-fb:* transport-cc\r\n"
-                                    "a=rtcp-fb:0 goog-remb\r\n";
+                                    "a=rtcp-fb:0 goog-remb\r\n"
+                                  + DTLS_OFFER_ATTRIBUTES;
 
     auto* session = parseSdp(pool.get(), remoteSdp);
     CPPUNIT_ASSERT(session);
@@ -1766,9 +1779,7 @@ RtcpMuxSdpTest::parsesBrowserOfferWithoutSipSession()
                               "a=rtpmap:111 opus/48000/2\r\n"
                               "a=ice-ufrag:browser\r\n"
                               "a=ice-pwd:browserpassword0123456789\r\n"
-                              "a=fingerprint:sha-256 "
-                              "7B:8B:F0:65:5F:78:E2:51:3B:AC:6F:F3:3F:46:1B:35:DC:B8:5F:64:1A:24:C2:43:F0:A1:58:D0:A1:2C:19:08\r\n"
-                              "a=setup:actpass\r\n";
+                              + DTLS_OFFER_ATTRIBUTES;
 
     CPPUNIT_ASSERT(sdp.setReceivedOfferFromExternalSdp(offer));
     CPPUNIT_ASSERT_EQUAL(std::string("browser"), sdp.getIceAttributes().ufrag);
@@ -1787,12 +1798,13 @@ RtcpMuxSdpTest::publishedIpAcceptsMediaLevelConnections()
                               "o=- 1 1 IN IP4 127.0.0.1\r\n"
                               "s=-\r\n"
                               "t=0 0\r\n"
-                              "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\n"
-                              "c=IN IP4 192.0.2.10\r\n"
-                              "a=rtpmap:111 opus/48000/2\r\n"
-                              "m=video 9 UDP/TLS/RTP/SAVPF 96\r\n"
-                              "c=IN IP4 192.0.2.11\r\n"
-                              "a=rtpmap:96 H264/90000\r\n";
+                              + DTLS_OFFER_ATTRIBUTES
+                              + "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\n"
+                                "c=IN IP4 192.0.2.10\r\n"
+                                "a=rtpmap:111 opus/48000/2\r\n"
+                                "m=video 9 UDP/TLS/RTP/SAVPF 96\r\n"
+                                "c=IN IP4 192.0.2.11\r\n"
+                                "a=rtpmap:96 H264/90000\r\n";
     CPPUNIT_ASSERT(sdp.createOfferFromExternalSdp(offer));
     const auto* session = sdp.getLocalSdpSession();
     CPPUNIT_ASSERT(not session->conn);
