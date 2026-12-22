@@ -399,22 +399,23 @@ getOneByteRtpExtensionContentSize(const uint8_t* extension, size_t payloadSize)
     return contentSize;
 }
 
-static int
+// A successful append can reuse padding without changing the packet size.
+static std::optional<int>
 appendOneByteRtpExtensionString(
     const uint8_t* src, int len, unsigned extId, std::string_view value, uint8_t* dst, size_t dstCapacity)
 {
     if (extId == 0 || extId >= 15 || value.empty() || value.size() > 16 || len <= 0)
-        return len;
+        return std::nullopt;
 
     const auto layout = getRtpHeaderLayout(src, static_cast<size_t>(len));
     if (!layout)
-        return len;
+        return std::nullopt;
 
     if (layout->hasExtension) {
         if (layout->extensionProfile != RTP_ONE_BYTE_EXTENSION_PROFILE)
-            return len;
+            return std::nullopt;
         if (getOneByteRtpExtensionString(src, static_cast<size_t>(len), extId))
-            return len;
+            return std::nullopt;
     }
 
     const auto oldExtensionPayloadSize = layout->hasExtension ? layout->extensionPayloadSize : 0u;
@@ -428,7 +429,7 @@ appendOneByteRtpExtensionString(
     const auto newPacketSize = newHeaderSize + (static_cast<size_t>(len) - layout->payloadOffset);
 
     if (newPacketSize > dstCapacity)
-        return len;
+        return std::nullopt;
 
     std::memcpy(dst, src, layout->baseHeaderSize);
     dst[0] |= 0x10;
@@ -2196,9 +2197,9 @@ SocketPair::writeCallback(const uint8_t* buf, int buf_size)
         auto* patchedPacket = useFirstPatchedPacket ? firstPatchedPacket.data() : secondPatchedPacket.data();
         const auto patchedSize
             = appendOneByteRtpExtensionString(buf, buf_size, extId, value, patchedPacket, RTP_MAX_PACKET_LENGTH);
-        if (patchedSize != buf_size) {
+        if (patchedSize) {
             buf = patchedPacket;
-            buf_size = patchedSize;
+            buf_size = *patchedSize;
             useFirstPatchedPacket = !useFirstPatchedPacket;
             return true;
         }
