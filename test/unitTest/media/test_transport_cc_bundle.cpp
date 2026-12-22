@@ -191,6 +191,7 @@ private:
     void videoWithoutTransportCcGetsNoShare();
     void videoShareExcludesAudioWithoutTransportCc();
     void sharesStayWithinEstimateAndBounds();
+    void pendingShareSurvivesBitrateRegistration();
     void mutedStreamGetsNoShare();
     void streamThatStopsAdaptingGetsNoShare();
     void adaptiveStreamUnnumberedRtpIsNotReserved();
@@ -209,6 +210,7 @@ private:
     CPPUNIT_TEST(videoWithoutTransportCcGetsNoShare);
     CPPUNIT_TEST(videoShareExcludesAudioWithoutTransportCc);
     CPPUNIT_TEST(sharesStayWithinEstimateAndBounds);
+    CPPUNIT_TEST(pendingShareSurvivesBitrateRegistration);
     CPPUNIT_TEST(mutedStreamGetsNoShare);
     CPPUNIT_TEST(streamThatStopsAdaptingGetsNoShare);
     CPPUNIT_TEST(adaptiveStreamUnnumberedRtpIsNotReserved);
@@ -383,6 +385,40 @@ TransportCcBundleTest::sharesStayWithinEstimateAndBounds()
     CPPUNIT_ASSERT_EQUAL(first->targetBitrateBps, firstBps);
     CPPUNIT_ASSERT_EQUAL(second->targetBitrateBps, secondBps);
     CPPUNIT_ASSERT(firstBps + secondBps <= first->estimate.targetBitrateBps);
+}
+
+void
+TransportCcBundleTest::pendingShareSurvivesBitrateRegistration()
+{
+    constexpr unsigned packets = 5;
+    constexpr uint64_t oldBitrate = 5'000'000;
+    constexpr uint64_t reducedMax = 1'000'000;
+    constexpr uint64_t externalBitrate = 3'000'000;
+    size_t reports = 0;
+    const auto waitForReport = [&](size_t expected) {
+        return waitFor([&] {
+            reports += sender_.video->getRtcpTransportCcReports().size();
+            return reports >= expected;
+        });
+    };
+
+    sender_.video->setTransportCcBitrate(oldBitrate, VIDEO_MIN_BITRATE_BPS, reducedMax);
+    sendRound(packets, false);
+    CPPUNIT_ASSERT(waitForReport(1));
+
+    sender_.video->setTransportCcBitrate(oldBitrate, VIDEO_MIN_BITRATE_BPS, VIDEO_MAX_BITRATE_BPS);
+    sendRound(packets, false);
+    CPPUNIT_ASSERT(waitForReport(2));
+    auto share = sender_.video->getTransportCcBandwidthShare();
+    CPPUNIT_ASSERT(share);
+    CPPUNIT_ASSERT(share->targetBitrateBps < 2 * reducedMax);
+
+    sender_.video->setTransportCcBitrate(externalBitrate, VIDEO_MIN_BITRATE_BPS, VIDEO_MAX_BITRATE_BPS);
+    sendRound(packets, false);
+    CPPUNIT_ASSERT(waitForReport(3));
+    share = sender_.video->getTransportCcBandwidthShare();
+    CPPUNIT_ASSERT(share);
+    CPPUNIT_ASSERT(share->targetBitrateBps > 2 * reducedMax);
 }
 
 void
