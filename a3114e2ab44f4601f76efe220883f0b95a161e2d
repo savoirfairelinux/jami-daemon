@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "d25cde95_062f50d1",
+        "filename": "src/jamidht/jamiaccount.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 1973,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-22T18:17:03Z",
+      "side": 1,
+      "message": "[error] Line 1973: 🔴 `requestPath` is the payload file (`requests/\u003ccontactId\u003e`), not a directory. The timestamp is written at `requests/\u003ccontactId\u003e.ts`, so this path can neither read it nor persist a fallback (typically failing with `ENOTDIR`). Every retry then gets a fresh timestamp and can resurrect a declined invitation. Construct it as `tsDir / (contactId + \".ts\")` instead.",
+      "revId": "a3114e2ab44f4601f76efe220883f0b95a161e2d",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
