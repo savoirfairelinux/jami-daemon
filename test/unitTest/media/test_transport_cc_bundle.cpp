@@ -13,6 +13,7 @@ extern "C" {
 
 #include <algorithm>
 #include <array>
+#include <barrier>
 #include <chrono>
 #include <cstdint>
 #include <list>
@@ -648,7 +649,8 @@ TransportCcBundleTest::standaloneIceKeepsFeedbackMediaSsrc()
 void
 TransportCcBundleTest::concurrentStreamsSendInSequenceOrder()
 {
-    constexpr unsigned packetsPerStream = 5000;
+    constexpr unsigned packetsPerStream = 128;
+    sender_.video->setRtpPacingBitrate(VIDEO_BITRATE_BPS);
     std::mutex mutex;
     std::vector<uint16_t> sequences;
     receiver_.close();
@@ -662,28 +664,31 @@ TransportCcBundleTest::concurrentStreamsSendInSequenceOrder()
         return static_cast<ssize_t>(size);
     });
 
-    const auto send = [](MediaIOHandle& io, uint8_t payloadType, uint32_t ssrc) {
+    // Race unpaced audio against each video packet while the video pacer is active.
+    std::barrier nextPair(2);
+    const auto send = [&](MediaIOHandle& io, uint8_t payloadType, uint32_t ssrc) {
         for (unsigned i = 0; i < packetsPerStream; ++i) {
+            nextPair.arrive_and_wait();
             write(io, rtpPacket(payloadType, ssrc, static_cast<uint16_t>(i)));
-            if (i % 20 == 0)
-                std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
     };
     std::thread audio(send, std::ref(*sender_.audioIo), AUDIO_PT, AUDIO_SSRC);
     std::thread video(send, std::ref(*sender_.videoIo), VIDEO_PT, VIDEO_SSRC);
     audio.join();
     video.join();
-    waitFor(
+    const auto complete = waitFor(
         [&] {
             std::lock_guard lock(mutex);
-            return sequences.size() == 2 * packetsPerStream;
+            return sequences.size() >= 2 * packetsPerStream;
         },
         std::chrono::seconds(2));
     receiver_.ice->setOnRecv(1, nullptr);
 
     std::lock_guard lock(mutex);
-    CPPUNIT_ASSERT(sequences.size() > packetsPerStream);
-    CPPUNIT_ASSERT(std::is_sorted(sequences.begin(), sequences.end()));
+    CPPUNIT_ASSERT(complete);
+    CPPUNIT_ASSERT_EQUAL(size_t(2 * packetsPerStream), sequences.size());
+    for (size_t i = 1; i < sequences.size(); ++i)
+        CPPUNIT_ASSERT_EQUAL(static_cast<uint16_t>(sequences[i - 1] + 1), sequences[i]);
 }
 
 } // namespace test
