@@ -51,9 +51,10 @@ RtpPacer::popReady(int64_t nowUs)
 }
 
 void
-RtpPacer::addOverhead(size_t bytes)
+RtpPacer::adjustPacketSize(size_t queuedBytes, size_t wireBytes)
 {
-    nextReleaseTimeUs_ += packetSpacingUs(bytes);
+    // Replacing extension padding can shrink a packet. Subtract signed intervals, not byte counts.
+    nextReleaseTimeUs_ += packetSpacingUs(wireBytes) - packetSpacingUs(queuedBytes);
 }
 
 std::optional<int64_t>

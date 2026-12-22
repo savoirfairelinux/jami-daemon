@@ -2341,7 +2341,7 @@ SocketPair::writeCallback(const uint8_t* buf, int buf_size)
 
     if (pacedPacket) {
         std::lock_guard lock(rtpPacerMutex_);
-        rtpPacer_.addOverhead(static_cast<size_t>(buf_size) - pacedPacket->payload.size());
+        rtpPacer_.adjustPacketSize(pacedPacket->payload.size(), static_cast<size_t>(buf_size));
     }
 
     // Record the send before writing: feedback for it can be parsed on another thread as soon as it is sent.
