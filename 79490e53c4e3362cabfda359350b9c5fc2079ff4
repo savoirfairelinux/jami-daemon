@@ -16,6 +16,24 @@
       "message": "[warning] Line 607: 🟡 The `waitFor` result is ignored, so a timeout can leave only a partial capture; the following `\u003e packetsPerStream` check may still pass and miss an ordering violation in packets that never arrived before the callback is removed. Assert that `waitFor` succeeds (or otherwise fail explicitly when the expected packet count is not reached).",
       "revId": "79490e53c4e3362cabfda359350b9c5fc2079ff4",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "56b54f03_6c0ec261",
+        "filename": "test/unitTest/media/test_transport_cc_bundle.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 607,
+      "author": {
+        "id": 225
+      },
+      "writtenOn": "2026-12-22T20:06:22Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "d4dee540_80059507",
+      "revId": "79490e53c4e3362cabfda359350b9c5fc2079ff4",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
   ]
 }

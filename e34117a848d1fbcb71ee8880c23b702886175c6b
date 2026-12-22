@@ -33,6 +33,42 @@
       "message": "[warning] Line 2214: 🟡 The pacer now calculates spacing from the original RTP length, excluding the MID/transport-cc extensions and SRTP overhead added below. Consequently the emitted bitrate exceeds the configured pacing rate, especially for small packets. Account for the final packet size when scheduling while still assigning the transport sequence after the wait.",
       "revId": "e34117a848d1fbcb71ee8880c23b702886175c6b",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "6357979a_c02e89a2",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 2214,
+      "author": {
+        "id": 225
+      },
+      "writtenOn": "2026-12-22T20:06:22Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "ab879714_e47f95f8",
+      "revId": "e34117a848d1fbcb71ee8880c23b702886175c6b",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "d31cc855_13ffe2b3",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 2214,
+      "author": {
+        "id": 225
+      },
+      "writtenOn": "2026-12-22T20:06:22Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "ca9b2c98_50233c9c",
+      "revId": "e34117a848d1fbcb71ee8880c23b702886175c6b",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
   ]
 }
