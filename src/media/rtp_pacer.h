@@ -29,7 +29,7 @@ public:
     void setConfig(RtpPacerConfig config);
     bool enqueue(std::vector<uint8_t> payload, int64_t nowUs);
     std::optional<RtpPacerPacket> popReady(int64_t nowUs);
-    void addOverhead(size_t bytes);
+    void adjustPacketSize(size_t queuedBytes, size_t wireBytes);
     std::optional<int64_t> nextReadyTimeUs() const;
     void clear();
 
