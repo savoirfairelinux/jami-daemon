@@ -16,6 +16,24 @@
       "message": "[warning] Line 1584: 🟡 Add a regression case for a late packet whose sequence is below `nextSequenceToReport`. The existing `transportCcFeedbackPreservesUnreportedPackets` test only exercises arrivals at or beyond the cutoff, so it would not catch removal or miscalculation of this new duplicate-suppression rule. Verify that after reporting a range, receiving an old sequence and then a new sequence does not put the old packet into the next feedback report.",
       "revId": "5c370a0abfa38e2e51c5cd5be17eb5f252a43925",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "d64c3e21_24c34fd0",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 1584,
+      "author": {
+        "id": 225
+      },
+      "writtenOn": "2026-12-22T20:03:04Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "2559112d_ce8315c0",
+      "revId": "5c370a0abfa38e2e51c5cd5be17eb5f252a43925",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
   ]
 }
