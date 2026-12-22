@@ -226,6 +226,7 @@ private:
     void negativeDelayTrendReportsUnderusing();
     void queueDelayTracksMinimumDelayBaseline();
     void largeDelayDropClearsQueueDelay();
+    void rejectedDelaySpikeDoesNotDrainQueue();
     void isolatedLossIsClassifiedAsRandom();
     void consecutiveLossIsClassifiedAsBurst();
     void delayedLossIsClassifiedAsCongestion();
@@ -290,6 +291,7 @@ private:
     CPPUNIT_TEST(negativeDelayTrendReportsUnderusing);
     CPPUNIT_TEST(queueDelayTracksMinimumDelayBaseline);
     CPPUNIT_TEST(largeDelayDropClearsQueueDelay);
+    CPPUNIT_TEST(rejectedDelaySpikeDoesNotDrainQueue);
     CPPUNIT_TEST(isolatedLossIsClassifiedAsRandom);
     CPPUNIT_TEST(consecutiveLossIsClassifiedAsBurst);
     CPPUNIT_TEST(delayedLossIsClassifiedAsCongestion);
@@ -995,6 +997,30 @@ TransportCcControllerTest::largeDelayDropClearsQueueDelay()
 }
 
 void
+TransportCcControllerTest::rejectedDelaySpikeDoesNotDrainQueue()
+{
+    TransportCcController controller;
+    auto buildup = makeReport(0, 8, 0, 10'000, 20'000);
+    buildup.sendTimeBaseUs = 0;
+    const auto queued = controller.update(1'000'000, {buildup});
+    CPPUNIT_ASSERT(queued && queued->queueDelayUs > 0);
+
+    // Packet 8 is delayed by an extra 500 ms. Packet 9 sees the same queue as packet 7.
+    auto spike = makeTimedReport(8, {80'000}, {650'000});
+    spike.sendTimeBaseUs = 0;
+    const auto delayed = controller.update(1'000'000, {spike});
+    CPPUNIT_ASSERT(delayed);
+    CPPUNIT_ASSERT_EQUAL(size_t(1), delayed->receivedPackets);
+    CPPUNIT_ASSERT_EQUAL(queued->queueDelayUs, delayed->queueDelayUs);
+
+    auto next = makeTimedReport(9, {90'000}, {160'000});
+    next.sendTimeBaseUs = 0;
+    const auto recovered = controller.update(1'000'000, {next});
+    CPPUNIT_ASSERT(recovered);
+    CPPUNIT_ASSERT_EQUAL(queued->queueDelayUs, recovered->queueDelayUs);
+}
+
+void
 TransportCcControllerTest::isolatedLossIsClassifiedAsRandom()
 {
     TransportCcController controller;
@@ -1280,7 +1306,7 @@ TransportCcControllerTest::delayTrendOutlierIsIgnored()
     const auto estimate = controller.update(1'000'000, std::list<TransportCcReport> {report});
 
     CPPUNIT_ASSERT(estimate);
-    CPPUNIT_ASSERT(estimate->delayTrendUs <= config.delayTrendThresholdUs);
+    CPPUNIT_ASSERT_EQUAL(int64_t(0), estimate->delayTrendUs);
     CPPUNIT_ASSERT(estimate->state == TransportCcBandwidthState::Hold);
 }
 
