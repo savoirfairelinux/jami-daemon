@@ -221,6 +221,7 @@ private:
     time_point last_REMB_inc_ {time_point::min()};
     time_point last_REMB_dec_ {time_point::min()};
     time_point lastBitrateDecrease {clock::now()};
+    time_point lastTransportCcEstimate_ {time_point::min()};
     time_point lastPliSent_ {time_point::min()};
     time_point lastKeyframeRequestReceived_ {time_point::min()};
 
