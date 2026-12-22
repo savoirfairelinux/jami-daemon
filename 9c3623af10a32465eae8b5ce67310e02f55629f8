@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "64a5071b_435007ce",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 1199,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-22T17:54:13Z",
+      "side": 1,
+      "message": "[error] Line 1199: 🔴 This can still restart from the old bitrate: `check_RTCP_Info_TCC()` calls `setTransportCcBitrate()` with the encoder\u0027s old rate before reading the pending share, which overwrites this value. If another report arrives between that setter and `getTransportCcBandwidthShare()`, its estimate can replace the decrease with the old rate. Preserve the pending target across bitrate registrations (while still allowing genuine external bitrate changes), and add a regression test for this interleaving.",
+      "revId": "9c3623af10a32465eae8b5ce67310e02f55629f8",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
