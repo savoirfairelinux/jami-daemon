@@ -364,7 +364,7 @@ ExternalMediaConference::onIceInitialized(bool ok)
         }
         auto attributes = sdp_->getIceAttributes();
         std::vector<dhtnet::IceCandidate> remoteCandidates;
-        for (const auto& line : sdp_->getIceCandidates(0)) {
+        for (const auto& line : sdp_->getBundleIceCandidates()) {
             dhtnet::IceCandidate candidate;
             if (ice_->parseIceAttributeLine(0, line, candidate))
                 remoteCandidates.emplace_back(std::move(candidate));

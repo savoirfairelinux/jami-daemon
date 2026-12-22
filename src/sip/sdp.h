@@ -33,6 +33,7 @@
 #include <pj/assert.h>
 
 #include <vector>
+#include <optional>
 #include <string>
 #include <stdexcept>
 
@@ -237,6 +238,13 @@ public:
 
     std::vector<std::string> getIceCandidates(unsigned media_index) const;
 
+    // Media section identified by the negotiated BUNDLE tag, which carries the
+    // candidates of the bundled transport (RFC 9143).
+    std::optional<unsigned> getBundleTagMediaIndex(bool remote) const;
+
+    // Remote candidates of the bundled transport.
+    std::vector<std::string> getBundleIceCandidates() const;
+
     void clearIce();
 
     SdpDirection getSdpDirection() const { return sdpDirection_; };
@@ -260,6 +268,11 @@ private:
     static std::string getFilteredSdp(const pjmedia_sdp_session* session, unsigned media_keep, unsigned pt_keep);
 
     static void clearIce(pjmedia_sdp_session* session);
+
+    static std::vector<std::string> getMediaIceCandidates(const pjmedia_sdp_media* media);
+
+    // Remote media section holding the candidates of the bundled transport.
+    std::optional<unsigned> getBundleIceMediaIndex() const;
 
     /*
      * Build the sdp media section

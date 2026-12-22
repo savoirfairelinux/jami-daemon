@@ -76,7 +76,9 @@ std::unique_ptr<pj_pool_t, std::function<void(pj_pool_t*)>>
 makePool(const char* name)
 {
     return {pj_pool_create(&Manager::instance().sipVoIPLink().getCachingPool()->factory, name, 4096, 4096, nullptr),
-            [](pj_pool_t* pool) { pj_pool_release(pool); }};
+            [](pj_pool_t* pool) {
+                pj_pool_release(pool);
+            }};
 }
 
 pjmedia_sdp_session*
@@ -158,6 +160,8 @@ private:
     void dtlsAttributesRespectMediaOverrides();
     void validatesDtlsHashesAndAnswerRoles();
     void bundleUsesNegotiatedTagDtlsParameters();
+    void bundleInheritsIceCredentialsIndependently();
+    void bundleIgnoresCandidatesOutsideGroup();
 
     CPPUNIT_TEST_SUITE(SrtpHybridSdpTest);
     CPPUNIT_TEST(offerAdvertisesHybridSdesAndDtls);
@@ -172,6 +176,8 @@ private:
     CPPUNIT_TEST(dtlsAttributesRespectMediaOverrides);
     CPPUNIT_TEST(validatesDtlsHashesAndAnswerRoles);
     CPPUNIT_TEST(bundleUsesNegotiatedTagDtlsParameters);
+    CPPUNIT_TEST(bundleInheritsIceCredentialsIndependently);
+    CPPUNIT_TEST(bundleIgnoresCandidatesOutsideGroup);
     CPPUNIT_TEST_SUITE_END();
 
     void configureSdp(Sdp& sdp, bool withDtlsIdentity)
@@ -243,11 +249,15 @@ SrtpHybridSdpTest::bundleUsesNegotiatedTagDtlsParameters()
         const auto firstAttributes = tagOnly ? std::string {}
                                              : "a=fingerprint:SHA-256 " + std::string(TEST_FINGERPRINT)
                                                    + "\r\na=setup:actpass\r\n";
-        const auto raw = dtlsSdp(group, "a=mid:first\r\na=rtcp-mux\r\n" + firstAttributes)
+        const auto raw = dtlsSdp(group,
+                                 "a=mid:first\r\na=rtcp-mux\r\na=ice-ufrag:first\r\na=ice-pwd:firstPassword\r\n"
+                                     + firstAttributes)
                          + "m=audio 5006 UDP/TLS/RTP/SAVPF 0\r\n"
                            "a=rtpmap:0 PCMU/8000\r\n"
                            "a=mid:second\r\n"
                            "a=rtcp-mux\r\n"
+                           "a=ice-ufrag:second\r\n"
+                           "a=ice-pwd:secondPassword\r\n"
                            "a=fingerprint:SHA-512 "
                          + fingerprint + "\r\na=setup:actpass\r\n";
         auto* offer = parseSdp(pool.get(), raw);
@@ -262,6 +272,10 @@ SrtpHybridSdpTest::bundleUsesNegotiatedTagDtlsParameters()
         CPPUNIT_ASSERT(sdp.startNegotiation());
         const auto slots = sdp.getMediaSlots();
         CPPUNIT_ASSERT_EQUAL(size_t(2), slots.size());
+        CPPUNIT_ASSERT(sdp.getBundleTagMediaIndex(false) == 1u);
+        CPPUNIT_ASSERT(sdp.getBundleTagMediaIndex(true) == 1u);
+        CPPUNIT_ASSERT_EQUAL(std::string("second"), sdp.getIceAttributes().ufrag);
+        CPPUNIT_ASSERT_EQUAL(std::string("secondPassword"), sdp.getIceAttributes().pwd);
         for (unsigned i = rejectFirst ? 1 : 0; i < slots.size(); ++i) {
             const auto& [local, remote] = slots[i];
             CPPUNIT_ASSERT(local.enabled && remote.enabled);
@@ -286,6 +300,7 @@ SrtpHybridSdpTest::bundleUsesNegotiatedTagDtlsParameters()
         CPPUNIT_ASSERT(offerer.createOfferFromExternalSdp(raw));
         offerer.setActiveLocalSdpSession(offerer.getLocalSdpSession());
         offerer.setActiveRemoteSdpSession(answer);
+        CPPUNIT_ASSERT(offerer.getBundleTagMediaIndex(true) == 1u);
         const auto offeredSlots = offerer.getMediaSlots();
         CPPUNIT_ASSERT_EQUAL(size_t(2), offeredSlots.size());
         for (unsigned i = rejectFirst ? 1 : 0; i < offeredSlots.size(); ++i) {
@@ -296,6 +311,68 @@ SrtpHybridSdpTest::bundleUsesNegotiatedTagDtlsParameters()
             CPPUNIT_ASSERT_EQUAL(DtlsSetup::ACTIVE, remote.dtls_setup);
         }
     }
+}
+
+void
+SrtpHybridSdpTest::bundleInheritsIceCredentialsIndependently()
+{
+    const std::string candidate = "a=candidate:1 1 UDP 2130706431 192.0.2.1 5006 typ host\r\n";
+    for (const auto& [sessionAttribute, firstAttribute, secondAttribute, ufrag, pwd] : {
+             std::tuple {"a=ice-pwd:shared\r\n", "a=ice-ufrag:first\r\n", "a=ice-ufrag:second\r\n", "second", "shared"},
+             std::tuple {"a=ice-ufrag:shared\r\n", "a=ice-pwd:first\r\n", "a=ice-pwd:second\r\n", "shared", "second"},
+         }) {
+        Sdp sdp("bundle-ice-credentials");
+        configureSdp(sdp, true);
+        sdp.enableRtcpMux(true);
+        sdp.enableBundle(true);
+        const auto security = "a=fingerprint:SHA-256 " + std::string(TEST_FINGERPRINT) + "\r\na=setup:actpass\r\n";
+        const auto raw = dtlsSdp("a=group:BUNDLE second first\r\n" + security + sessionAttribute,
+                                 std::string("a=mid:first\r\na=rtcp-mux\r\n") + firstAttribute)
+                         + "m=audio 5006 UDP/TLS/RTP/SAVPF 0\r\n"
+                           "a=rtpmap:0 PCMU/8000\r\n"
+                           "a=mid:second\r\n"
+                           "a=rtcp-mux\r\n"
+                         + secondAttribute + candidate;
+        auto pool = makePool("bundle-ice-credentials");
+        auto* offer = parseSdp(pool.get(), raw);
+        CPPUNIT_ASSERT(offer);
+        sdp.setReceivedOffer(offer);
+        MediaAttribute audio(MediaType::MEDIA_AUDIO);
+        audio.enabled_ = true;
+        CPPUNIT_ASSERT(sdp.processIncomingOffer({audio, audio}));
+        CPPUNIT_ASSERT_EQUAL(size_t(1), sdp.getBundleIceCandidates().size());
+        CPPUNIT_ASSERT_EQUAL(std::string(ufrag), sdp.getIceAttributes().ufrag);
+        CPPUNIT_ASSERT_EQUAL(std::string(pwd), sdp.getIceAttributes().pwd);
+    }
+}
+
+void
+SrtpHybridSdpTest::bundleIgnoresCandidatesOutsideGroup()
+{
+    Sdp sdp("bundle-ice-group");
+    configureSdp(sdp, true);
+    sdp.enableRtcpMux(true);
+    sdp.enableBundle(true);
+    const auto security = "a=fingerprint:SHA-256 " + std::string(TEST_FINGERPRINT) + "\r\na=setup:actpass\r\n";
+    const auto raw = dtlsSdp("a=group:BUNDLE second\r\n" + security,
+                             "a=mid:first\r\na=rtcp-mux\r\na=ice-ufrag:first\r\na=ice-pwd:firstPassword\r\n"
+                             "a=candidate:1 1 UDP 2130706431 192.0.2.1 5004 typ host\r\n")
+                     + "m=audio 5006 UDP/TLS/RTP/SAVPF 0\r\n"
+                       "a=rtpmap:0 PCMU/8000\r\n"
+                       "a=mid:second\r\n"
+                       "a=rtcp-mux\r\n"
+                       "a=ice-ufrag:second\r\n"
+                       "a=ice-pwd:secondPassword\r\n";
+    auto pool = makePool("bundle-ice-group");
+    auto* offer = parseSdp(pool.get(), raw);
+    CPPUNIT_ASSERT(offer);
+    sdp.setReceivedOffer(offer);
+    MediaAttribute audio(MediaType::MEDIA_AUDIO);
+    audio.enabled_ = true;
+    CPPUNIT_ASSERT(sdp.processIncomingOffer({audio, audio}));
+    CPPUNIT_ASSERT(sdp.getBundleIceCandidates().empty());
+    CPPUNIT_ASSERT_EQUAL(std::string("second"), sdp.getIceAttributes().ufrag);
+    CPPUNIT_ASSERT_EQUAL(std::string("secondPassword"), sdp.getIceAttributes().pwd);
 }
 
 void
