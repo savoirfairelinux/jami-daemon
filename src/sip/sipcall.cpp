@@ -2878,6 +2878,10 @@ SIPCall::addLocalIceAttributes()
                        stream.mediaAttribute_->toString(),
                        idx);
             sdp_->addIceCandidates(idx, bundledCandidates);
+            // Only the tagged media section carries the candidates (RFC 8843).
+            // A peer without BUNDLE support maps a copy in another section to
+            // that section's components and fails ICE before the fallback.
+            break;
         }
         return;
     }
@@ -2950,7 +2954,8 @@ SIPCall::getAllRemoteCandidates(dhtnet::IceTransport& transport) const
                     rem_candidates.emplace_back(std::move(cand));
                 }
             }
-            break;
+            if (!rem_candidates.empty())
+                break;
         }
 
         return rem_candidates;
