@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "96209757_0587754c",
+        "filename": "src/media/transport_cc_controller.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 177,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-22T22:12:20Z",
+      "side": 1,
+      "message": "[error] Line 177: 🔴 A sustained delay step above 100 ms makes every subsequent packet an outlier relative to the unchanged anchor, even when packets are arriving continuously and their individual deltas are normal. The controller therefore freezes its delay trend for up to 2 s, and then treats the accumulated interval as an estimator gap and clears the queue. Track consecutive rejected samples and re-anchor when they establish a persistent new delay level; add a test with a sustained step across reports.",
+      "revId": "9c8b6fdb99413a9e7f2ab580286677fc5120a9f2",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "93b07a4d_0cb2b550",
+        "filename": "src/media/transport_cc_controller.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 177,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-22T22:12:20Z",
+      "side": 1,
+      "message": "[error] Line 177: 🔴 A spike over `estimatorResetIntervalUs` bypasses this filter: the preceding gap branch clears the delay state and sets `hasPreviousReceivedPacket` to false before the delta is checked, so the spike becomes the new anchor. Its reversal can still erase the queue this change is meant to preserve. Distinguish an actual traffic gap from an isolated delayed packet before resetting, and cover a spike exceeding the reset interval.",
+      "revId": "9c8b6fdb99413a9e7f2ab580286677fc5120a9f2",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
