@@ -1074,9 +1074,12 @@ VideoRtpSession::adaptQualityAndBitrate()
     uint64_t br;
     RTCPInfo rtcpi {};
     if (check_RTCP_Info_TCC(&br, rtcpi)) {
+        lastTransportCcEstimate_ = clock::now();
         applyAbsoluteBitrate(br);
         return;
     }
+    if (withinInterval(clock::now(), lastTransportCcEstimate_, EXPIRY_TIME_RTCP))
+        return;
 
     if (check_RCTP_Info_REMB(&br)) {
         processRembFeedback(br);
