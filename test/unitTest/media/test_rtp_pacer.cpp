@@ -27,11 +27,13 @@ public:
 
 private:
     void spacesPacketsAtConfiguredBitrate();
+    void overheadDelaysNextPacket();
     void clampsQueueDelayInsteadOfDropping();
     void clearEmptiesQueue();
 
     CPPUNIT_TEST_SUITE(RtpPacerTest);
     CPPUNIT_TEST(spacesPacketsAtConfiguredBitrate);
+    CPPUNIT_TEST(overheadDelaysNextPacket);
     CPPUNIT_TEST(clampsQueueDelayInsteadOfDropping);
     CPPUNIT_TEST(clearEmptiesQueue);
     CPPUNIT_TEST_SUITE_END();
@@ -64,6 +66,22 @@ RtpPacerTest::spacesPacketsAtConfiguredBitrate()
     CPPUNIT_ASSERT(thirdPacket);
     CPPUNIT_ASSERT_EQUAL(int64_t(21'000), thirdPacket->releaseTimeUs);
     CPPUNIT_ASSERT(pacer.empty());
+}
+
+void
+RtpPacerTest::overheadDelaysNextPacket()
+{
+    RtpPacer pacer({960'000, 200'000});
+
+    CPPUNIT_ASSERT(pacer.enqueue(makePacket(1'200), 1'000));
+    CPPUNIT_ASSERT(pacer.popReady(1'000));
+    pacer.addOverhead(24);
+
+    CPPUNIT_ASSERT(pacer.enqueue(makePacket(1'200), 1'000));
+    CPPUNIT_ASSERT(!pacer.popReady(11'199));
+    const auto packet = pacer.popReady(11'200);
+    CPPUNIT_ASSERT(packet);
+    CPPUNIT_ASSERT_EQUAL(int64_t(11'200), packet->releaseTimeUs);
 }
 
 void

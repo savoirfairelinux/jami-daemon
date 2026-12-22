@@ -50,6 +50,12 @@ RtpPacer::popReady(int64_t nowUs)
     return packet;
 }
 
+void
+RtpPacer::addOverhead(size_t bytes)
+{
+    nextReleaseTimeUs_ += packetSpacingUs(bytes);
+}
+
 std::optional<int64_t>
 RtpPacer::nextReadyTimeUs() const
 {

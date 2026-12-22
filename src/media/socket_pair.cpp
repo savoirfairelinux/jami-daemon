@@ -552,6 +552,7 @@ struct SocketPair::TransportCcState
         size_t packetSize {};
     };
 
+    std::mutex sendMutex;
     std::mutex mutex;
     uint16_t nextSequenceNumber {};
     uint8_t feedbackPacketCount {};
@@ -2212,12 +2213,23 @@ SocketPair::writeCallback(const uint8_t* buf, int buf_size)
             setLocalSsrc(*localSsrc);
     }
 
+    std::optional<RtpPacerPacket> pacedPacket;
+    if (!isRTCP && rtpPacingBitrateBps_.load(std::memory_order_relaxed) != 0) {
+        pacedPacket = paceRtpPacket(buf, buf_size);
+        if (!pacedPacket)
+            return packetState_->interrupted ? -EINTR : buf_size;
+        buf = pacedPacket->payload.data();
+        buf_size = static_cast<int>(pacedPacket->payload.size());
+    }
+
     if (!isRTCP && localRtpMidExtId_ && !localRtpMid_.empty()) {
         appendRtpExtension(*localRtpMidExtId_, localRtpMid_);
     }
 
+    std::unique_lock<std::mutex> transportCcSendLock;
     std::optional<uint16_t> transportCcSequenceNumber;
     if (!isRTCP && localTransportCcExtId_) {
+        transportCcSendLock = std::unique_lock(packetState_->transportCcState->sendMutex);
         if (const auto sequenceNumber = nextTransportCcSequenceNumber()) {
             const auto extension = createTransportCcExtension(*sequenceNumber);
             if (appendRtpExtension(*localTransportCcExtId_,
@@ -2287,13 +2299,9 @@ SocketPair::writeCallback(const uint8_t* buf, int buf_size)
         buf_size = encryptedSize;
     }
 
-    std::optional<RtpPacerPacket> pacedPacket;
-    if (!isRTCP && rtpPacingBitrateBps_.load(std::memory_order_relaxed) != 0) {
-        pacedPacket = paceRtpPacket(buf, buf_size);
-        if (!pacedPacket)
-            return packetState_->interrupted ? -EINTR : buf_size;
-        buf = pacedPacket->payload.data();
-        buf_size = static_cast<int>(pacedPacket->payload.size());
+    if (pacedPacket) {
+        std::lock_guard lock(rtpPacerMutex_);
+        rtpPacer_.addOverhead(static_cast<size_t>(buf_size) - pacedPacket->payload.size());
     }
 
     // Record the send before writing: feedback for it can be parsed on another thread as soon as it is sent.
