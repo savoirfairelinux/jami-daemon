@@ -22,6 +22,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstring>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -226,6 +227,7 @@ private:
     void replayedRtpDoesNotEndStream();
     void genericNackRetransmitsRtp();
     void missingNackPacketRequestsKeyframe();
+    void transportCcUsesMidPadding();
     void transportCcFeedbackPreservesUnreportedPackets();
     void transportCcReportKeepsReceiveDeltaWithoutSendHistory();
     void transportCcReportUnwrapsReferenceTime();
@@ -244,6 +246,7 @@ private:
     CPPUNIT_TEST(replayedRtpDoesNotEndStream);
     CPPUNIT_TEST(genericNackRetransmitsRtp);
     CPPUNIT_TEST(missingNackPacketRequestsKeyframe);
+    CPPUNIT_TEST(transportCcUsesMidPadding);
     CPPUNIT_TEST(transportCcFeedbackPreservesUnreportedPackets);
     CPPUNIT_TEST(transportCcReportKeepsReceiveDeltaWithoutSendHistory);
     CPPUNIT_TEST(transportCcReportUnwrapsReferenceTime);
@@ -685,6 +688,27 @@ RtcpCryptoTest::missingNackPacketRequestsKeyframe()
     remoteRtcp.sendTo(localRtcpPort, genericNack(42));
     CPPUNIT_ASSERT(avio_read_partial(ioHandle->getContext(), buffer.data(), static_cast<int>(buffer.size())) > 0);
     CPPUNIT_ASSERT_EQUAL(1u, keyframeRequests.load());
+}
+
+void
+RtcpCryptoTest::transportCcUsesMidPadding()
+{
+    UdpSocket remote;
+    const dhtnet::IpAddr destination {fmt::format("127.0.0.1:{}", remote.port())};
+    SocketPair sender(destination, destination, 0, 0, true);
+    sender.setBundleMidExtension("vid0", 1, {}, std::nullopt);
+    sender.setTransportCcExtension(4, std::nullopt);
+    std::unique_ptr<MediaIOHandle> io {sender.createIOContext(1500)};
+
+    auto packet = rtpPacket(42);
+    avio_write(io->getContext(), packet.data(), static_cast<int>(packet.size()));
+    avio_flush(io->getContext());
+
+    // The transport-cc header and sequence fit exactly in the four-byte MID's three padding bytes.
+    packet[0] |= 0x10;
+    packet.insert(packet.begin() + 12, {0xbe, 0xde, 0, 2, 0x13, 'v', 'i', 'd', '0', 0x41, 0, 0});
+    CPPUNIT_ASSERT(remote.receive() == packet);
+    CPPUNIT_ASSERT_EQUAL(size_t(1), sender.getTransportCcSentPacketCount());
 }
 
 void
