@@ -61,9 +61,6 @@ addDelayTrendDelta(TransportCcWindowStats& stats,
                    int64_t delayDeltaUs,
                    const TransportCcControllerConfig& config)
 {
-    if (delayDeltaUs > config.delayTrendOutlierThresholdUs)
-        return;
-
     const auto groupLengthUs = std::max<int64_t>(1, config.delayTrendGroupLengthUs);
     if (group.active && receiveTimeUs - group.firstReceiveTimeUs > groupLengthUs)
         flushDelayTrendGroup(stats, group);
@@ -85,7 +82,7 @@ sequenceNumberIsNewer(uint16_t sequenceNumber, uint16_t previousSequenceNumber)
            && static_cast<int16_t>(sequenceNumber - previousSequenceNumber) > 0;
 }
 
-// The anchor is the newest received packet seen so far, so the delay delta between reports is not
+// The anchor is the newest accepted timing sample, so the delay delta between reports is not
 // dropped; that delta is usually the queue draining between frames. Only packets sent after the anchor
 // add delay deltas: stale or overlapping feedback repeats or predates them and must not move it back.
 TransportCcWindowStats
@@ -161,7 +158,6 @@ collectStats(const std::list<TransportCcReport>& reports,
             // After a gap long enough to reset the estimator, all delay state from before it is stale.
             const auto gap = lastDelayReceiveTimeUs
                              && packet.receiveTimeOffsetUs - *lastDelayReceiveTimeUs > config.estimatorResetIntervalUs;
-            lastDelayReceiveTimeUs = packet.receiveTimeOffsetUs;
             if (gap) {
                 delayGroup = {};
                 stats.accumulatedDelayTrendUs = 0;
@@ -177,8 +173,12 @@ collectStats(const std::list<TransportCcReport>& reports,
             if (hasPreviousReceivedPacket) {
                 const auto delayDeltaUs = (packet.receiveTimeOffsetUs - previousReceiveTimeUs)
                                           - (packet.sendTimeOffsetUs - previousSendTimeUs);
+                // Advancing the anchor past a rejected spike would count its reversal as a queue drain.
+                if (delayDeltaUs > config.delayTrendOutlierThresholdUs)
+                    continue;
                 addDelayTrendDelta(stats, delayGroup, packet.receiveTimeOffsetUs, delayDeltaUs, config);
             }
+            lastDelayReceiveTimeUs = packet.receiveTimeOffsetUs;
             previousSendTimeUs = packet.sendTimeOffsetUs;
             previousReceiveTimeUs = packet.receiveTimeOffsetUs;
             previousSequenceNumber = packet.sequenceNumber;
