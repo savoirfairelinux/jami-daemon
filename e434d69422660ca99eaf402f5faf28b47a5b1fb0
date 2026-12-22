@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "3f7daa51_58a508be",
+        "filename": "src/sip/sipcall.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 2884,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-22T18:40:06Z",
+      "side": 1,
+      "message": "[error] Line 2884: 🔴 The first enabled m-line is not necessarily the BUNDLE tag. For an offer with m-lines `first, second` and `a\u003dgroup:BUNDLE second first`, `addBundleGroupAttribute()` preserves `second` as the answer\u0027s tag, but this break puts the only candidates on `first`. A compliant peer reading the tag sees no ICE candidates and cannot connect. Resolve the tag from the local BUNDLE group and add candidates to that media section; cover reversed group order in a call test.",
+      "revId": "e434d69422660ca99eaf402f5faf28b47a5b1fb0",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "5db36cd7_4738c589",
+        "filename": "src/sip/sipcall.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 2957,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-22T18:40:06Z",
+      "side": 1,
+      "message": "[error] Line 2957: 🔴 The first section with candidates need not be the BUNDLE-tagged section: an offer can list the tag later in m-line order and include separate fallback candidates on another section. If an earlier enabled section is empty, this loop can now select those fallback candidates instead of the bundled transport\u0027s candidates, causing ICE to check the wrong address. Select the negotiated BUNDLE tag by MID rather than stopping at the first nonempty section, and test differing candidates with reordered MIDs.",
+      "revId": "e434d69422660ca99eaf402f5faf28b47a5b1fb0",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
