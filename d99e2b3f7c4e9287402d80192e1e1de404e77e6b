@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "0f4bf63a_9513e92e",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 1587,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-22T18:26:06Z",
+      "side": 1,
+      "message": "[warning] Line 1587: 🟡 This suppresses every sequence below the next report boundary, including packets earlier than the first feedback report\u0027s base sequence. For example, if the first report begins at 100 and a late packet 99 arrives afterward, it was never included or marked missing, but this check drops it permanently. Track the lower bound actually covered by feedback (or otherwise distinguish the first report\u0027s unreported prefix) so only already-covered sequence numbers are ignored.",
+      "revId": "d99e2b3f7c4e9287402d80192e1e1de404e77e6b",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
