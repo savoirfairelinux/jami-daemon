@@ -36,6 +36,7 @@
 #include <asio/post.hpp>
 #include <asio/io_context.hpp>
 
+#include <array>
 #include <string>
 #include <chrono>
 #include <algorithm>
@@ -61,6 +62,28 @@ static constexpr float PACING_RATE_MULTIPLIER {2.5f};
 // forced by incoming PLI/FIR feedback (WebRTC peers repeat PLI until a
 // keyframe arrives).
 static constexpr auto MIN_KEYFRAME_FEEDBACK_INTERVAL {std::chrono::milliseconds(500)};
+
+struct SendBitrateLimit
+{
+    unsigned maxPixels;
+    unsigned kbps;
+};
+static constexpr std::array<SendBitrateLimit, 4> SEND_BITRATE_LIMITS {{
+    {640 * 360, 1000},
+    {960 * 540, 1500},
+    {1280 * 720, 2500},
+    {1920 * 1080, 4000},
+}};
+
+static constexpr unsigned
+limitSendBitrate(unsigned bitrateKbps, unsigned pixels)
+{
+    for (const auto& limit : SEND_BITRATE_LIMITS) {
+        if (pixels <= limit.maxPixels)
+            return std::min(bitrateKbps, limit.kbps);
+    }
+    return bitrateKbps;
+}
 
 const char*
 transportCcStateName(TransportCcBandwidthState state)
@@ -1200,6 +1223,8 @@ VideoRtpSession::setNewBitrate(unsigned int newBR)
 {
     newBR = std::max(newBR, videoBitrateInfo_.videoBitrateMin);
     newBR = std::min(newBR, videoBitrateInfo_.videoBitrateMax);
+    if (bitrateSeeded_ and not videoMixer_)
+        newBR = limitSendBitrate(newBR, seededPixels_);
     if (socketPair_)
         socketPair_->setRtpPacingBitrate(uint64_t(newBR * PACING_RATE_MULTIPLIER) * BITS_PER_KILOBIT);
 
