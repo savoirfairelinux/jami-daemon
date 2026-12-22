@@ -20,6 +20,7 @@
 #include "video_sender.h"
 #include "video_receive_thread.h"
 #include "video_mixer.h"
+#include "video_device.h"
 #include "socket_pair.h"
 #include "manager.h"
 #ifdef ENABLE_PLUGIN
@@ -31,11 +32,13 @@
 #include "congestion_control.h"
 #include "dtls_srtp.h"
 #include "transport_cc_controller.h"
+#include "jami/media_const.h"
 
 #include <dhtnet/ice_socket.h>
 #include <asio/post.hpp>
 #include <asio/io_context.hpp>
 
+#include <array>
 #include <string>
 #include <chrono>
 #include <algorithm>
@@ -61,6 +64,24 @@ static constexpr float PACING_RATE_MULTIPLIER {2.5f};
 // forced by incoming PLI/FIR feedback (WebRTC peers repeat PLI until a
 // keyframe arrives).
 static constexpr auto MIN_KEYFRAME_FEEDBACK_INTERVAL {std::chrono::milliseconds(500)};
+
+struct SendBitrateLimit
+{
+    unsigned maxPixels;
+    unsigned kbps;
+};
+// Maximum bitrate in one-to-one calls, except for screen sharing, by source size at 30 fps.
+// Each limit is above the 0.06 bits per pixel the encoder needs to send the full
+// size (415, 933, 1659 and 3732 kbps), and stops where a higher bitrate uses much
+// more data for little visible gain. 720p and 1080p match WebRTC's simulcast
+// targets; 360p and 540p are chosen between its single-stream and simulcast limits.
+static constexpr std::array<SendBitrateLimit, 4> SEND_BITRATE_LIMITS {{
+    {640 * 360, 1000},
+    {960 * 540, 1500},
+    {1280 * 720, 2500},
+    {1920 * 1080, 4000},
+}};
+static constexpr double SEND_BITRATE_LIMITS_FRAME_RATE {30.};
 
 const char*
 transportCcStateName(TransportCcBandwidthState state)
@@ -313,6 +334,8 @@ VideoRtpSession::startSender()
 
         if (not conference_) {
             videoLocal_ = getVideoInput(input_);
+            screenSharing_ = input_.starts_with(libjami::Media::VideoProtocolPrefix::DISPLAY)
+                             or input_.ends_with(DEVICE_DESKTOP);
             if (videoLocal_) {
                 videoLocal_->setRecorderCallback([w = weak_from_this()](const MediaStream& ms) {
                     asio::post(*Manager::instance().ioContext(), [w = std::move(w), ms]() {
@@ -359,7 +382,6 @@ VideoRtpSession::startSender()
         if (not videoMixer_)
             seedVideoBitrate(localVideoParams_.height * localVideoParams_.width);
         send_.bitrate = videoBitrateInfo_.videoBitrateCurrent;
-        socketPair_->setRtpPacingBitrate(uint64_t(send_.bitrate * PACING_RATE_MULTIPLIER) * BITS_PER_KILOBIT);
         // NOTE:
         // Current implementation does not handle resolution change
         // (needed by window sharing feature) with HW codecs, so HW
@@ -397,6 +419,7 @@ VideoRtpSession::startSender()
                 send_.bitrate = videoBitrateInfo_.videoBitrateCurrent;
                 ms.bitrate = static_cast<int>(send_.bitrate);
             }
+            socketPair_->setRtpPacingBitrate(uint64_t(send_.bitrate * PACING_RATE_MULTIPLIER) * BITS_PER_KILOBIT);
             sender_.reset(
                 new VideoSender(getRemoteRtpUri(), ms, send_, *socketPair_, initSeqVal_ + 1, mtu_, allowHwAccel));
             if (changeOrientationCallback_)
@@ -978,13 +1001,13 @@ VideoRtpSession::check_RTCP_Info_TCC(uint64_t* br, RTCPInfo& rtcpi)
 {
     socketPair_->setTransportCcBitrate(uint64_t(videoBitrateInfo_.videoBitrateCurrent) * BITS_PER_KILOBIT,
                                        uint64_t(videoBitrateInfo_.videoBitrateMin) * BITS_PER_KILOBIT,
-                                       uint64_t(videoBitrateInfo_.videoBitrateMax) * BITS_PER_KILOBIT);
+                                       uint64_t(sendBitrateMax()) * BITS_PER_KILOBIT);
     const auto share = socketPair_->getTransportCcBandwidthShare();
     if (!share)
         return false;
 
     const auto* estimate = &share->estimate;
-    *br = clampVideoBitrateBps(share->targetBitrateBps);
+    *br = std::min(clampVideoBitrateBps(share->targetBitrateBps), uint64_t(sendBitrateMax()) * BITS_PER_KILOBIT);
     JAMI_DEBUG("[BandwidthAdapt][TCC] target={} Kbps ack={} Kbps sent={} Kbps confidence={:.2f} feedbackAge={} us "
                "loss={:.2f}% lossType={} delay={} us queue={} us received={} lost={} feedback={} "
                "missingFeedback={} reorderedFeedback={} missingHistory={} probe={} probeTarget={} Kbps "
@@ -1038,7 +1061,7 @@ VideoRtpSession::emitMediaQualityState(const TransportCcControllerEstimate& esti
         {"estimatedTargetBitrateBps", std::to_string(estimate.targetBitrateBps)},
         {"currentBitrateKbps", std::to_string(videoBitrateInfo_.videoBitrateCurrent)},
         {"minBitrateKbps", std::to_string(videoBitrateInfo_.videoBitrateMin)},
-        {"maxBitrateKbps", std::to_string(videoBitrateInfo_.videoBitrateMax)},
+        {"maxBitrateKbps", std::to_string(sendBitrateMax())},
         {"acknowledgedBitrateBps", std::to_string(estimate.acknowledgedBitrateBps)},
         {"sentBitrateBps", std::to_string(estimate.sentBitrateBps)},
         {"packetLossRatio", std::to_string(estimate.packetLossRatio)},
@@ -1169,6 +1192,23 @@ VideoRtpSession::applyAbsoluteBitrate(uint64_t bitrateBps)
     setNewBitrate(newBitrate);
 }
 
+unsigned
+VideoRtpSession::sendBitrateMax() const
+{
+    const auto max = videoBitrateInfo_.videoBitrateMax;
+    if (not bitrateSeeded_ or videoMixer_ or screenSharing_)
+        return max;
+
+    const auto limit = std::find_if(SEND_BITRATE_LIMITS.begin(), SEND_BITRATE_LIMITS.end(), [this](const auto& l) {
+        return seededPixels_ <= l.maxPixels;
+    });
+    if (limit == SEND_BITRATE_LIMITS.end())
+        return max;
+
+    const auto frameRateScale = std::max(1.0, localVideoParams_.framerate.real() / SEND_BITRATE_LIMITS_FRAME_RATE);
+    return std::min(max, static_cast<unsigned>(limit->kbps * frameRateScale));
+}
+
 uint64_t
 VideoRtpSession::clampVideoBitrateBps(uint64_t bitrateBps) const
 {
@@ -1204,7 +1244,7 @@ void
 VideoRtpSession::setNewBitrate(unsigned int newBR)
 {
     newBR = std::max(newBR, videoBitrateInfo_.videoBitrateMin);
-    newBR = std::min(newBR, videoBitrateInfo_.videoBitrateMax);
+    newBR = std::min(newBR, sendBitrateMax());
     if (socketPair_)
         socketPair_->setRtpPacingBitrate(uint64_t(newBR * PACING_RATE_MULTIPLIER) * BITS_PER_KILOBIT);
 
