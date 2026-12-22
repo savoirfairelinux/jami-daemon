@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "8873c9fc_12b124cd",
+        "filename": "src/media/transport_cc_controller.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 64,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-22T17:52:49Z",
+      "side": 1,
+      "message": "[warning] Line 64: 🟡 Please add a focused regression test with a delay increase followed by a negative delta larger than the configured threshold, and assert that the queue-delay estimate clears rather than retaining the earlier buildup. The existing paced-link coverage does not make this threshold-crossing behavior explicit, so it could regress unnoticed.",
+      "revId": "45267cfe54c2cb99fb825774fdd0e85b5119b282",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
