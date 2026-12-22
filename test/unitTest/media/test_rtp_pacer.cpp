@@ -28,12 +28,14 @@ public:
 private:
     void spacesPacketsAtConfiguredBitrate();
     void overheadDelaysNextPacket();
+    void compactedHeaderShortensPacketSpacing();
     void clampsQueueDelayInsteadOfDropping();
     void clearEmptiesQueue();
 
     CPPUNIT_TEST_SUITE(RtpPacerTest);
     CPPUNIT_TEST(spacesPacketsAtConfiguredBitrate);
     CPPUNIT_TEST(overheadDelaysNextPacket);
+    CPPUNIT_TEST(compactedHeaderShortensPacketSpacing);
     CPPUNIT_TEST(clampsQueueDelayInsteadOfDropping);
     CPPUNIT_TEST(clearEmptiesQueue);
     CPPUNIT_TEST_SUITE_END();
@@ -74,14 +76,33 @@ RtpPacerTest::overheadDelaysNextPacket()
     RtpPacer pacer({960'000, 200'000});
 
     CPPUNIT_ASSERT(pacer.enqueue(makePacket(1'200), 1'000));
-    CPPUNIT_ASSERT(pacer.popReady(1'000));
-    pacer.addOverhead(24);
+    const auto first = pacer.popReady(1'000);
+    CPPUNIT_ASSERT(first);
+    pacer.adjustPacketSize(first->payload.size(), 1'224);
 
     CPPUNIT_ASSERT(pacer.enqueue(makePacket(1'200), 1'000));
     CPPUNIT_ASSERT(!pacer.popReady(11'199));
     const auto packet = pacer.popReady(11'200);
     CPPUNIT_ASSERT(packet);
     CPPUNIT_ASSERT_EQUAL(int64_t(11'200), packet->releaseTimeUs);
+}
+
+void
+RtpPacerTest::compactedHeaderShortensPacketSpacing()
+{
+    RtpPacer pacer({960'000, 200'000});
+    CPPUNIT_ASSERT(pacer.enqueue(makePacket(40), 1'000));
+    const auto first = pacer.popReady(1'000);
+    CPPUNIT_ASSERT(first);
+
+    // After the RTP extensions replace excess padding, 36 bytes take exactly 300 us.
+    constexpr size_t wireBytes = 36;
+    pacer.adjustPacketSize(first->payload.size(), wireBytes);
+    CPPUNIT_ASSERT(pacer.enqueue(makePacket(40), 1'000));
+    CPPUNIT_ASSERT(!pacer.popReady(1'299));
+    const auto second = pacer.popReady(1'300);
+    CPPUNIT_ASSERT(second);
+    CPPUNIT_ASSERT_EQUAL(int64_t(1'300), second->releaseTimeUs);
 }
 
 void
