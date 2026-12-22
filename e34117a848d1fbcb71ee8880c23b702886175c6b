@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "ab879714_e47f95f8",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 2214,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-22T17:57:01Z",
+      "side": 1,
+      "message": "[error] Line 2214: 🔴 Pacing first narrows the reordering window but does not guarantee transport-cc send order: after the video thread obtains a sequence number it can be descheduled before `writeData`, while the bundled audio thread obtains the next number and sends first. Feedback can then report the video packet lost or discard it as late. Serialize sequence assignment through the actual send across the shared bundle transport (without holding that serialization while pacing), and add a concurrent audio/video regression test.",
+      "revId": "e34117a848d1fbcb71ee8880c23b702886175c6b",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "ca9b2c98_50233c9c",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 2214,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-22T17:57:01Z",
+      "side": 1,
+      "message": "[warning] Line 2214: 🟡 The pacer now calculates spacing from the original RTP length, excluding the MID/transport-cc extensions and SRTP overhead added below. Consequently the emitted bitrate exceeds the configured pacing rate, especially for small packets. Account for the final packet size when scheduling while still assigning the transport sequence after the wait.",
+      "revId": "e34117a848d1fbcb71ee8880c23b702886175c6b",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
