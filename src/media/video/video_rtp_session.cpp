@@ -277,7 +277,7 @@ VideoRtpSession::sendRtcpPli()
 void
 VideoRtpSession::requestPeerKeyframe()
 {
-    if (sendRtcpPli())
+    if (sendRtcpPli() and sendingVideo_)
         return;
     if (cbKeyFrameRequest_)
         cbKeyFrameRequest_();
@@ -424,14 +424,14 @@ VideoRtpSession::startSender()
                 new VideoSender(getRemoteRtpUri(), ms, send_, *socketPair_, initSeqVal_ + 1, mtu_, allowHwAccel));
             if (changeOrientationCallback_)
                 sender_->setChangeOrientationCallback(changeOrientationCallback_);
-            if (socketPair_) {
-                socketPair_->setPacketLossCallback([this]() { requestPeerKeyframe(); });
+            sendingVideo_ = true;
+            if (socketPair_)
                 socketPair_->setKeyframeRequestCallback([this]() { onKeyframeRequestReceived(); });
-            }
 
         } catch (const MediaEncoderException& e) {
             JAMI_ERROR("{}", e.what());
             send_.enabled = false;
+            sendingVideo_ = false;
             reportStartupFailure(fmt::format("Video encoder setup failed: {}", e.what()));
             return;
         }
@@ -483,6 +483,7 @@ VideoRtpSession::stopSender(bool forceStopSocket)
             videoMixer_->detach(sender_.get());
         sender_.reset();
     }
+    sendingVideo_ = false;
 
     if (socketPair_) {
         bool const isReceivingVideo = receive_.enabled && !receive_.hold;
@@ -517,6 +518,7 @@ VideoRtpSession::startReceiver()
                 session->reportStartupFailure(reason);
         });
         receiveThread_->setRequestKeyFrameCallback([this]() { requestPeerKeyframe(); });
+        socketPair_->setPacketLossCallback([this]() { requestPeerKeyframe(); });
         receiveThread_->setRotation(rotation_.load());
         if (videoMixer_ and conference_) {
             // Note, this should be managed differently, this is a bit hacky
