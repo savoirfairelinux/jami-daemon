@@ -743,7 +743,8 @@ MediaDecoder::decode(AVPacket& packet)
             return DecodeStatus::FallBack;
         }
 #endif
-        avcodec_flush_buffers(decoderCtx_);
+        if (ret != AVERROR_INVALIDDATA)
+            avcodec_flush_buffers(decoderCtx_);
         return ret == AVERROR_EOF ? DecodeStatus::Success : DecodeStatus::DecodeError;
     }
 
