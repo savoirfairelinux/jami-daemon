@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "da05405f_e7cc2179",
+        "filename": "src/media/video/video_rtp_session.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 1203,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-22T15:48:21Z",
+      "side": 1,
+      "message": "[warning] Line 1203: 🟡 This only scales the cap upward: for any configured rate below 30 fps, `max(1.0, fps / 30)` leaves it unchanged. Since the limits are documented at 30 fps and the requested cap is frame-rate-aware, a 15 fps 1080p source still gets a 4 Mbps cap rather than a proportionally lower one. Scale below 30 fps too, while handling unset/invalid rates explicitly.",
+      "revId": "645285f03a044de9a8c9d081a900343f0d1bb72d",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
