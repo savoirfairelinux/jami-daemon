@@ -737,6 +737,7 @@ VideoRtpSession::stop()
         socketPair_->interrupt();
 
     rtcpCheckerThread_.join();
+    lastTransportCcEstimate_ = time_point::min();
 
     stopSender(true);
     receiveThread_.reset();

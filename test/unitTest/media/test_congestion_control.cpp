@@ -2,9 +2,12 @@
 #include <cppunit/TestFixture.h>
 #include <cppunit/extensions/HelperMacros.h>
 
+#include <array>
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <list>
+#include <memory>
 #include <vector>
 
 #include "jami.h"
@@ -12,6 +15,14 @@
 #include "test_runner.h"
 
 #ifdef ENABLE_VIDEO
+#include <asio/io_context.hpp>
+#include <asio/ip/udp.hpp>
+
+extern "C" {
+#include <libavcodec/codec_id.h>
+#include <libavformat/avio.h>
+}
+
 #include "media/system_codec_container.h"
 #include "media/video/video_mixer.h"
 #include "media/video/video_rtp_session.h"
@@ -45,6 +56,7 @@ private:
 #ifdef ENABLE_VIDEO
     void rembAdaptationUsesNegotiatedMode();
     void sendBitrateIsLimitedBySourceSize();
+    void replacementTransportAcceptsRemb();
     void absoluteAdaptationNeverUsesLegacyCommands();
     void bitrateFeedbackKeepsRestartSizingBudget();
 #endif
@@ -58,6 +70,7 @@ private:
 #ifdef ENABLE_VIDEO
     CPPUNIT_TEST(rembAdaptationUsesNegotiatedMode);
     CPPUNIT_TEST(sendBitrateIsLimitedBySourceSize);
+    CPPUNIT_TEST(replacementTransportAcceptsRemb);
     CPPUNIT_TEST(absoluteAdaptationNeverUsesLegacyCommands);
     CPPUNIT_TEST(bitrateFeedbackKeepsRestartSizingBudget);
 #endif
@@ -213,6 +226,50 @@ CongestionControlTest::sendBitrateIsLimitedBySourceSize()
     session.videoMixer_ = std::make_shared<video::VideoMixer>("bitrate-limit-test");
     CPPUNIT_ASSERT_EQUAL(6000u, session.sendBitrateMax());
     session.videoMixer_.reset();
+}
+
+CongestionControlTest::replacementTransportAcceptsRemb()
+{
+    // Hold the stream to exercise transport restarts without starting a camera or an RTCP thread.
+    video::VideoRtpSession session("remb-restart", "video_0", DeviceParams {}, {});
+    MediaDescription media;
+    media.type = MEDIA_VIDEO;
+    media.enabled = true;
+    media.hold = true;
+    media.rtcp_mux = true;
+    media.rtcp_fb_goog_remb = true;
+    media.codec = std::make_shared<SystemVideoCodecInfo>(96, AV_CODEC_ID_VP8, "VP8", "VP8", "libvpx");
+    media.codec->bitrate = 1'000;
+    media.codec->quality = SystemCodecInfo::DEFAULT_NO_QUALITY;
+
+    asio::io_context context;
+    asio::ip::udp::socket reservation(context, {asio::ip::address_v4::loopback(), 0});
+    media.addr = dhtnet::IpAddr("127.0.0.1");
+    media.addr.setPort(reservation.local_endpoint().port());
+    reservation.close();
+    session.updateMedia(media, media);
+
+    const auto remb = CongestionControl().createREMB(500'000, 0x12345678, {0x23456789});
+    const auto bitrateAfterRemb = [&] {
+        CPPUNIT_ASSERT(session.socketPair_);
+        auto& socket = *session.socketPair_;
+        socket.setReadBlockingMode(true);
+        std::unique_ptr<MediaIOHandle> io {socket.createIOContext(1500)};
+        CPPUNIT_ASSERT(socket.writeRtcpData(remb.data(), static_cast<int>(remb.size())) > 0);
+        std::array<uint8_t, 1500> buffer {};
+        const auto received = avio_read_partial(io->getContext(), buffer.data(), static_cast<int>(buffer.size()));
+        CPPUNIT_ASSERT_EQUAL(static_cast<int>(remb.size()), received);
+        session.adaptQualityAndBitrate();
+        CPPUNIT_ASSERT(socket.getRtcpREMB().empty());
+        return session.getVideoBitrateInfo().videoBitrateCurrent;
+    };
+
+    session.start(nullptr, nullptr);
+    session.lastTransportCcEstimate_ = std::chrono::steady_clock::now();
+    CPPUNIT_ASSERT_EQUAL(1'000u, bitrateAfterRemb());
+    session.stop();
+    session.start(nullptr, nullptr);
+    CPPUNIT_ASSERT_EQUAL(500u, bitrateAfterRemb());
 }
 
 void
