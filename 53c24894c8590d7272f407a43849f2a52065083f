@@ -33,6 +33,23 @@
       "message": "Addressed in this patchset.",
       "revId": "53c24894c8590d7272f407a43849f2a52065083f",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "ecd8d2fd_792edfde",
+        "filename": "contrib/vcpkg/ports/ffmpeg/windows-dxgi-support.patch",
+        "patchSetId": 3
+      },
+      "lineNbr": 835,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-22T22:07:37Z",
+      "side": 1,
+      "message": "[error] Line 835: 🔴 If `CreateTexture2D` fails, this returns `false`, which `GetPkt()` converts to success with no packet. Under the driver-allocation pressure this change is meant to handle, capture then silently stalls and retries the allocation on every read instead of reporting the failure. Propagate an `AVERROR_EXTERNAL` (or otherwise distinguish allocation failure from “no frame”/resize) to the demuxer caller.",
+      "revId": "53c24894c8590d7272f407a43849f2a52065083f",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
   ]
 }
