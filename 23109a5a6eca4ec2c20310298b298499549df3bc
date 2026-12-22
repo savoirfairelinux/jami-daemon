@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "b59f4a61_4d9d13bd",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 1317,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-22T22:17:50Z",
+      "side": 1,
+      "message": "[warning] Line 1317: 🟡 Please add a regression test for an unread share followed by registration without a local extension and then re-registration with the extension restored. The existing no-extension test starts with no share, and the new test only exercises `clearTransportCcBitrate()` directly, so reverting this branch to merely setting `adaptive \u003d false` would leave both tests passing while reintroducing the stale-share bug.",
+      "revId": "23109a5a6eca4ec2c20310298b298499549df3bc",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
