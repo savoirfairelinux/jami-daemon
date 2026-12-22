@@ -17,6 +17,7 @@ extern "C" {
 #include <list>
 #include <optional>
 #include <memory>
+#include <mutex>
 #include <thread>
 #include <vector>
 
@@ -200,6 +201,7 @@ private:
     void feedbackForAudioWakesVideo();
     void encryptedFeedbackIsParsedByBundle();
     void standaloneIceKeepsFeedbackMediaSsrc();
+    void concurrentStreamsSendInSequenceOrder();
 
     // Send packets on both streams, then feedback from the receiver's audio or video session.
     void sendRound(unsigned packetsPerStream, bool feedbackFromAudio, bool sendVideo = true);
@@ -219,6 +221,7 @@ private:
     CPPUNIT_TEST(feedbackForAudioWakesVideo);
     CPPUNIT_TEST(encryptedFeedbackIsParsedByBundle);
     CPPUNIT_TEST(standaloneIceKeepsFeedbackMediaSsrc);
+    CPPUNIT_TEST(concurrentStreamsSendInSequenceOrder);
     CPPUNIT_TEST_SUITE_END();
 
     std::shared_ptr<dhtnet::IceTransportFactory> factory_;
@@ -571,6 +574,47 @@ TransportCcBundleTest::standaloneIceKeepsFeedbackMediaSsrc()
         return !reports.empty();
     }));
     CPPUNIT_ASSERT_EQUAL(VIDEO_SSRC, reports.front().feedback.mediaSsrc);
+}
+
+void
+TransportCcBundleTest::concurrentStreamsSendInSequenceOrder()
+{
+    constexpr unsigned packetsPerStream = 5000;
+    std::mutex mutex;
+    std::vector<uint16_t> sequences;
+    receiver_.close();
+    receiver_.ice->setOnRecv(1, [&](unsigned char* data, size_t size) {
+        // RTP header, extension header, then the only entry: transport-cc.
+        if (size > 19 && ((data[1] & 0x7f) == AUDIO_PT || (data[1] & 0x7f) == VIDEO_PT)
+            && data[16] == (TRANSPORT_CC_EXT_ID << 4 | 1)) {
+            std::lock_guard lock(mutex);
+            sequences.push_back(static_cast<uint16_t>(data[17] << 8 | data[18]));
+        }
+        return static_cast<ssize_t>(size);
+    });
+
+    const auto send = [](MediaIOHandle& io, uint8_t payloadType, uint32_t ssrc) {
+        for (unsigned i = 0; i < packetsPerStream; ++i) {
+            write(io, rtpPacket(payloadType, ssrc, static_cast<uint16_t>(i)));
+            if (i % 20 == 0)
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    };
+    std::thread audio(send, std::ref(*sender_.audioIo), AUDIO_PT, AUDIO_SSRC);
+    std::thread video(send, std::ref(*sender_.videoIo), VIDEO_PT, VIDEO_SSRC);
+    audio.join();
+    video.join();
+    waitFor(
+        [&] {
+            std::lock_guard lock(mutex);
+            return sequences.size() == 2 * packetsPerStream;
+        },
+        std::chrono::seconds(2));
+    receiver_.ice->setOnRecv(1, nullptr);
+
+    std::lock_guard lock(mutex);
+    CPPUNIT_ASSERT(sequences.size() > packetsPerStream);
+    CPPUNIT_ASSERT(std::is_sorted(sequences.begin(), sequences.end()));
 }
 
 } // namespace test
