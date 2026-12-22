@@ -1196,6 +1196,7 @@ SocketPair::handleTransportCcReport(TransportCcState& state, TransportCcReport&&
     ++state.estimates;
     for (auto* stream : adaptive) {
         stream->hasShare = true;
+        stream->currentBitrateBps = stream->targetBitrateBps;
         if (stream->notify)
             stream->notify();
     }
