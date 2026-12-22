@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "bb07a5f1_5367f2b3",
+        "filename": "src/media/rtp_pacer.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 57,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-22T22:20:23Z",
+      "side": 1,
+      "message": "[warning] Line 57: 🟡 If another packet is already queued when this runs, its `releaseTimeUs` is unchanged: enqueueing two 40-byte packets at 960 kbps before adjusting the first to 36 bytes still releases the second at 334 µs rather than 300 µs. The correction instead shortens a later gap and can even put a new deadline before an existing one. Propagate the correction to queued deadlines (respecting the queue-delay cap) and cover this ordering in a test.",
+      "revId": "0f5507e42dbf7138e350625b947998044bc29efa",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "1f758abe_71ce70dc",
+        "filename": "src/media/rtp_pacer.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 57,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-22T22:20:23Z",
+      "side": 1,
+      "message": "[warning] Line 57: 🟡 Both intervals use the current bitrate, but the queued interval may have been calculated at a different bitrate: `setRtpPacingBitrate` can run between enqueue and this adjustment. For example, changing from 960 kbps to 96 kbps for a 40-byte packet compacted to 36 bytes subtracts 334 µs from the original 334 µs reservation, allowing the next packet immediately. Retain the bitrate or reserved interval associated with the packet and apply a consistent correction across configuration changes.",
+      "revId": "0f5507e42dbf7138e350625b947998044bc29efa",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
