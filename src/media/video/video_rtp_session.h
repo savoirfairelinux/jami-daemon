@@ -228,6 +228,7 @@ private:
     uint64_t receiverEstimatedBitrateBps_ {0};
     unsigned remb_dec_cnt_ {0};
     std::atomic_bool legacyRembEnabled_ {false};
+    std::atomic_bool sendingVideo_ {false};
 
     std::unique_ptr<CongestionControl> cc;
 
