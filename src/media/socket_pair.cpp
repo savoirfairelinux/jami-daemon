@@ -1314,10 +1314,15 @@ SocketPair::getRtcpTransportCcReports()
 void
 SocketPair::setTransportCcBitrate(uint64_t currentBitrateBps, uint64_t minBitrateBps, uint64_t maxBitrateBps)
 {
+    if (!localTransportCcExtId_) {
+        clearTransportCcBitrate();
+        return;
+    }
+
     const auto& state = packetState_->transportCcState;
     std::lock_guard lock(state->mutex);
     auto& stream = state->streams[packetState_.get()];
-    stream.adaptive = localTransportCcExtId_.has_value();
+    stream.adaptive = true;
     if (!stream.hasPendingShare(state->estimates))
         stream.currentBitrateBps = currentBitrateBps;
     stream.minBitrateBps = minBitrateBps;
@@ -1333,8 +1338,10 @@ SocketPair::clearTransportCcBitrate()
 {
     const auto& state = packetState_->transportCcState;
     std::lock_guard lock(state->mutex);
-    if (auto stream = state->streams.find(packetState_.get()); stream != state->streams.end())
+    if (auto stream = state->streams.find(packetState_.get()); stream != state->streams.end()) {
         stream->second.adaptive = false;
+        stream->second.hasShare = false;
+    }
 }
 
 std::optional<TransportCcBandwidthShare>

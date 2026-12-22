@@ -517,6 +517,15 @@ TransportCcBundleTest::streamThatStopsAdaptingGetsNoShare()
 
     sender_.video->clearTransportCcBitrate();
     CPPUNIT_ASSERT(!sender_.video->getTransportCcBandwidthShare());
+
+    // Re-enable only video at a new rate before any more feedback arrives.
+    sender_.audio->clearTransportCcBitrate();
+    sender_.video->setTransportCcBitrate(3'000'000, VIDEO_MIN_BITRATE_BPS, VIDEO_MAX_BITRATE_BPS);
+    CPPUNIT_ASSERT(!sender_.video->getTransportCcBandwidthShare());
+    sendRound(5, false);
+    std::optional<TransportCcBandwidthShare> share;
+    CPPUNIT_ASSERT(waitFor([&] { return (share = sender_.video->getTransportCcBandwidthShare()).has_value(); }));
+    CPPUNIT_ASSERT(share->targetBitrateBps > 2 * VIDEO_BITRATE_BPS);
 }
 
 void
