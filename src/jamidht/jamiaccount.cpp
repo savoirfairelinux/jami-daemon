@@ -1954,7 +1954,8 @@ JamiAccount::onTrackedBuddyOnline(const std::string& contactId)
             std::lock_guard lock(configurationMutex_);
             if (accountManager_) {
                 // Retrieve cached payload for trust request.
-                auto requestPath = cachePath_ / "requests" / contactId;
+                auto tsDir = cachePath_ / "requests";
+                auto requestPath = tsDir / contactId;
                 std::vector<uint8_t> payload;
                 try {
                     payload = fileutils::loadFile(requestPath);
@@ -1969,13 +1970,10 @@ JamiAccount::onTrackedBuddyOnline(const std::string& contactId)
                 // Reuse the original invite timestamp so this passive retry isn't treated as a
                 // fresh invitation; fall back to now() if no cached timestamp is found (e.g.
                 // cache predates this mechanism, or the sidecar failed to write previously).
-                auto tsPath = cachePath_ / "requests" / (contactId + ".ts");
+                auto tsPath = tsDir / (contactId + ".ts");
                 TimePoint invited {};
                 try {
-                    auto tsData = fileutils::loadFile(tsPath);
-                    auto invitedMs = std::stoll(std::string(tsData.begin(), tsData.end()));
-                    if (invitedMs > 0)
-                        invited = timePointFromMilliseconds(invitedMs);
+                    invited = timePointFromMilliseconds(to_int<int64_t>(fileutils::loadTextFile(tsPath)));
                 } catch (const std::exception& e) {
                     JAMI_WARNING("[Account {:s}] Unable to load invite timestamp for {:s}: {}",
                                  getAccountID(),
@@ -1986,6 +1984,8 @@ JamiAccount::onTrackedBuddyOnline(const std::string& contactId)
                     invited = nowMs();
                     // Persist the fallback so subsequent retries stay stable instead of minting
                     // a new timestamp (and thus looking like a fresh re-invitation) every time.
+                    std::error_code ec;
+                    std::filesystem::create_directories(tsDir, ec);
                     std::ofstream tsFile(tsPath, std::ios::trunc | std::ios::binary);
                     if (tsFile.is_open())
                         tsFile << toMillisecondsSinceEpoch(invited);
