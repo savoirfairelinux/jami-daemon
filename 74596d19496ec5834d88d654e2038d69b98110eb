@@ -1,0 +1,72 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "e5626296_617161f2",
+        "filename": "src/jamidht/jamiaccount.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 1973,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-22T18:09:29Z",
+      "side": 1,
+      "message": "[error] Line 1973: 🔴 `requestPath` is a `std::filesystem::path`, which has no `operator+`, so this does not compile. Copy the path and append with `+\u003d`, or build it as `tsDir / (contactId + \".ts\")`.",
+      "revId": "74596d19496ec5834d88d654e2038d69b98110eb",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "d9dcd62c_56f4b883",
+        "filename": "src/jamidht/jamiaccount.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 1976,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-22T18:09:29Z",
+      "side": 1,
+      "message": "[warning] Line 1976: 🟡 This removes the previous `invitedMs \u003e 0` check. A negative value in a damaged sidecar is now sent as-is, and receivers treat it as a missing timestamp and use the receipt time, making each retry look new. Restore the positive-value check and fall back for nonpositive timestamps.",
+      "revId": "74596d19496ec5834d88d654e2038d69b98110eb",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "989460c9_da42baea",
+        "filename": "src/jamidht/jamiaccount.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 1976,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-22T18:09:29Z",
+      "side": 1,
+      "message": "[error] Line 1976: 🔴 `fileutils::loadFile` returns `std::vector\u003cuint8_t\u003e`, but `to_int` accepts `std::string_view`; there is no implicit conversion, so this also fails to compile. Use `fileutils::loadTextFile(tsPath)` or explicitly construct a string from the bytes.",
+      "revId": "74596d19496ec5834d88d654e2038d69b98110eb",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "d16b39ca_98f58ef2",
+        "filename": "src/jamidht/jamiaccount.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 1987,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-22T18:09:29Z",
+      "side": 1,
+      "message": "[warning] Line 1987: 🟡 The throwing `create_directories` overload can abort this presence callback on filesystem errors, preventing both the trust-request retry and the subsequent `messageEngine_.onPeerOnline` call. Use the `error_code` overload, log failures, and still send the request with the fallback timestamp, as when opening the sidecar fails.",
+      "revId": "74596d19496ec5834d88d654e2038d69b98110eb",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
