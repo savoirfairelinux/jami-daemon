@@ -94,7 +94,8 @@ public:
 
     const pjmedia_sdp_session* getActiveLocalSdpSession() const { return activeLocalSession_; }
 
-    struct LocalOfferState {
+    struct LocalOfferState
+    {
         pjmedia_sdp_neg* negotiator;
         pjmedia_sdp_session* localSession;
         SdpDirection direction;
@@ -221,8 +222,7 @@ public:
 
     // Validate effective DTLS attributes, including media-level overrides
     // (RFC 8122/5763) and BUNDLE tag inheritance (RFC 9143).
-    static bool validateDtlsAttributes(const pjmedia_sdp_session* session,
-                                       SdpDirection direction = SdpDirection::NONE);
+    static bool validateDtlsAttributes(const pjmedia_sdp_session* session, SdpDirection direction = SdpDirection::NONE);
 
     using MediaSlot = std::pair<MediaDescription, MediaDescription>;
     std::vector<MediaSlot> getMediaSlots() const;
