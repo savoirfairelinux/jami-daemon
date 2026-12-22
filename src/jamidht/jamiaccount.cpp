@@ -2503,7 +2503,7 @@ JamiAccount::onICERequest(const DeviceId& deviceId)
 bool
 JamiAccount::onChannelRequest(const std::shared_ptr<dht::crypto::Certificate>& cert, const std::string& name)
 {
-    JAMI_LOG("[Account {}] [device {}] New channel requested: '{}'", getAccountID(), cert->getLongId(), name);
+    // JAMI_LOG("[Account {}] [device {}] New channel requested: '{}'", getAccountID(), cert->getLongId(), name);
 
     if (this->config().turnEnabled && turnCache_) {
         auto addr = turnCache_->getResolvedTurn();

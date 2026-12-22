@@ -2900,7 +2900,7 @@ Conversation::pull(const std::string& deviceId, OnPullCb&& cb, std::string commi
         cb(false);
         return false;
     }
-    JAMI_DEBUG("{} [device {}] Pulling '{:s}'", pimpl_->toString(), deviceId, commitId);
+    // JAMI_DEBUG("{} [device {}] Pulling '{:s}'", pimpl_->toString(), deviceId, commitId);
     pullcbs.emplace_back(std::move(commitId), std::move(cb));
     if (notInProgress)
         dht::ThreadPool::io().run([w = weak(), deviceId] {
