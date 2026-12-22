@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "2559112d_ce8315c0",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 1584,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-22T17:55:15Z",
+      "side": 1,
+      "message": "[warning] Line 1584: 🟡 Add a regression case for a late packet whose sequence is below `nextSequenceToReport`. The existing `transportCcFeedbackPreservesUnreportedPackets` test only exercises arrivals at or beyond the cutoff, so it would not catch removal or miscalculation of this new duplicate-suppression rule. Verify that after reporting a range, receiving an old sequence and then a new sequence does not put the old packet into the next feedback report.",
+      "revId": "5c370a0abfa38e2e51c5cd5be17eb5f252a43925",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
