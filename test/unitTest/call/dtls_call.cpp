@@ -101,7 +101,7 @@ CPPUNIT_TEST_SUITE_NAMED_REGISTRATION(DtlsCallTest, DtlsCallTest::name());
 void
 DtlsCallTest::setUp()
 {
-    auto actors = load_actors_and_wait_for_announcement("actors/alice-bob.yml");
+    auto actors = load_actors_and_wait_for_announcement("actors/alice-bob-public-incoming.yml");
     aliceId = actors["alice"];
     bobId = actors["bob"];
 }
