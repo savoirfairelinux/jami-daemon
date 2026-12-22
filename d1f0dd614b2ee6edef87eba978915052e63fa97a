@@ -1,0 +1,55 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "56f29c05_f4576122",
+        "filename": "test/unitTest/media/test_transport_cc_bundle.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 213,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-22T19:01:48Z",
+      "side": 1,
+      "message": "[warning] Line 213: 🟡 This suite is registered in CMake but not in `test/meson.build`, so the new regression test is never built or run by Meson. Add a Meson executable and test registration for `test_transport_cc_bundle.cpp`.",
+      "revId": "d1f0dd614b2ee6edef87eba978915052e63fa97a",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "23c120c5_930ef40b",
+        "filename": "test/unitTest/media/test_transport_cc_bundle.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 290,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-22T19:01:48Z",
+      "side": 1,
+      "message": "[error] Line 290: 🔴 With `NO_AUTOLOAD`, the manager does not load this file, but `libjami::fini()` still saves its empty/default configuration to it. This overwrites an existing `jami-sample.yml` and can interfere with other CTest cases sharing the build directory. Use a unique temporary configuration path and remove it afterward.",
+      "revId": "d1f0dd614b2ee6edef87eba978915052e63fa97a",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "2c5c1a37_0825a2a4",
+        "filename": "test/unitTest/media/test_transport_cc_bundle.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 303,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-22T19:01:48Z",
+      "side": 1,
+      "message": "[warning] Line 303: 🟡 This offer has only one media section, so `Sdp::addBundleGroupAttribute()` omits the BUNDLE group. Consequently the test uses non-bundled SDP extension lookup and cannot cover the intended real BUNDLE negotiation. Offer at least two media sections, assert the BUNDLE group, and configure the corresponding socket pairs from their descriptions.",
+      "revId": "d1f0dd614b2ee6edef87eba978915052e63fa97a",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
