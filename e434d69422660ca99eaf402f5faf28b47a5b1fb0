@@ -18,6 +18,24 @@
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "069910c2_b43cf3cf",
+        "filename": "src/sip/sipcall.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 2884,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-22T18:57:50Z",
+      "side": 1,
+      "message": "Done. The candidates now go in the section of the local BUNDLE tag (Sdp::getBundleTagMediaIndex). The reversed-group case in ut_srtp_hybrid checks which section is selected; there is no call-level test for it.",
+      "parentUuid": "3f7daa51_58a508be",
+      "revId": "e434d69422660ca99eaf402f5faf28b47a5b1fb0",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "5db36cd7_4738c589",
@@ -31,6 +49,24 @@
       "writtenOn": "2026-12-22T18:40:06Z",
       "side": 1,
       "message": "[error] Line 2957: 🔴 The first section with candidates need not be the BUNDLE-tagged section: an offer can list the tag later in m-line order and include separate fallback candidates on another section. If an earlier enabled section is empty, this loop can now select those fallback candidates instead of the bundled transport\u0027s candidates, causing ICE to check the wrong address. Select the negotiated BUNDLE tag by MID rather than stopping at the first nonempty section, and test differing candidates with reordered MIDs.",
+      "revId": "e434d69422660ca99eaf402f5faf28b47a5b1fb0",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "2872a8c5_cb63d073",
+        "filename": "src/sip/sipcall.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 2957,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-22T18:57:50Z",
+      "side": 1,
+      "message": "Done. The remote section is selected by the negotiated tag MID, and the first section with candidates is only used if that one has none. ut_srtp_hybrid checks the selected section with reversed and rejected tags; differing candidates per section are not tested.",
+      "parentUuid": "5db36cd7_4738c589",
       "revId": "e434d69422660ca99eaf402f5faf28b47a5b1fb0",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
