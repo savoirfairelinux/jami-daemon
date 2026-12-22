@@ -2089,6 +2089,61 @@ Sdp::addIceCandidates(unsigned media_index, const std::vector<std::string>& cand
     }
 }
 
+std::optional<unsigned>
+Sdp::getBundleTagMediaIndex(bool remote) const
+{
+    const auto* localSession = remote && activeLocalSession_ ? activeLocalSession_ : localSession_;
+    const auto* remoteSession = activeRemoteSession_ ? activeRemoteSession_ : remoteSession_;
+    const auto* session = remote ? remoteSession : localSession;
+    // The answer decides the tag. Local candidates are added before an answer
+    // to our offer exists, so they follow the tag we propose.
+    const auto* bundleSession = remote && sdpDirection_ == SdpDirection::OFFER ? remoteSession : localSession;
+    const auto mids = getBundleMids(bundleSession);
+    if (not session || mids.empty())
+        return std::nullopt;
+    for (unsigned i = 0; i < session->media_count; ++i) {
+        if (getMidValue(session->media[i]) == mids.front())
+            return i;
+    }
+    return std::nullopt;
+}
+
+std::optional<unsigned>
+Sdp::getBundleIceMediaIndex() const
+{
+    const auto* remoteSession = activeRemoteSession_ ? activeRemoteSession_ : remoteSession_;
+    if (not remoteSession)
+        return std::nullopt;
+
+    const auto tagIndex = getBundleTagMediaIndex(true);
+    if (tagIndex and not getIceCandidates(*tagIndex).empty())
+        return tagIndex;
+    for (unsigned i = 0; i < remoteSession->media_count; ++i) {
+        if (not getIceCandidates(i).empty())
+            return i;
+    }
+    // Rejecting the offered tag moves the tag to another section, but the
+    // candidates of the shared transport are still in the original one.
+    const auto offeredMids = getBundleMids(remoteSession);
+    for (unsigned i = 0; tagIndex and not offeredMids.empty() and i < remoteSession->media_count; ++i) {
+        const auto* media = remoteSession->media[i];
+        if (getMidValue(media) == offeredMids.front()
+            and pjmedia_sdp_attr_find2(media->attr_count, media->attr, "candidate", nullptr))
+            return i;
+    }
+    return tagIndex;
+}
+
+std::vector<std::string>
+Sdp::getBundleIceCandidates() const
+{
+    const auto index = getBundleIceMediaIndex();
+    if (not index)
+        return {};
+    const auto* remoteSession = activeRemoteSession_ ? activeRemoteSession_ : remoteSession_;
+    return getMediaIceCandidates(remoteSession->media[*index]);
+}
+
 std::vector<std::string>
 Sdp::getIceCandidates(unsigned media_index) const
 {
@@ -2116,10 +2171,16 @@ Sdp::getIceCandidates(unsigned media_index) const
         return {};
     }
 
+    return getMediaIceCandidates(media);
+}
+
+std::vector<std::string>
+Sdp::getMediaIceCandidates(const pjmedia_sdp_media* media)
+{
     std::vector<std::string> candidates;
 
     for (unsigned i = 0; i < media->attr_count; i++) {
-        pjmedia_sdp_attr* attribute = media->attr[i];
+        const pjmedia_sdp_attr* attribute = media->attr[i];
         if (pj_stricmp2(&attribute->name, "candidate") == 0)
             candidates.push_back(std::string(attribute->value.ptr, attribute->value.slen));
     }
@@ -2146,9 +2207,20 @@ Sdp::addIceAttributes(const dhtnet::IceTransport::Attribute&& ice_attrs)
 dhtnet::IceTransport::Attribute
 Sdp::getIceAttributes() const
 {
-    if (const auto* session = activeRemoteSession_ ? activeRemoteSession_ : remoteSession_)
-        return getIceAttributes(session);
-    return {};
+    const auto* session = activeRemoteSession_ ? activeRemoteSession_ : remoteSession_;
+    if (not session)
+        return {};
+    // The credentials must belong to the section the candidates come from.
+    if (getBundleTagMediaIndex(true)) {
+        if (const auto index = getBundleIceMediaIndex()) {
+            const auto* media = session->media[*index];
+            const auto* ufrag = pjmedia_sdp_attr_find2(media->attr_count, media->attr, "ice-ufrag", nullptr);
+            const auto* pwd = pjmedia_sdp_attr_find2(media->attr_count, media->attr, "ice-pwd", nullptr);
+            if (ufrag and pwd)
+                return {std::string(ufrag->value.ptr, ufrag->value.slen), std::string(pwd->value.ptr, pwd->value.slen)};
+        }
+    }
+    return getIceAttributes(session);
 }
 
 dhtnet::IceTransport::Attribute

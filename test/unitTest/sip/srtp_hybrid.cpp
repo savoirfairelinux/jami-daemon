@@ -76,7 +76,9 @@ std::unique_ptr<pj_pool_t, std::function<void(pj_pool_t*)>>
 makePool(const char* name)
 {
     return {pj_pool_create(&Manager::instance().sipVoIPLink().getCachingPool()->factory, name, 4096, 4096, nullptr),
-            [](pj_pool_t* pool) { pj_pool_release(pool); }};
+            [](pj_pool_t* pool) {
+                pj_pool_release(pool);
+            }};
 }
 
 pjmedia_sdp_session*
@@ -243,11 +245,15 @@ SrtpHybridSdpTest::bundleUsesNegotiatedTagDtlsParameters()
         const auto firstAttributes = tagOnly ? std::string {}
                                              : "a=fingerprint:SHA-256 " + std::string(TEST_FINGERPRINT)
                                                    + "\r\na=setup:actpass\r\n";
-        const auto raw = dtlsSdp(group, "a=mid:first\r\na=rtcp-mux\r\n" + firstAttributes)
+        const auto raw = dtlsSdp(group,
+                                 "a=mid:first\r\na=rtcp-mux\r\na=ice-ufrag:first\r\na=ice-pwd:firstPassword\r\n"
+                                     + firstAttributes)
                          + "m=audio 5006 UDP/TLS/RTP/SAVPF 0\r\n"
                            "a=rtpmap:0 PCMU/8000\r\n"
                            "a=mid:second\r\n"
                            "a=rtcp-mux\r\n"
+                           "a=ice-ufrag:second\r\n"
+                           "a=ice-pwd:secondPassword\r\n"
                            "a=fingerprint:SHA-512 "
                          + fingerprint + "\r\na=setup:actpass\r\n";
         auto* offer = parseSdp(pool.get(), raw);
@@ -262,6 +268,10 @@ SrtpHybridSdpTest::bundleUsesNegotiatedTagDtlsParameters()
         CPPUNIT_ASSERT(sdp.startNegotiation());
         const auto slots = sdp.getMediaSlots();
         CPPUNIT_ASSERT_EQUAL(size_t(2), slots.size());
+        CPPUNIT_ASSERT(sdp.getBundleTagMediaIndex(false) == 1u);
+        CPPUNIT_ASSERT(sdp.getBundleTagMediaIndex(true) == 1u);
+        CPPUNIT_ASSERT_EQUAL(std::string("second"), sdp.getIceAttributes().ufrag);
+        CPPUNIT_ASSERT_EQUAL(std::string("secondPassword"), sdp.getIceAttributes().pwd);
         for (unsigned i = rejectFirst ? 1 : 0; i < slots.size(); ++i) {
             const auto& [local, remote] = slots[i];
             CPPUNIT_ASSERT(local.enabled && remote.enabled);
@@ -286,6 +296,7 @@ SrtpHybridSdpTest::bundleUsesNegotiatedTagDtlsParameters()
         CPPUNIT_ASSERT(offerer.createOfferFromExternalSdp(raw));
         offerer.setActiveLocalSdpSession(offerer.getLocalSdpSession());
         offerer.setActiveRemoteSdpSession(answer);
+        CPPUNIT_ASSERT(offerer.getBundleTagMediaIndex(true) == 1u);
         const auto offeredSlots = offerer.getMediaSlots();
         CPPUNIT_ASSERT_EQUAL(size_t(2), offeredSlots.size());
         for (unsigned i = rejectFirst ? 1 : 0; i < offeredSlots.size(); ++i) {
