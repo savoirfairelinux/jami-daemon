@@ -246,7 +246,7 @@ public:
     std::list<TransportCcReport> getRtcpTransportCcReports();
     // Adapt this stream to the transport's transport-cc estimate. Ignored unless it sends transport-cc.
     void setTransportCcBitrate(uint64_t currentBitrateBps, uint64_t minBitrateBps, uint64_t maxBitrateBps);
-    // Stop adapting this stream; it keeps its sent rate as fixed traffic.
+    // Discard any pending share and count this stream's sent rate as fixed traffic.
     void clearTransportCcBitrate();
     // The estimate produced since the last call, if this stream adapts to it.
     std::optional<TransportCcBandwidthShare> getTransportCcBandwidthShare();
