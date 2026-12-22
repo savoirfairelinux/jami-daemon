@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "c3732d8c_50f06cf9",
+        "filename": "src/sip/sipcall.cpp",
+        "patchSetId": 4
+      },
+      "lineNbr": 2875,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-22T20:24:14Z",
+      "side": 1,
+      "message": "[error] Line 2875: 🔴 An initial offer now has no candidates on any non-tag m-line, even though those m-lines remain individually acceptable. If the answerer rejects the offered tag but accepts another m-line as the new BUNDLE tag, it has no usable offered candidates for that transport and ICE cannot connect. Preserve a viable transport for each independently acceptable m-line or explicitly negotiate/retry this case; cover rejection of the original tag in a call test.",
+      "revId": "97bccbd992948d7c13d6835b17b580cf4c25644f",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "4328a56a_2921343d",
+        "filename": "src/sip/sipcall.cpp",
+        "patchSetId": 4
+      },
+      "lineNbr": 2947,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-22T20:24:14Z",
+      "side": 1,
+      "message": "[error] Line 2947: 🔴 Selecting candidates by the negotiated tag can pair them with another m-line\u0027s ICE credentials: `startIceMedia()` still uses `getIceAttributes()`, which takes the first media-level credentials in SDP order. For `a\u003dgroup:BUNDLE video audio` with audio listed first and distinct credentials, checks to video use audio\u0027s ufrag/password and fail. Resolve ICE credentials from the same negotiated tag (including session-level inheritance) and test reordered MIDs with different credentials.",
+      "revId": "97bccbd992948d7c13d6835b17b580cf4c25644f",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
