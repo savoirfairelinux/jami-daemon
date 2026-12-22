@@ -225,6 +225,7 @@ private:
     void overuseThenCleanFeedbackReportsRecovery();
     void negativeDelayTrendReportsUnderusing();
     void queueDelayTracksMinimumDelayBaseline();
+    void largeDelayDropClearsQueueDelay();
     void isolatedLossIsClassifiedAsRandom();
     void consecutiveLossIsClassifiedAsBurst();
     void delayedLossIsClassifiedAsCongestion();
@@ -288,6 +289,7 @@ private:
     CPPUNIT_TEST(overuseThenCleanFeedbackReportsRecovery);
     CPPUNIT_TEST(negativeDelayTrendReportsUnderusing);
     CPPUNIT_TEST(queueDelayTracksMinimumDelayBaseline);
+    CPPUNIT_TEST(largeDelayDropClearsQueueDelay);
     CPPUNIT_TEST(isolatedLossIsClassifiedAsRandom);
     CPPUNIT_TEST(consecutiveLossIsClassifiedAsBurst);
     CPPUNIT_TEST(delayedLossIsClassifiedAsCongestion);
@@ -965,6 +967,31 @@ TransportCcControllerTest::queueDelayTracksMinimumDelayBaseline()
                                                      makeReport(21'200, 10, 0, 35'000, 10'000, 700'000)});
     CPPUNIT_ASSERT(drainEstimate);
     CPPUNIT_ASSERT(drainEstimate->queueDelayUs < queueEstimate->queueDelayUs);
+}
+
+void
+TransportCcControllerTest::largeDelayDropClearsQueueDelay()
+{
+    const TransportCcControllerConfig config;
+    TransportCcController controller(config);
+    constexpr size_t packetCount = 11;
+    constexpr int64_t sendIntervalUs = 10'000;
+    constexpr int64_t receiveIntervalUs = 25'000;
+    constexpr int64_t queueUs = (packetCount - 1) * (receiveIntervalUs - sendIntervalUs);
+    CPPUNIT_ASSERT(queueUs > config.delayTrendOutlierThresholdUs);
+
+    auto buildup = makeReport(0, packetCount, 0, sendIntervalUs, receiveIntervalUs);
+    buildup.sendTimeBaseUs = 0;
+    const auto queueEstimate = controller.update(1'000'000, {buildup});
+    CPPUNIT_ASSERT(queueEstimate);
+    CPPUNIT_ASSERT(queueEstimate->queueDelayUs > config.delayTrendOutlierThresholdUs);
+
+    const std::vector<int64_t> drainedTimesUs {300'000, 310'000, 320'000};
+    auto drained = makeTimedReport(packetCount, drainedTimesUs, drainedTimesUs);
+    drained.sendTimeBaseUs = 0;
+    const auto drainEstimate = controller.update(1'000'000, {drained});
+    CPPUNIT_ASSERT(drainEstimate);
+    CPPUNIT_ASSERT_EQUAL(int64_t(0), drainEstimate->queueDelayUs);
 }
 
 void
