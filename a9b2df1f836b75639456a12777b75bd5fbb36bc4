@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "f6e4e239_32d25431",
+        "filename": "test/unitTest/media/test_congestion_control.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 193,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-22T22:22:43Z",
+      "side": 1,
+      "message": "[warning] Line 193: 🟡 This read has no deadline: if the loopback datagram is dropped or routed elsewhere, `waitForData()` polls forever and hangs the entire test suite. Add a bounded wait/timeout that fails the test and interrupts the socket.",
+      "revId": "a9b2df1f836b75639456a12777b75bd5fbb36bc4",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "6ecfcb31_a8d9076a",
+        "filename": "test/unitTest/media/test_congestion_control.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 202,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-22T22:22:43Z",
+      "side": 1,
+      "message": "[warning] Line 202: 🟡 This checks suppression before a transport stop, but never restarts the encoder, so it does not cover the promised distinction between encoder and transport restarts. Add a case that actually restarts the sender on the same transport and verifies that the REMB remains suppressed.",
+      "revId": "a9b2df1f836b75639456a12777b75bd5fbb36bc4",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
