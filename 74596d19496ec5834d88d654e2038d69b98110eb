@@ -18,6 +18,24 @@
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "3dff5254_daaf819f",
+        "filename": "src/jamidht/jamiaccount.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 1973,
+      "author": {
+        "id": 6
+      },
+      "writtenOn": "2026-12-22T19:17:39Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "e5626296_617161f2",
+      "revId": "74596d19496ec5834d88d654e2038d69b98110eb",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "d9dcd62c_56f4b883",
@@ -52,6 +70,42 @@
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "f5cc58b0_7032f1d2",
+        "filename": "src/jamidht/jamiaccount.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 1976,
+      "author": {
+        "id": 6
+      },
+      "writtenOn": "2026-12-22T19:17:39Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "d9dcd62c_56f4b883",
+      "revId": "74596d19496ec5834d88d654e2038d69b98110eb",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "0ef17c3b_51635cf3",
+        "filename": "src/jamidht/jamiaccount.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 1976,
+      "author": {
+        "id": 6
+      },
+      "writtenOn": "2026-12-22T19:17:39Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "989460c9_da42baea",
+      "revId": "74596d19496ec5834d88d654e2038d69b98110eb",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "d16b39ca_98f58ef2",
@@ -65,6 +119,24 @@
       "writtenOn": "2026-12-22T18:09:29Z",
       "side": 1,
       "message": "[warning] Line 1987: 🟡 The throwing `create_directories` overload can abort this presence callback on filesystem errors, preventing both the trust-request retry and the subsequent `messageEngine_.onPeerOnline` call. Use the `error_code` overload, log failures, and still send the request with the fallback timestamp, as when opening the sidecar fails.",
+      "revId": "74596d19496ec5834d88d654e2038d69b98110eb",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "ad188529_49c94a47",
+        "filename": "src/jamidht/jamiaccount.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 1987,
+      "author": {
+        "id": 6
+      },
+      "writtenOn": "2026-12-22T19:17:39Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "d16b39ca_98f58ef2",
       "revId": "74596d19496ec5834d88d654e2038d69b98110eb",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
