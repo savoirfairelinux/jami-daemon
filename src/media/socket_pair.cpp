@@ -584,6 +584,8 @@ struct SocketPair::TransportCcState
         uint64_t maxBitrateBps {};
         uint64_t targetBitrateBps {};
         uint64_t seenEstimates {};
+
+        bool hasPendingShare(uint64_t estimates) const { return hasShare && seenEstimates != estimates; }
         std::function<void()> notify {};
     };
     static constexpr std::chrono::seconds RATE_WINDOW {1};
@@ -1196,6 +1198,7 @@ SocketPair::handleTransportCcReport(TransportCcState& state, TransportCcReport&&
     ++state.estimates;
     for (auto* stream : adaptive) {
         stream->hasShare = true;
+        stream->currentBitrateBps = stream->targetBitrateBps;
         if (stream->notify)
             stream->notify();
     }
@@ -1312,7 +1315,8 @@ SocketPair::setTransportCcBitrate(uint64_t currentBitrateBps, uint64_t minBitrat
     std::lock_guard lock(state->mutex);
     auto& stream = state->streams[packetState_.get()];
     stream.adaptive = localTransportCcExtId_.has_value();
-    stream.currentBitrateBps = currentBitrateBps;
+    if (!stream.hasPendingShare(state->estimates))
+        stream.currentBitrateBps = currentBitrateBps;
     stream.minBitrateBps = minBitrateBps;
     stream.maxBitrateBps = maxBitrateBps;
     if (!stream.notify)
@@ -1336,8 +1340,8 @@ SocketPair::getTransportCcBandwidthShare()
     const auto& state = packetState_->transportCcState;
     std::lock_guard lock(state->mutex);
     const auto stream = state->streams.find(packetState_.get());
-    if (stream == state->streams.end() || !stream->second.adaptive || !stream->second.hasShare || !state->estimate
-        || stream->second.seenEstimates == state->estimates)
+    if (stream == state->streams.end() || !stream->second.adaptive || !state->estimate
+        || !stream->second.hasPendingShare(state->estimates))
         return std::nullopt;
     stream->second.seenEstimates = state->estimates;
     return TransportCcBandwidthShare {*state->estimate, stream->second.targetBitrateBps};
