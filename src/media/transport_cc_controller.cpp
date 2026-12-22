@@ -61,8 +61,7 @@ addDelayTrendDelta(TransportCcWindowStats& stats,
                    int64_t delayDeltaUs,
                    const TransportCcControllerConfig& config)
 {
-    const auto absoluteDelayDeltaUs = delayDeltaUs < 0 ? -delayDeltaUs : delayDeltaUs;
-    if (absoluteDelayDeltaUs > config.delayTrendOutlierThresholdUs)
+    if (delayDeltaUs > config.delayTrendOutlierThresholdUs)
         return;
 
     const auto groupLengthUs = std::max<int64_t>(1, config.delayTrendGroupLengthUs);
