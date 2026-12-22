@@ -12,6 +12,7 @@ extern "C" {
 }
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <list>
@@ -21,9 +22,13 @@ extern "C" {
 #include <thread>
 #include <vector>
 
+#include "jami.h"
+#include "manager.h"
 #include "media/dtls_srtp.h"
 #include "media/media_io_handle.h"
 #include "media/socket_pair.h"
+#include "media/system_codec_container.h"
+#include "sip/sdp.h"
 #include "test_runner.h"
 
 namespace jami {
@@ -31,7 +36,7 @@ namespace test {
 namespace {
 
 constexpr unsigned TRANSPORT_CC_EXT_ID = 5;
-constexpr uint8_t AUDIO_PT = 111;
+constexpr uint8_t AUDIO_PT = 104; // Opus
 constexpr uint8_t VIDEO_PT = 96;
 constexpr uint32_t AUDIO_SSRC = 0x1111;
 constexpr uint32_t VIDEO_SSRC = 0x2222;
@@ -187,6 +192,7 @@ public:
     void tearDown() override;
 
 private:
+    void offeredTransportCcCoexistsWithAbsSendTime();
     void bundleParsesEachFeedbackOnce();
     void videoShareExcludesAudioRate();
     void videoWithoutTransportCcGetsNoShare();
@@ -207,6 +213,7 @@ private:
     void sendRound(unsigned packetsPerStream, bool feedbackFromAudio, bool sendVideo = true);
 
     CPPUNIT_TEST_SUITE(TransportCcBundleTest);
+    CPPUNIT_TEST(offeredTransportCcCoexistsWithAbsSendTime);
     CPPUNIT_TEST(bundleParsesEachFeedbackOnce);
     CPPUNIT_TEST(videoShareExcludesAudioRate);
     CPPUNIT_TEST(videoWithoutTransportCcGetsNoShare);
@@ -230,6 +237,7 @@ private:
     uint16_t audioSequence_ {0};
     uint16_t videoSequence_ {0};
     size_t receivedPackets_ {0};
+    bool daemonInitialized_ {false};
 };
 
 CPPUNIT_TEST_SUITE_NAMED_REGISTRATION(TransportCcBundleTest, TransportCcBundleTest::name());
@@ -274,6 +282,58 @@ TransportCcBundleTest::tearDown()
     sender_.ice.reset();
     receiver_.ice.reset();
     factory_.reset();
+    if (daemonInitialized_)
+        libjami::fini();
+}
+
+void
+TransportCcBundleTest::offeredTransportCcCoexistsWithAbsSendTime()
+{
+    const auto flags = libjami::LIBJAMI_FLAG_NO_LOCAL_MEDIA | libjami::LIBJAMI_FLAG_NO_AUTOLOAD;
+    daemonInitialized_ = libjami::init(libjami::InitFlag(flags));
+    CPPUNIT_ASSERT(daemonInitialized_);
+    CPPUNIT_ASSERT(libjami::start("jami-sample.yml"));
+
+    const auto codec = Manager::instance().getSystemCodecContainer()->searchCodecByPayload(AUDIO_PT, MEDIA_AUDIO);
+    CPPUNIT_ASSERT(codec);
+    Sdp sdp("transport-cc-bundle");
+    sdp.setPublishedIP("127.0.0.1", pj_AF_INET());
+    sdp.setLocalPublishedAudioPorts(4000, 0);
+    sdp.setLocalMediaCapabilities(MEDIA_AUDIO, {codec});
+    sdp.enableRtcpMux(true);
+    sdp.enableBundle(true);
+    MediaAttribute audio(MEDIA_AUDIO);
+    audio.label_ = "audio_0";
+    audio.enabled_ = true;
+    CPPUNIT_ASSERT(sdp.createOffer({audio}));
+    const auto descriptions = sdp.getMediaDescriptions(sdp.getLocalSdpSession(), false);
+    CPPUNIT_ASSERT_EQUAL(size_t(1), descriptions.size());
+    const auto& media = descriptions.front();
+    CPPUNIT_ASSERT(media.rtcp_fb_transport_cc);
+    for (auto* socket : {sender_.audio.get(), receiver_.audio.get()}) {
+        socket->setBundleMidExtension(media.mid, media.mid_rtp_ext_id, media.mid, media.mid_rtp_ext_id);
+        socket->setTransportCcExtension(media.transport_cc_rtp_ext_id, media.transport_cc_rtp_ext_id);
+    }
+
+    // Jami's FFmpeg RTP muxer already writes a three-byte abs-send-time at ID 3.
+    auto packet = rtpPacket(AUDIO_PT, AUDIO_SSRC, 42);
+    packet[0] |= 0x10;
+    packet.insert(packet.begin() + 12, {0xbe, 0xde, 0x00, 0x01, 0x32, 0x12, 0x34, 0x56});
+    write(*sender_.audioIo, packet);
+    CPPUNIT_ASSERT_EQUAL(size_t(1), sender_.audio->getTransportCcSentPacketCount());
+
+    std::array<uint8_t, 1500> received {};
+    auto* io = receiver_.audioIo->getContext();
+    CPPUNIT_ASSERT(waitFor([&] { return io->read_packet(io->opaque, received.data(), received.size()) >= 20; }));
+    CPPUNIT_ASSERT(std::equal(packet.begin() + 16, packet.begin() + 20, received.begin() + 16));
+    sendFeedback(*receiver_.audio);
+    std::list<TransportCcReport> reports;
+    CPPUNIT_ASSERT(waitFor([&] {
+        reports = sender_.audio->getRtcpTransportCcReports();
+        return !reports.empty();
+    }));
+    CPPUNIT_ASSERT_EQUAL(size_t(1), reports.front().packets.size());
+    CPPUNIT_ASSERT(reports.front().packets.front().status != TransportCcPacketStatus::NotReceived);
 }
 
 void
