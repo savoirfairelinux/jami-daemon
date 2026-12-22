@@ -320,16 +320,38 @@ RtcpCryptoTest::transportCcFeedbackPreservesUnreportedPackets()
         }
         CPPUNIT_ASSERT(socketPair.createRtcpTransportCcFeedback(1, 0x11223344).empty());
 
-        const auto newSequence = static_cast<uint16_t>(baseSequence + tailOffset + 3);
         for (const auto reportedOffset : {1, 2})
             receivePacket(static_cast<uint16_t>(baseSequence + reportedOffset));
         CPPUNIT_ASSERT(socketPair.createRtcpTransportCcFeedback(1, 0x11223344).empty());
+
+        const auto expectSingle = [&](uint16_t sequence) {
+            const auto packet = socketPair.createRtcpTransportCcFeedback(1, 0x11223344);
+            const auto report = parseTransportCcFeedbackPacket(packet.data(), packet.size());
+            CPPUNIT_ASSERT(report);
+            CPPUNIT_ASSERT_EQUAL(sequence, report->baseSequenceNumber);
+            CPPUNIT_ASSERT_EQUAL(size_t(1), report->packets.size());
+            CPPUNIT_ASSERT(report->packets.front().status != TransportCcPacketStatus::NotReceived);
+        };
+        const auto newSequence = static_cast<uint16_t>(baseSequence + tailOffset + 3);
         receivePacket(newSequence);
-        const auto thirdPacket = socketPair.createRtcpTransportCcFeedback(1, 0x11223344);
-        const auto third = parseTransportCcFeedbackPacket(thirdPacket.data(), thirdPacket.size());
-        CPPUNIT_ASSERT(third);
-        CPPUNIT_ASSERT_EQUAL(newSequence, third->baseSequenceNumber);
-        CPPUNIT_ASSERT_EQUAL(size_t(1), third->packets.size());
+        expectSingle(newSequence);
+
+        // Neither the prefix nor the gap between reports has ever had a status.
+        const auto prefix = static_cast<uint16_t>(baseSequence - 1);
+        const auto gap = static_cast<uint16_t>(newSequence + 1);
+        const auto afterGap = static_cast<uint16_t>(newSequence + 2);
+        const auto fresh = static_cast<uint16_t>(newSequence + 3);
+        receivePacket(afterGap);
+        expectSingle(afterGap);
+
+        // Keep those late arrivals separate from fresh feedback, without reporting intervening packets lost.
+        for (const auto sequence : {gap, fresh, prefix})
+            receivePacket(sequence);
+        for (const auto sequence : {prefix, gap, fresh})
+            expectSingle(sequence);
+        for (const auto sequence : {prefix, gap, afterGap, fresh})
+            receivePacket(sequence);
+        CPPUNIT_ASSERT(socketPair.createRtcpTransportCcFeedback(1, 0x11223344).empty());
     }
 }
 

@@ -31,6 +31,8 @@
 #include <string>
 #include <algorithm>
 #include <chrono>
+#include <iterator>
+#include <limits>
 #include <map>
 #include <optional>
 #include <string_view>
@@ -558,7 +560,8 @@ struct SocketPair::TransportCcState
     uint16_t nextSequenceNumber {};
     uint8_t feedbackPacketCount {};
     std::optional<int64_t> latestReceivedSequence {};
-    std::optional<int64_t> nextSequenceToReport {};
+    // Disjoint [first, end) ranges in unwrapped sequence space, including reported losses.
+    std::map<int64_t, int64_t> reportedRanges {};
     std::vector<ReceivedPacket> receivedPackets {};
     std::vector<SentPacket> sentPackets {};
     // Newest feedback reference time, extended past the 24-bit wrap.
@@ -597,6 +600,30 @@ struct SocketPair::TransportCcState
     TransportCcController controller {};
     std::optional<TransportCcControllerEstimate> estimate {};
     uint64_t estimates {};
+
+    bool wasReported(int64_t sequence) const
+    {
+        const auto next = reportedRanges.upper_bound(sequence);
+        return next != reportedRanges.begin() && sequence < std::prev(next)->second;
+    }
+
+    void markReported(int64_t first, int64_t end)
+    {
+        auto next = reportedRanges.lower_bound(first);
+        if (next != reportedRanges.end() && next->first == end) {
+            end = next->second;
+            next = reportedRanges.erase(next);
+        }
+        if (next != reportedRanges.begin() && std::prev(next)->second == first)
+            std::prev(next)->second = end;
+        else
+            reportedRanges.emplace_hint(next, first, end);
+
+        // The signed 16-bit delta used to unwrap arrivals cannot reach older ranges.
+        const auto oldest = *latestReceivedSequence + std::numeric_limits<int16_t>::min();
+        while (!reportedRanges.empty() && reportedRanges.begin()->second <= oldest)
+            reportedRanges.erase(reportedRanges.begin());
+    }
 
     static void pruneSent(Stream& stream, std::chrono::steady_clock::time_point now)
     {
@@ -1593,7 +1620,7 @@ SocketPair::recordTransportCcReceive(const std::shared_ptr<PacketState>& packetS
     // the retained tail is not mistaken for a packet from the next wrap.
     const auto latest = state->latestReceivedSequence.value_or(*sequenceNumber);
     const auto extendedSequence = latest + static_cast<int16_t>(*sequenceNumber - static_cast<uint16_t>(latest));
-    if (state->nextSequenceToReport && extendedSequence < *state->nextSequenceToReport)
+    if (state->wasReported(extendedSequence))
         return;
     if (std::any_of(state->receivedPackets.begin(),
                     state->receivedPackets.end(),
@@ -1660,19 +1687,24 @@ SocketPair::createRtcpTransportCcFeedback(uint32_t senderSsrc, uint32_t mediaSsr
                                         .count();
     const auto referenceTimeUs = (firstReceiveTimeUs / 64000) * 64000;
 
+    const auto firstSequence = receivedPackets.front().sequenceNumber;
+    const auto nextRange = state->reportedRanges.lower_bound(firstSequence);
     TransportCcFeedback feedback;
     feedback.senderSsrc = senderSsrc;
     feedback.mediaSsrc = mediaSsrc;
-    feedback.baseSequenceNumber = static_cast<uint16_t>(receivedPackets.front().sequenceNumber);
+    feedback.baseSequenceNumber = static_cast<uint16_t>(firstSequence);
     feedback.referenceTime = static_cast<uint32_t>((firstReceiveTimeUs / 64000) & 0x00ffffff);
     feedback.feedbackPacketCount = state->feedbackPacketCount;
     feedback.packets.reserve(receivedPackets.size());
 
     static constexpr size_t MAX_TRANSPORT_CC_FEEDBACK_PACKETS = 512;
-    auto expectedSequenceNumber = receivedPackets.front().sequenceNumber;
+    auto expectedSequenceNumber = firstSequence;
     auto previousReceiveTimeUs = referenceTimeUs;
     auto receivedPacket = receivedPackets.begin();
     for (; receivedPacket != receivedPackets.end(); ++receivedPacket) {
+        // A late report may start earlier, but must not turn an earlier report into a loss run.
+        if (nextRange != state->reportedRanges.end() && receivedPacket->sequenceNumber >= nextRange->first)
+            break;
         while (expectedSequenceNumber != receivedPacket->sequenceNumber
                && feedback.packets.size() < MAX_TRANSPORT_CC_FEEDBACK_PACKETS) {
             feedback.packets.push_back(
@@ -1707,7 +1739,7 @@ SocketPair::createRtcpTransportCcFeedback(uint32_t senderSsrc, uint32_t mediaSsr
     }
 
     receivedPackets.erase(receivedPackets.begin(), receivedPacket);
-    state->nextSequenceToReport = expectedSequenceNumber;
+    state->markReported(firstSequence, expectedSequenceNumber);
     ++state->feedbackPacketCount;
     return packet;
 }
