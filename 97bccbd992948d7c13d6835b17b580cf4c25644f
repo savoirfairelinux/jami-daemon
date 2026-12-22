@@ -18,6 +18,24 @@
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "a83e90fd_e607f5aa",
+        "filename": "src/sip/sipcall.cpp",
+        "patchSetId": 4
+      },
+      "lineNbr": 2875,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-22T20:48:40Z",
+      "side": 1,
+      "message": "Confirmed: with audio rejected and video accepted, the answerer had no remote candidates and ICE did not start. Fixed in patch set 5: when no accepted section has candidates, the answerer uses those of the offered tag, since the bundle shares one transport. Covered by testBundledCallWithRejectedAudio, a real call. Candidates stay out of the other sections of the offer because repeating them is what breaks pre-rtcp-mux peers.",
+      "parentUuid": "c3732d8c_50f06cf9",
+      "revId": "97bccbd992948d7c13d6835b17b580cf4c25644f",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "4328a56a_2921343d",
@@ -31,6 +49,24 @@
       "writtenOn": "2026-12-22T20:24:14Z",
       "side": 1,
       "message": "[error] Line 2947: 🔴 Selecting candidates by the negotiated tag can pair them with another m-line\u0027s ICE credentials: `startIceMedia()` still uses `getIceAttributes()`, which takes the first media-level credentials in SDP order. For `a\u003dgroup:BUNDLE video audio` with audio listed first and distinct credentials, checks to video use audio\u0027s ufrag/password and fail. Resolve ICE credentials from the same negotiated tag (including session-level inheritance) and test reordered MIDs with different credentials.",
+      "revId": "97bccbd992948d7c13d6835b17b580cf4c25644f",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "98f6a9bc_baa729e1",
+        "filename": "src/sip/sipcall.cpp",
+        "patchSetId": 4
+      },
+      "lineNbr": 2947,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-22T20:48:40Z",
+      "side": 1,
+      "message": "Confirmed and fixed in patch set 5: getIceAttributes() now reads the credentials from the section the candidates come from, and falls back to session level. The browser conference uses the same lookup. bundleUsesNegotiatedTagDtlsParameters covers a reordered group with different credentials per section.",
+      "parentUuid": "4328a56a_2921343d",
       "revId": "97bccbd992948d7c13d6835b17b580cf4c25644f",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
