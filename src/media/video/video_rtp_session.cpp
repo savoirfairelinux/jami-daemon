@@ -707,6 +707,7 @@ VideoRtpSession::stop()
         socketPair_->interrupt();
 
     rtcpCheckerThread_.join();
+    lastTransportCcEstimate_ = time_point::min();
 
     // reset default video quality if exist
     if (videoBitrateInfo_.videoQualityCurrent != SystemCodecInfo::DEFAULT_NO_QUALITY)
