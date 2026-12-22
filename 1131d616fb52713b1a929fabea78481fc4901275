@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "468c97f9_617d4bcf",
+        "filename": "src/media/video/video_rtp_session.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 1081,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-22T17:58:01Z",
+      "side": 1,
+      "message": "[warning] Line 1081: 🟡 This return skips `getRtcpREMB()` and `getRtcpRR()`, so legacy feedback received while TCC is active remains queued and can be applied as soon as the two-second window expires. The RR path also then computes loss/jitter from reports collected during the suppressed period. Consume and discard these reports while suppression is active (or otherwise ensure only feedback received after expiry is eligible), so stale estimates do not regain control.",
+      "revId": "1131d616fb52713b1a929fabea78481fc4901275",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
