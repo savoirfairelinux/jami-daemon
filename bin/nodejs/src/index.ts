@@ -78,6 +78,8 @@ export enum JamiSignal {
   UserSearchEnded = 'UserSearchEnded',
   DeviceRevocationEnded = 'DeviceRevocationEnded',
   ClearCache = 'ClearCache',
+  LogMessage = 'LogMessage',
+  NeedsHost = 'NeedsHost',
 
   // libjami::CallSignal
   StateChange = 'StateChange',
@@ -110,6 +112,7 @@ export enum JamiSignal {
   ReactionAdded = 'ReactionAdded',
   ReactionRemoved = 'ReactionRemoved',
   ConversationProfileUpdated = 'ConversationProfileUpdated',
+  ConversationPreferencesUpdated = 'ConversationPreferencesUpdated',
   CollaborativeDocumentRenamed = 'CollaborativeDocumentRenamed',
   CollaborativeDocumentRemoved = 'CollaborativeDocumentRemoved',
   CollaborativeAttachmentAdded = 'CollaborativeAttachmentAdded',
@@ -135,6 +138,11 @@ export enum JamiSignal {
   NewBuddyNotification = 'NewBuddyNotification',
   NewServerSubscriptionRequest = 'NewServerSubscriptionRequest',
   ServerError = 'ServerError',
+
+  // libjami::ServiceSignal
+  PeerServicesReceived = 'PeerServicesReceived',
+  ServiceTunnelOpened = 'ServiceTunnelOpened',
+  ServiceTunnelClosed = 'ServiceTunnelClosed',
 }
 
 export interface ExternalMediaConferenceSignals {
@@ -247,6 +255,8 @@ export interface JamiSwig {
   setAccountDetails(accountId: string, details: StringMap): void
   addAccount(details: StringMap): string
   removeAccount(accountId: string): void
+  isPasswordValid(accountId: string, password: string): boolean
+  exportToFile(accountId: string, destinationPath: string, scheme: string, password: string): boolean
   updateProfile(
     accountId: string,
     displayName: string,
@@ -342,6 +352,7 @@ export interface JamiSwig {
   loadConversationMessages(accountId: string, conversationId: string, fromMessage: string, n: number): number
   loadConversation(accountId: string, conversationId: string, fromMessage: string, n: number): number
   loadSwarmUntil(accountId: string, conversationId: string, fromMessage: string, toMessage: string): number
+  countInteractions(accountId: string, conversationId: string, toId: string, fromId: string, authorUri: string): number
   setIsComposing(accountId: string, conversationId: string, isWriting: boolean): void
   setMessageDisplayed(accountId: string, conversationId: string, messageId: string, status: number): boolean
 

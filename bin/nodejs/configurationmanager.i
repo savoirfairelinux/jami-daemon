@@ -123,7 +123,7 @@ std::vector<std::map<std::string, std::string>> getActiveCalls(const std::string
 std::map<std::string, std::string> getCodecDetails(const std::string& accountID, const unsigned& codecId);
 bool setCodecDetails(const std::string& accountID, const unsigned& codecId, const std::map<std::string, std::string>& details);
 std::vector<unsigned> getActiveCodecList(const std::string& accountID);
-bool exportToFile(const std::string& accountID, const std::string& destinationPath, const std::string& password);
+bool exportToFile(const std::string& accountId, const std::string& destinationPath, const std::string& scheme, const std::string& password);
 
 std::map<std::string, std::string> getKnownRingDevices(const std::string& accountID);
 bool revokeDevice(const std::string& accountId, const std::string& deviceId, const std::string& scheme, const std::string& password);
