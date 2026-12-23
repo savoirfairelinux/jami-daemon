@@ -33,7 +33,7 @@ enum {
     SRTP_MAX_SESSION_KEY_SIZE = 32,
     SRTP_AUTH_KEY_SIZE = 20,
     /* Replay list size in packets (RFC 3711 section 3.3.2 requires at least 64) */
-    SRTP_REPLAY_WINDOW_WORDS = 2,
+    SRTP_REPLAY_WINDOW_WORDS = 16,
     SRTP_REPLAY_WINDOW_SIZE = SRTP_REPLAY_WINDOW_WORDS * 64,
 };
 
