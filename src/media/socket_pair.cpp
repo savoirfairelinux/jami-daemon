@@ -492,14 +492,14 @@ public:
         jami_secure_memzero(&srtp_in, sizeof(srtp_in));
         if (out_suite && out_key) {
             // XXX: see srtp_open from libavformat/srtpproto.c
-            if (ff_srtp_set_crypto(&srtp_out, out_suite, out_key) < 0) {
+            if (jami_srtp_set_crypto(&srtp_out, out_suite, out_key) < 0) {
                 srtp_close();
                 throw std::runtime_error("Unable to set crypto on output");
             }
         }
 
         if (in_suite && in_key) {
-            if (ff_srtp_set_crypto(&srtp_in, in_suite, in_key) < 0) {
+            if (jami_srtp_set_crypto(&srtp_in, in_suite, in_key) < 0) {
                 srtp_close();
                 throw std::runtime_error("Unable to set crypto on input");
             }
@@ -515,8 +515,8 @@ public:
 private:
     void srtp_close() noexcept
     {
-        ff_srtp_free(&srtp_out);
-        ff_srtp_free(&srtp_in);
+        jami_srtp_free(&srtp_out);
+        jami_srtp_free(&srtp_in);
     }
 };
 
@@ -820,7 +820,7 @@ struct SocketPair::BundleContext
             std::lock_guard lk(rtcpSrtpMutex_);
             if (rtcpSrtp_ && rtcpSrtp_->srtp_in.aes) {
                 int decryptedLen = static_cast<int>(packet.size());
-                if (ff_srtp_decrypt(&rtcpSrtp_->srtp_in, packet.data(), &decryptedLen) == 0)
+                if (jami_srtp_decrypt(&rtcpSrtp_->srtp_in, packet.data(), &decryptedLen) == 0)
                     packet.resize(static_cast<size_t>(decryptedLen));
                 else if (!isCompleteRtcpCompoundPacket(packet.data(), static_cast<int>(packet.size())))
                     return std::nullopt;
@@ -2012,7 +2012,7 @@ SocketPair::readCallback(uint8_t* buf, int buf_size)
             const bool decryptedByBundle = bundleContext_ && bundleContext_->decryptsRtcp();
             if (len > 0 and rtcpProtection_ and not decryptedByBundle and srtpContext_ and srtpContext_->srtp_in.aes) {
                 int decryptedLen = len;
-                if (ff_srtp_decrypt(&srtpContext_->srtp_in, buf, &decryptedLen) == 0)
+                if (jami_srtp_decrypt(&srtpContext_->srtp_in, buf, &decryptedLen) == 0)
                     len = decryptedLen;
                 else if (!isCompleteRtcpCompoundPacket(buf, len))
                     len = 0;
@@ -2087,7 +2087,7 @@ SocketPair::readCallback(uint8_t* buf, int buf_size)
         // SRTP decrypt
         if (not fromRTCP and srtpContext_ and srtpContext_->srtp_in.aes) {
             const auto sequence = static_cast<uint16_t>(buf[2] << 8 | buf[3]);
-            auto err = ff_srtp_decrypt(&srtpContext_->srtp_in, buf, &len);
+            auto err = jami_srtp_decrypt(&srtpContext_->srtp_in, buf, &len);
             if (err < 0) {
                 if (rejected == 0)
                     JAMI_WARNING("decrypt error {}", err);
@@ -2284,11 +2284,11 @@ SocketPair::writeCallback(const uint8_t* buf, int buf_size)
     // legacy SDES peers expect plaintext RTCP.
     if ((not isRTCP or rtcpProtection_) and srtpContext_ and srtpContext_->srtp_out.aes) {
         std::lock_guard lock(srtpWriteMutex_);
-        const auto encryptedSize = ff_srtp_encrypt(&srtpContext_->srtp_out,
-                                                   buf,
-                                                   buf_size,
-                                                   srtpContext_->encryptbuf,
-                                                   sizeof(srtpContext_->encryptbuf));
+        const auto encryptedSize = jami_srtp_encrypt(&srtpContext_->srtp_out,
+                                                     buf,
+                                                     buf_size,
+                                                     srtpContext_->encryptbuf,
+                                                     sizeof(srtpContext_->encryptbuf));
         if (encryptedSize < 0) {
             JAMI_WARNING("encrypt error {}", encryptedSize);
             return encryptedSize;

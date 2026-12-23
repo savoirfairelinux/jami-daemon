@@ -56,13 +56,13 @@ struct Contexts
     SRTPContext receiver {};
     Contexts()
     {
-        CPPUNIT_ASSERT_EQUAL(0, ff_srtp_set_crypto(&sender, TEST_SUITE, TEST_PARAMS));
-        CPPUNIT_ASSERT_EQUAL(0, ff_srtp_set_crypto(&receiver, TEST_SUITE, TEST_PARAMS));
+        CPPUNIT_ASSERT_EQUAL(0, jami_srtp_set_crypto(&sender, TEST_SUITE, TEST_PARAMS));
+        CPPUNIT_ASSERT_EQUAL(0, jami_srtp_set_crypto(&receiver, TEST_SUITE, TEST_PARAMS));
     }
     ~Contexts()
     {
-        ff_srtp_free(&sender);
-        ff_srtp_free(&receiver);
+        jami_srtp_free(&sender);
+        jami_srtp_free(&receiver);
     }
 };
 
@@ -114,11 +114,11 @@ std::vector<uint8_t>
 protect(SRTPContext& ctx, const std::vector<uint8_t>& plain)
 {
     std::vector<uint8_t> out(plain.size() + TAG_SIZE + 4);
-    auto len = ff_srtp_encrypt(&ctx,
-                               plain.data(),
-                               static_cast<int>(plain.size()),
-                               out.data(),
-                               static_cast<int>(out.size()));
+    auto len = jami_srtp_encrypt(&ctx,
+                                 plain.data(),
+                                 static_cast<int>(plain.size()),
+                                 out.data(),
+                                 static_cast<int>(out.size()));
     CPPUNIT_ASSERT(len > static_cast<int>(plain.size()));
     out.resize(len);
     return out;
@@ -129,7 +129,7 @@ int
 unprotect(SRTPContext& ctx, std::vector<uint8_t> pkt, int* err = nullptr)
 {
     int len = static_cast<int>(pkt.size());
-    auto ret = ff_srtp_decrypt(&ctx, pkt.data(), &len);
+    auto ret = jami_srtp_decrypt(&ctx, pkt.data(), &len);
     if (err)
         *err = ret;
     if (ret < 0)
@@ -196,7 +196,7 @@ SrtpTest::aes256KeyDerivationMatchesRfc6188()
     const auto params = jami::base64::encode(concat(masterKey, masterSalt));
 
     SRTPContext context {};
-    CPPUNIT_ASSERT_EQUAL(0, ff_srtp_set_crypto(&context, "AES_256_CM_HMAC_SHA1_80", params.c_str()));
+    CPPUNIT_ASSERT_EQUAL(0, jami_srtp_set_crypto(&context, "AES_256_CM_HMAC_SHA1_80", params.c_str()));
     CPPUNIT_ASSERT_EQUAL(32, context.master_key_size);
     CPPUNIT_ASSERT_EQUAL(14, context.master_salt_size);
     CPPUNIT_ASSERT_EQUAL(32, context.session_key_size);
@@ -206,7 +206,7 @@ SrtpTest::aes256KeyDerivationMatchesRfc6188()
     CPPUNIT_ASSERT(std::equal(expectedRtpSalt.begin(), expectedRtpSalt.end(), context.rtp_salt));
     CPPUNIT_ASSERT(std::equal(expectedRtpAuth.begin(), expectedRtpAuth.end(), context.rtp_auth));
 
-    ff_srtp_free(&context);
+    jami_srtp_free(&context);
 }
 
 void
@@ -241,16 +241,16 @@ SrtpTest::aes256CounterModeMatchesRfc6188()
     packetIn[1] = 0x00;
 
     std::array<uint8_t, 12 + 48 + 10> packetOut {};
-    const auto encryptedLen = ff_srtp_encrypt(&context,
-                                              packetIn.data(),
-                                              static_cast<int>(packetIn.size()),
-                                              packetOut.data(),
-                                              static_cast<int>(packetOut.size()));
+    const auto encryptedLen = jami_srtp_encrypt(&context,
+                                                packetIn.data(),
+                                                static_cast<int>(packetIn.size()),
+                                                packetOut.data(),
+                                                static_cast<int>(packetOut.size()));
 
     CPPUNIT_ASSERT_EQUAL(static_cast<int>(packetOut.size()), encryptedLen);
     CPPUNIT_ASSERT(std::equal(expectedKeystream.begin(), expectedKeystream.end(), packetOut.data() + 12));
 
-    ff_srtp_free(&context);
+    jami_srtp_free(&context);
 }
 
 void
@@ -265,11 +265,11 @@ SrtpTest::aes256ShortAuthTagSuiteIsAccepted()
     const auto params = jami::base64::encode(concat(masterKey, masterSalt));
 
     SRTPContext context {};
-    CPPUNIT_ASSERT_EQUAL(0, ff_srtp_set_crypto(&context, "AES_256_CM_HMAC_SHA1_32", params.c_str()));
+    CPPUNIT_ASSERT_EQUAL(0, jami_srtp_set_crypto(&context, "AES_256_CM_HMAC_SHA1_32", params.c_str()));
     CPPUNIT_ASSERT_EQUAL(4, context.rtp_hmac_size);
     CPPUNIT_ASSERT_EQUAL(10, context.rtcp_hmac_size);
 
-    ff_srtp_free(&context);
+    jami_srtp_free(&context);
 }
 
 void
@@ -283,7 +283,7 @@ SrtpTest::rtpRoundTrip()
 
     auto received = wire;
     int len = static_cast<int>(received.size());
-    CPPUNIT_ASSERT_EQUAL(0, ff_srtp_decrypt(&ctx.receiver, received.data(), &len));
+    CPPUNIT_ASSERT_EQUAL(0, jami_srtp_decrypt(&ctx.receiver, received.data(), &len));
     CPPUNIT_ASSERT_EQUAL(static_cast<int>(plain.size()), len);
     CPPUNIT_ASSERT(std::equal(plain.begin(), plain.end(), received.begin()));
 }
@@ -477,7 +477,7 @@ SrtpTest::rtcpRoundTripAndReplay()
 
     auto received = wire;
     int len = static_cast<int>(received.size());
-    CPPUNIT_ASSERT_EQUAL(0, ff_srtp_decrypt(&ctx.receiver, received.data(), &len));
+    CPPUNIT_ASSERT_EQUAL(0, jami_srtp_decrypt(&ctx.receiver, received.data(), &len));
     CPPUNIT_ASSERT_EQUAL(static_cast<int>(plain.size()), len);
     CPPUNIT_ASSERT(std::equal(plain.begin(), plain.end(), received.begin()));
 

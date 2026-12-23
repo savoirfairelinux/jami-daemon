@@ -71,16 +71,16 @@ struct SRTPContext
     struct SRTPReplayList rtp_replay, rtcp_replay;
 };
 
-int ff_srtp_set_crypto(struct SRTPContext* s, const char* suite, const char* params);
-void ff_srtp_free(struct SRTPContext* s);
+int jami_srtp_set_crypto(struct SRTPContext* s, const char* suite, const char* params);
+void jami_srtp_free(struct SRTPContext* s);
 /**
  * Authenticate, replay-check and decrypt an SRTP or SRTCP packet in place.
  * @param lenptr  in: packet size, out: decrypted payload size, or 0 when the packet
  *                is rejected so that nothing unauthenticated can be forwarded
  * @return 0 on success, a negative AVERROR code when the packet MUST be dropped
  */
-int ff_srtp_decrypt(struct SRTPContext* s, uint8_t* buf, int* lenptr);
-int ff_srtp_encrypt(struct SRTPContext* s, const uint8_t* in, int len, uint8_t* out, int outlen);
+int jami_srtp_decrypt(struct SRTPContext* s, uint8_t* buf, int* lenptr);
+int jami_srtp_encrypt(struct SRTPContext* s, const uint8_t* in, int len, uint8_t* out, int outlen);
 
 /* RTCP packet types */
 enum RTCPType { RTCP_FIR = 192, RTCP_IJ = 195, RTCP_SR = 200, RTCP_TOKEN = 210, RTCP_REMB = 206 };
