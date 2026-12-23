@@ -4,6 +4,7 @@
 
 #include <opendht/crypto.h>
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -19,6 +20,9 @@ struct DtlsSrtpContext
     std::string suite {};
     std::string outboundKeyInfo {};
     std::string inboundKeyInfo {};
+    // Set on the passive side: takes the DTLS packets received after the
+    // handshake, to resend the last flight if the peer missed it (RFC 6347 §4.2.4).
+    std::function<void(const uint8_t*, size_t)> onDtlsPacket {};
 };
 
 struct DtlsSrtpSession

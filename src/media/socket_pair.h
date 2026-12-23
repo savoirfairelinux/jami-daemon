@@ -228,6 +228,9 @@ public:
     */
     void createSRTP(const char* out_suite, const char* out_params, const char* in_suite, const char* in_params);
 
+    // Receives the DTLS packets arriving on the RTP socket.
+    void setOnDtlsPacket(std::function<void(const uint8_t*, size_t)> cb);
+
     /**
      * Enable SRTCP protection of RTCP packets (RFC 3711 3.4) with the keys
      * given to createSRTP(): outgoing RTCP is encrypted and authenticated,

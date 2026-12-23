@@ -209,6 +209,8 @@ protected:
             send_.dtls_fingerprint,
             context,
         };
+        // Bound to this transport, unlike the keys.
+        dtlsSrtpSession_->context.onDtlsPacket = {};
         return context;
     }
 

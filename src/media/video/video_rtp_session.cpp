@@ -700,6 +700,7 @@ VideoRtpSession::start(std::unique_ptr<dhtnet::IceSocket> rtp_sock, std::unique_
                                     dtlsSrtp.outboundKeyInfo.c_str(),
                                     dtlsSrtp.suite.c_str(),
                                     dtlsSrtp.inboundKeyInfo.c_str());
+            socketPair_->setOnDtlsPacket(dtlsSrtp.onDtlsPacket);
             srtpInstalled_ = true;
             // WebRTC endpoints require SRTCP (RFC 5764); legacy SDES peers
             // exchange plaintext RTCP.

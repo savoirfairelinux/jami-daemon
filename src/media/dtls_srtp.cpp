@@ -50,8 +50,25 @@ public:
 
     void shutdown() override
     {
-        if (!stopped_.exchange(true))
+        if (!stopped_.exchange(true) && !detached_)
             socket_.setOnRecv(nullptr);
+    }
+
+    // Leave the socket callback to the media; packets then come from onPacket().
+    void detach()
+    {
+        if (!detached_.exchange(true))
+            socket_.setOnRecv(nullptr);
+    }
+
+    ssize_t onPacket(const uint8_t* buf, size_t len)
+    {
+        RecvCb cb;
+        {
+            std::lock_guard lk(cbMutex_);
+            cb = recvCb_;
+        }
+        return cb ? cb(buf, len) : static_cast<ssize_t>(len);
     }
 
     void setOnRecv(RecvCb&& cb) override
@@ -60,6 +77,9 @@ public:
             std::lock_guard lk(cbMutex_);
             recvCb_ = std::move(cb);
         }
+
+        if (detached_)
+            return;
 
         if (!recvCb_) {
             socket_.setOnRecv(nullptr);
@@ -72,12 +92,7 @@ public:
             // peer must be ignored here, not interpreted as TLS data/EOF.
             if (!isDtlsPacket(buf, len))
                 return static_cast<ssize_t>(len);
-            RecvCb cb;
-            {
-                std::lock_guard lk(cbMutex_);
-                cb = recvCb_;
-            }
-            return cb ? cb(buf, len) : static_cast<ssize_t>(len);
+            return onPacket(buf, len);
         });
     }
 
@@ -131,11 +146,24 @@ public:
     }
 
 private:
-    dhtnet::IceSocket& socket_;
+    mutable dhtnet::IceSocket socket_;
     bool initiator_ {false};
     std::atomic_bool stopped_ {false};
+    std::atomic_bool detached_ {false};
     mutable std::mutex cbMutex_ {};
     RecvCb recvCb_ {};
+};
+
+struct DtlsHandshake
+{
+    std::string remoteFingerprintHash {};
+    std::string remoteFingerprint {};
+    std::mutex stateMutex {};
+    std::condition_variable stateCv {};
+    dhtnet::tls::TlsSessionState finalState {dhtnet::tls::TlsSessionState::NONE};
+    bool completed {false};
+    // Last, so that its thread stops before the state it uses is destroyed.
+    std::unique_ptr<dhtnet::tls::TlsSession> session {};
 };
 
 gnutls_digest_algorithm_t
@@ -338,24 +366,23 @@ negotiateDtlsSrtp(dhtnet::IceSocket& rtpSocket,
     if (localSetup != DtlsSetup::ACTIVE && localSetup != DtlsSetup::PASSIVE)
         throw std::runtime_error("Invalid negotiated DTLS setup role");
 
-    std::mutex stateMutex;
-    std::condition_variable stateCv;
-    dhtnet::tls::TlsSessionState finalState {dhtnet::tls::TlsSessionState::NONE};
-    bool completed = false;
+    auto handshake = std::make_shared<DtlsHandshake>();
+    handshake->remoteFingerprintHash = remoteFingerprintHash;
+    handshake->remoteFingerprint = remoteFingerprint;
 
     dhtnet::tls::TlsSession::TlsSessionCallbacks callbacks {
-        [&](dhtnet::tls::TlsSessionState state) {
+        [handshake = handshake.get()](dhtnet::tls::TlsSessionState state) {
             if (state == dhtnet::tls::TlsSessionState::ESTABLISHED || state == dhtnet::tls::TlsSessionState::SHUTDOWN) {
-                std::lock_guard lk(stateMutex);
-                finalState = state;
-                completed = true;
-                stateCv.notify_one();
+                std::lock_guard lk(handshake->stateMutex);
+                handshake->finalState = state;
+                handshake->completed = true;
+                handshake->stateCv.notify_one();
             }
         },
         {},
         {},
-        [&](gnutls_session_t session) {
-            return verifyRemoteFingerprint(session, remoteFingerprintHash, remoteFingerprint);
+        [handshake = handshake.get()](gnutls_session_t session) {
+            return verifyRemoteFingerprint(session, handshake->remoteFingerprintHash, handshake->remoteFingerprint);
         },
     };
 
@@ -374,7 +401,9 @@ negotiateDtlsSrtp(dhtnet::IceSocket& rtpSocket,
     };
 
     auto transport = std::make_unique<IceSocketDtlsTransport>(rtpSocket, localSetup == DtlsSetup::ACTIVE);
-    dhtnet::tls::TlsSession session(std::move(transport), params, callbacks, false);
+    auto& dtlsTransport = *transport;
+    handshake->session = std::make_unique<dhtnet::tls::TlsSession>(std::move(transport), params, callbacks, false);
+    auto& session = *handshake->session;
 
     {
         // Poll instead of waiting for the full timeout in one go, so that a
@@ -382,8 +411,8 @@ negotiateDtlsSrtp(dhtnet::IceSocket& rtpSocket,
         // holding the media session lock for the whole DTLS_SRTP_TIMEOUT.
         static constexpr auto ABORT_POLL_INTERVAL = std::chrono::milliseconds(200);
         const auto deadline = std::chrono::steady_clock::now() + DTLS_SRTP_TIMEOUT;
-        std::unique_lock lk(stateMutex);
-        while (!completed) {
+        std::unique_lock lk(handshake->stateMutex);
+        while (!handshake->completed) {
             if (abort && abort->load()) {
                 lk.unlock();
                 session.shutdown();
@@ -391,12 +420,11 @@ negotiateDtlsSrtp(dhtnet::IceSocket& rtpSocket,
             }
             if (std::chrono::steady_clock::now() >= deadline)
                 throw std::runtime_error("DTLS-SRTP handshake timed out");
-            stateCv.wait_for(lk, ABORT_POLL_INTERVAL, [&] { return completed; });
+            handshake->stateCv.wait_for(lk, ABORT_POLL_INTERVAL, [&] { return handshake->completed; });
         }
+        if (handshake->finalState != dhtnet::tls::TlsSessionState::ESTABLISHED)
+            throw std::runtime_error("DTLS-SRTP handshake failed");
     }
-
-    if (finalState != dhtnet::tls::TlsSessionState::ESTABLISHED)
-        throw std::runtime_error("DTLS-SRTP handshake failed");
 
     const auto keyMaterial = session.srtpKeyMaterial();
     if (!keyMaterial)
@@ -413,9 +441,11 @@ negotiateDtlsSrtp(dhtnet::IceSocket& rtpSocket,
                 buildKeyInfo(keyMaterial->server_key, keyMaterial->server_salt)};
     }
 
+    dtlsTransport.detach();
     return {profileName,
             buildKeyInfo(keyMaterial->server_key, keyMaterial->server_salt),
-            buildKeyInfo(keyMaterial->client_key, keyMaterial->client_salt)};
+            buildKeyInfo(keyMaterial->client_key, keyMaterial->client_salt),
+            [handshake, &dtlsTransport](const uint8_t* buf, size_t len) { dtlsTransport.onPacket(buf, len); }};
 }
 
 } // namespace jami

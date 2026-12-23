@@ -681,6 +681,18 @@ struct SocketPair::BundleContext
     ssize_t dispatch(uint8_t* buf, size_t len, bool fromRtcpSocket)
     {
         const auto receivedLen = static_cast<ssize_t>(len);
+        if (!fromRtcpSocket && isDtlsPacket(buf, len)) {
+            std::function<void(const uint8_t*, size_t)> onDtlsPacket;
+            {
+                std::lock_guard lk(onDtlsPacketMutex_);
+                onDtlsPacket = onDtlsPacket_;
+            }
+            if (onDtlsPacket) {
+                onDtlsPacket(buf, len);
+                return receivedLen;
+            }
+        }
+
         std::vector<std::shared_ptr<PacketState>> subscribers;
         {
             std::lock_guard lk(subscribersMutex_);
@@ -881,6 +893,8 @@ struct SocketPair::BundleContext
     // DTLS association runs per transport.
     std::mutex dtlsMutex_;
     std::optional<DtlsSrtpContext> dtlsSrtpContext_;
+    std::mutex onDtlsPacketMutex_;
+    std::function<void(const uint8_t*, size_t)> onDtlsPacket_;
 };
 
 static int
@@ -1364,6 +1378,15 @@ void
 SocketPair::createSRTP(const char* out_suite, const char* out_key, const char* in_suite, const char* in_key)
 {
     srtpContext_.reset(new SRTPProtoContext(out_suite, out_key, in_suite, in_key));
+}
+
+void
+SocketPair::setOnDtlsPacket(std::function<void(const uint8_t*, size_t)> cb)
+{
+    if (!cb || !bundleContext_)
+        return;
+    std::lock_guard lk(bundleContext_->onDtlsPacketMutex_);
+    bundleContext_->onDtlsPacket_ = std::move(cb);
 }
 
 void
