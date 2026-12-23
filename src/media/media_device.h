@@ -54,6 +54,8 @@ struct DeviceParams
     int is_area {};
     // Skip DTS delay while finding stream info when PTS is sufficient
     bool disable_dts_probe_delay = false;
+    // How long to wait for a missing RTP packet before skipping it
+    std::chrono::milliseconds max_delay {50};
     bool passthrough {false};
 };
 

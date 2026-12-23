@@ -54,6 +54,7 @@ public:
     void stopLoop();
     void decodeFrame();
     void addIOContext(SocketPair& socketPair);
+    void setMaxDelay(std::chrono::milliseconds maxDelay) { args_.max_delay = maxDelay; }
     void setRequestKeyFrameCallback(std::function<void(void)> cb) { keyFrameRequestCallback_ = std::move(cb); };
     void startSink();
     void stopSink();
