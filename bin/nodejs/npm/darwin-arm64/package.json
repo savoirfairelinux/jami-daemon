@@ -1,6 +1,6 @@
 {
   "name": "@savoirfairelinux/jami-core-darwin-arm64",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Jami daemon native addon for macOS arm64",
   "os": [
     "darwin"
