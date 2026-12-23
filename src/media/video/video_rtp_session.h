@@ -22,6 +22,8 @@
 #include "media_stream.h"
 #include "threadloop.h"
 
+#include <atomic>
+#include <functional>
 #include <string>
 #include <memory>
 
@@ -159,6 +161,9 @@ private:
     void requestPeerKeyframe();
     bool sendRtcpPli();
     void onKeyframeRequestReceived();
+    void runAfterKeyframeInterval(time_point last,
+                                  std::atomic_bool& pending,
+                                  std::function<void(VideoRtpSession&)> action);
 
     DeviceParams localVideoParams_;
 
@@ -223,8 +228,10 @@ private:
     time_point last_REMB_dec_ {time_point::min()};
     time_point lastBitrateDecrease {clock::now()};
     time_point lastTransportCcEstimate_ {time_point::min()};
-    time_point lastPliSent_ {time_point::min()};
-    time_point lastKeyframeRequestReceived_ {time_point::min()};
+    std::atomic<time_point> lastPliSent_ {time_point::min()};
+    std::atomic<time_point> lastKeyframeRequestReceived_ {time_point::min()};
+    std::atomic_bool pliPending_ {false};
+    std::atomic_bool keyframePending_ {false};
 
     uint64_t receiverEstimatedBitrateBps_ {0};
     unsigned remb_dec_cnt_ {0};

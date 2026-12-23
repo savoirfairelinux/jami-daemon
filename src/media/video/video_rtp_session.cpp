@@ -36,6 +36,7 @@
 
 #include <dhtnet/ice_socket.h>
 #include <asio/post.hpp>
+#include <asio/steady_timer.hpp>
 #include <asio/io_context.hpp>
 
 #include <array>
@@ -265,8 +266,10 @@ VideoRtpSession::sendRtcpPli()
         return false;
 
     const auto now = clock::now();
-    if (withinInterval(now, lastPliSent_, MIN_KEYFRAME_FEEDBACK_INTERVAL))
-        return true; // Negotiated and recently requested; nothing more to do.
+    if (withinInterval(now, lastPliSent_, MIN_KEYFRAME_FEEDBACK_INTERVAL)) {
+        runAfterKeyframeInterval(lastPliSent_, pliPending_, [](VideoRtpSession& session) { session.sendRtcpPli(); });
+        return true;
+    }
     lastPliSent_ = now;
 
     const auto packet = SocketPair::createRtcpPli(socketPair_->getLocalSsrc().value_or(0), *remoteSsrc);
@@ -287,14 +290,38 @@ void
 VideoRtpSession::onKeyframeRequestReceived()
 {
     const auto now = clock::now();
-    if (withinInterval(now, lastKeyframeRequestReceived_, MIN_KEYFRAME_FEEDBACK_INTERVAL))
+    if (withinInterval(now, lastKeyframeRequestReceived_, MIN_KEYFRAME_FEEDBACK_INTERVAL)) {
+        runAfterKeyframeInterval(lastKeyframeRequestReceived_, keyframePending_, [](VideoRtpSession& session) {
+            session.onKeyframeRequestReceived();
+        });
         return;
+    }
     lastKeyframeRequestReceived_ = now;
 
     JAMI_LOG("[{}] Keyframe requested over RTCP (PLI/FIR)", fmt::ptr(this));
     asio::post(*Manager::instance().ioContext(), [w = weak_from_this()]() {
         if (auto shared = w.lock())
             shared->forceKeyFrame();
+    });
+}
+
+void
+VideoRtpSession::runAfterKeyframeInterval(time_point last,
+                                          std::atomic_bool& pending,
+                                          std::function<void(VideoRtpSession&)> action)
+{
+    if (pending.exchange(true))
+        return;
+    auto timer = std::make_shared<asio::steady_timer>(*Manager::instance().ioContext(),
+                                                      last + MIN_KEYFRAME_FEEDBACK_INTERVAL);
+    timer->async_wait([w = weak_from_this(), timer, &pending, action = std::move(action)](const std::error_code& ec) {
+        auto shared = w.lock();
+        if (not shared)
+            return;
+        std::lock_guard lock(shared->mutex_);
+        pending = false;
+        if (not ec and shared->socketPair_)
+            action(*shared);
     });
 }
 
