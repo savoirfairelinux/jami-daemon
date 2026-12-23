@@ -16,6 +16,24 @@
       "message": "[warning] Line 367: 🟡 The tag-aware lookup cannot handle a valid browser offer whose BUNDLE tag is video and whose candidates appear only there: `initialize()` still requires a candidate on the first (audio) m-line and rejects the offer before reaching this code. Update that validation to check the offered BUNDLE tag, and cover reordered MIDs with candidates only on video.",
       "revId": "53efcabb1145f150c1767d6287df7777f032a219",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "5e30b5d6_061e0710",
+        "filename": "src/media/external_media_conference.cpp",
+        "patchSetId": 6
+      },
+      "lineNbr": 367,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-23T21:04:04Z",
+      "side": 1,
+      "message": "Correct, but the audio-only candidate check is already on master and is separate from this bug. PS7 no longer changes this file, so browser offers behave as they do on master.",
+      "parentUuid": "1169137e_8af93bc0",
+      "revId": "53efcabb1145f150c1767d6287df7777f032a219",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
   ]
 }
