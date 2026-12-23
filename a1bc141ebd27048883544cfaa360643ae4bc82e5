@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "8d05c2e7_7406d6af",
+        "filename": "src/media/media_decoder.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 746,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-23T16:26:04Z",
+      "side": 1,
+      "message": "[error] Line 746: 🔴 With hardware decoding enabled, `AVERROR_INVALIDDATA` is handled by the `accel_` branch above before reaching this condition: it still flushes and recreates the decoder, discarding the keyframe and permanently falling back to software. Hardware decoding is enabled by default, so the reported failure remains on supported devices. Handle damaged-packet errors before that reset, while retaining a way to fall back for genuine hardware decoder failures, and cover both paths with a regression test.",
+      "revId": "a1bc141ebd27048883544cfaa360643ae4bc82e5",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
