@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "1169137e_8af93bc0",
+        "filename": "src/media/external_media_conference.cpp",
+        "patchSetId": 6
+      },
+      "lineNbr": 367,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-23T20:51:13Z",
+      "side": 1,
+      "message": "[warning] Line 367: 🟡 The tag-aware lookup cannot handle a valid browser offer whose BUNDLE tag is video and whose candidates appear only there: `initialize()` still requires a candidate on the first (audio) m-line and rejects the offer before reaching this code. Update that validation to check the offered BUNDLE tag, and cover reordered MIDs with candidates only on video.",
+      "revId": "53efcabb1145f150c1767d6287df7777f032a219",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
