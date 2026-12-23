@@ -1,0 +1,55 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "914df56e_d5d37916",
+        "filename": "src/media/video/video_rtp_session.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-23T16:27:44Z",
+      "side": 1,
+      "message": "[info] No test covers the deferred-request behaviour: a second request inside the 500 ms window should fire once after the interval, and repeated requests should coalesce into one. Please add one if the test infrastructure allows.",
+      "revId": "002cdc91cc65f3b231c1a84a91e7d61069db715d",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "fa201ff4_e740a8ae",
+        "filename": "src/media/video/video_rtp_session.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 318,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-23T16:27:44Z",
+      "side": 1,
+      "message": "[warning] Line 318: The delayed request is sent unconditionally, even if a keyframe arrived in the meantime or the session was stopped and restarted. This can send a redundant PLI. Consider a generation counter or a check that the session is still running and still needs a keyframe. Also, if `withinInterval` uses `\u003c\u003d`, a timer that fires exactly at the boundary could reschedule itself with a zero delay. Please verify the boundary semantics are consistent.",
+      "revId": "002cdc91cc65f3b231c1a84a91e7d61069db715d",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "bc0a5b9b_c7644d04",
+        "filename": "src/media/video/video_rtp_session.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 324,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-23T16:27:44Z",
+      "side": 1,
+      "message": "[warning] Line 324: The timer handler takes `mutex_` and then calls `sendRtcpPli()` or `onKeyframeRequestReceived()`. Please confirm that neither function locks `mutex_` itself and that `mutex_` is not held while the handler runs. If `mutex_` is a plain `std::mutex` and either function locks it, this deadlocks. Also check the lock order against the RTCP-thread callers, which could deadlock if they take another lock first. One option is to take the lock only to check `socketPair_`, release it, then call the action.",
+      "revId": "002cdc91cc65f3b231c1a84a91e7d61069db715d",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
