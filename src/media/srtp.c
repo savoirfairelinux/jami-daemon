@@ -40,7 +40,7 @@ struct SRTPCryptoSuite {
     int rtcp_hmac_size;
 };
 
-static const struct SRTPCryptoSuite ff_srtp_suites[] = {
+static const struct SRTPCryptoSuite jami_srtp_suites[] = {
     {"AES_CM_128_HMAC_SHA1_80", 16, SRTP_MASTER_SALT_SIZE, 16, 10, 10},
     {"SRTP_AES128_CM_HMAC_SHA1_80", 16, SRTP_MASTER_SALT_SIZE, 16, 10, 10},
     {"AES_CM_128_HMAC_SHA1_32", 16, SRTP_MASTER_SALT_SIZE, 16, 4, 10},
@@ -50,24 +50,24 @@ static const struct SRTPCryptoSuite ff_srtp_suites[] = {
 };
 
 static const struct SRTPCryptoSuite*
-ff_srtp_get_suite(const char *suite)
+jami_srtp_get_suite(const char *suite)
 {
     size_t i;
 
-    for (i = 0; i < FF_ARRAY_ELEMS(ff_srtp_suites); ++i)
-        if (!strcmp(suite, ff_srtp_suites[i].name))
-            return &ff_srtp_suites[i];
+    for (i = 0; i < FF_ARRAY_ELEMS(jami_srtp_suites); ++i)
+        if (!strcmp(suite, jami_srtp_suites[i].name))
+            return &jami_srtp_suites[i];
 
     return NULL;
 }
 
 static int
-ff_srtp_get_key_bits(int key_size)
+jami_srtp_get_key_bits(int key_size)
 {
     return key_size > 0 ? key_size * 8 : 128;
 }
 
-void ff_srtp_free(struct SRTPContext *s)
+void jami_srtp_free(struct SRTPContext *s)
 {
     uint8_t zero_buffer[32] = {0}; // WARNING: must be long enough to handle any key length
     static_assert(sizeof(zero_buffer) >= sizeof(s->master_key), "");
@@ -79,7 +79,7 @@ void ff_srtp_free(struct SRTPContext *s)
     // aes and hmac have an opaque pointer type.
     // No API to safely erase them, so just re-init with "dummy keys" to sanitize them
     if (s->aes) {
-        av_aes_init(s->aes, zero_buffer, ff_srtp_get_key_bits(s->session_key_size), 0);
+        av_aes_init(s->aes, zero_buffer, jami_srtp_get_key_bits(s->session_key_size), 0);
         av_freep((void*)&s->aes);
     }
     if (s->hmac) {
@@ -113,17 +113,17 @@ static void derive_key(struct AVAES *aes, const uint8_t *salt, int label,
     encrypt_counter(aes, input, out, outlen);
 }
 
-int ff_srtp_set_crypto(struct SRTPContext *s, const char *suite,
+int jami_srtp_set_crypto(struct SRTPContext *s, const char *suite,
                        const char *params)
 {
     uint8_t buf[SRTP_MAX_MASTER_KEY_SIZE + SRTP_MASTER_SALT_SIZE];
     const struct SRTPCryptoSuite *suite_def;
     int expected_params_size;
 
-    ff_srtp_free(s);
+    jami_srtp_free(s);
 
     // RFC 4568 and RFC 6188.
-    suite_def = ff_srtp_get_suite(suite);
+    suite_def = jami_srtp_get_suite(suite);
     if (!suite_def) {
         av_log(NULL, AV_LOG_WARNING, "SRTP Crypto suite %s not supported\n",
                                      suite);
@@ -147,7 +147,7 @@ int ff_srtp_set_crypto(struct SRTPContext *s, const char *suite,
     s->hmac = av_hmac_alloc(AV_HMAC_SHA1);
     if (!s->aes || !s->hmac) {
         jami_secure_memzero(buf, sizeof(buf));
-        ff_srtp_free(s);
+        jami_srtp_free(s);
         return AVERROR(ENOMEM);
     }
     memcpy(s->master_key, buf, s->master_key_size);
@@ -155,7 +155,7 @@ int ff_srtp_set_crypto(struct SRTPContext *s, const char *suite,
     jami_secure_memzero(buf, sizeof(buf));
 
     // RFC 3711 and RFC 6188.
-    av_aes_init(s->aes, s->master_key, ff_srtp_get_key_bits(s->master_key_size), 0);
+    av_aes_init(s->aes, s->master_key, jami_srtp_get_key_bits(s->master_key_size), 0);
 
     derive_key(s->aes, s->master_salt, 0x00, s->rtp_key, s->session_key_size);
     derive_key(s->aes, s->master_salt, 0x02, s->rtp_salt, sizeof(s->rtp_salt));
@@ -222,7 +222,7 @@ static void replay_update(struct SRTPReplayList *r, uint64_t index)
     r->bitmap[diff / 64] |= (uint64_t)1 << (diff % 64);
 }
 
-int ff_srtp_decrypt(struct SRTPContext *s, uint8_t *buf, int *lenptr)
+int jami_srtp_decrypt(struct SRTPContext *s, uint8_t *buf, int *lenptr)
 {
     uint8_t iv[16] = { 0 }, hmac[20];
     int len = *lenptr;
@@ -338,13 +338,13 @@ int ff_srtp_decrypt(struct SRTPContext *s, uint8_t *buf, int *lenptr)
     }
 
     create_iv(iv, rtcp ? s->rtcp_salt : s->rtp_salt, index, ssrc);
-    av_aes_init(s->aes, rtcp ? s->rtcp_key : s->rtp_key, ff_srtp_get_key_bits(s->session_key_size), 0);
+    av_aes_init(s->aes, rtcp ? s->rtcp_key : s->rtp_key, jami_srtp_get_key_bits(s->session_key_size), 0);
     encrypt_counter(s->aes, iv, buf, len);
 
     return 0;
 }
 
-int ff_srtp_encrypt(struct SRTPContext *s, const uint8_t *in, int len,
+int jami_srtp_encrypt(struct SRTPContext *s, const uint8_t *in, int len,
                     uint8_t *out, int outlen)
 {
     uint8_t iv[16] = { 0 }, hmac[20];
@@ -411,7 +411,7 @@ int ff_srtp_encrypt(struct SRTPContext *s, const uint8_t *in, int len,
     }
 
     create_iv(iv, rtcp ? s->rtcp_salt : s->rtp_salt, index, ssrc);
-    av_aes_init(s->aes, rtcp ? s->rtcp_key : s->rtp_key, ff_srtp_get_key_bits(s->session_key_size), 0);
+    av_aes_init(s->aes, rtcp ? s->rtcp_key : s->rtp_key, jami_srtp_get_key_bits(s->session_key_size), 0);
     encrypt_counter(s->aes, iv, buf, len);
 
     if (rtcp) {

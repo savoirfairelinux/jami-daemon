@@ -135,14 +135,14 @@ std::vector<uint8_t>
 protectRtcp(const std::vector<uint8_t>& packet)
 {
     SRTPContext context {};
-    CPPUNIT_ASSERT_EQUAL(0, ff_srtp_set_crypto(&context, SRTP_SUITE, SRTP_PARAMS));
+    CPPUNIT_ASSERT_EQUAL(0, jami_srtp_set_crypto(&context, SRTP_SUITE, SRTP_PARAMS));
     std::vector<uint8_t> encrypted(packet.size() + SRTCP_OVERHEAD);
-    const auto encryptedSize = ff_srtp_encrypt(&context,
-                                               packet.data(),
-                                               static_cast<int>(packet.size()),
-                                               encrypted.data(),
-                                               static_cast<int>(encrypted.size()));
-    ff_srtp_free(&context);
+    const auto encryptedSize = jami_srtp_encrypt(&context,
+                                                 packet.data(),
+                                                 static_cast<int>(packet.size()),
+                                                 encrypted.data(),
+                                                 static_cast<int>(encrypted.size()));
+    jami_srtp_free(&context);
     CPPUNIT_ASSERT_EQUAL(packet.size() + SRTCP_OVERHEAD, static_cast<size_t>(encryptedSize));
     encrypted.resize(static_cast<size_t>(encryptedSize));
     return encrypted;
@@ -152,14 +152,14 @@ std::vector<uint8_t>
 protectRtp(const std::vector<uint8_t>& packet)
 {
     SRTPContext context {};
-    CPPUNIT_ASSERT_EQUAL(0, ff_srtp_set_crypto(&context, SRTP_SUITE, SRTP_PARAMS));
+    CPPUNIT_ASSERT_EQUAL(0, jami_srtp_set_crypto(&context, SRTP_SUITE, SRTP_PARAMS));
     std::vector<uint8_t> encrypted(packet.size() + 10);
-    const auto encryptedSize = ff_srtp_encrypt(&context,
-                                               packet.data(),
-                                               static_cast<int>(packet.size()),
-                                               encrypted.data(),
-                                               static_cast<int>(encrypted.size()));
-    ff_srtp_free(&context);
+    const auto encryptedSize = jami_srtp_encrypt(&context,
+                                                 packet.data(),
+                                                 static_cast<int>(packet.size()),
+                                                 encrypted.data(),
+                                                 static_cast<int>(encrypted.size()));
+    jami_srtp_free(&context);
     CPPUNIT_ASSERT_EQUAL(packet.size() + 10, static_cast<size_t>(encryptedSize));
     encrypted.resize(static_cast<size_t>(encryptedSize));
     return encrypted;
@@ -344,11 +344,11 @@ RtcpCryptoTest::srtcpRoundTripProtectsRtcpPackets()
     CPPUNIT_ASSERT_EQUAL(uint8_t(0x80), uint8_t(encrypted[pli.size()] & 0x80)); // E-bit
 
     SRTPContext decryptContext {};
-    CPPUNIT_ASSERT_EQUAL(0, ff_srtp_set_crypto(&decryptContext, SRTP_SUITE, SRTP_PARAMS));
+    CPPUNIT_ASSERT_EQUAL(0, jami_srtp_set_crypto(&decryptContext, SRTP_SUITE, SRTP_PARAMS));
     std::vector<uint8_t> decrypted(encrypted);
     int decryptedSize = static_cast<int>(decrypted.size());
-    CPPUNIT_ASSERT_EQUAL(0, ff_srtp_decrypt(&decryptContext, decrypted.data(), &decryptedSize));
-    ff_srtp_free(&decryptContext);
+    CPPUNIT_ASSERT_EQUAL(0, jami_srtp_decrypt(&decryptContext, decrypted.data(), &decryptedSize));
+    jami_srtp_free(&decryptContext);
 
     CPPUNIT_ASSERT_EQUAL(pli.size(), static_cast<size_t>(decryptedSize));
     CPPUNIT_ASSERT(std::memcmp(decrypted.data(), pli.data(), pli.size()) == 0);
@@ -376,11 +376,11 @@ RtcpCryptoTest::rtcpProtectionEncryptsOutgoingRtcp()
     CPPUNIT_ASSERT_EQUAL(uint8_t(0x80), uint8_t(onWire[pli.size()] & 0x80)); // E-bit
 
     SRTPContext decryptContext {};
-    CPPUNIT_ASSERT_EQUAL(0, ff_srtp_set_crypto(&decryptContext, SRTP_SUITE, SRTP_PARAMS));
+    CPPUNIT_ASSERT_EQUAL(0, jami_srtp_set_crypto(&decryptContext, SRTP_SUITE, SRTP_PARAMS));
     std::vector<uint8_t> decrypted(onWire);
     int decryptedSize = static_cast<int>(decrypted.size());
-    CPPUNIT_ASSERT_EQUAL(0, ff_srtp_decrypt(&decryptContext, decrypted.data(), &decryptedSize));
-    ff_srtp_free(&decryptContext);
+    CPPUNIT_ASSERT_EQUAL(0, jami_srtp_decrypt(&decryptContext, decrypted.data(), &decryptedSize));
+    jami_srtp_free(&decryptContext);
     CPPUNIT_ASSERT_EQUAL(pli.size(), static_cast<size_t>(decryptedSize));
     CPPUNIT_ASSERT(std::memcmp(decrypted.data(), pli.data(), pli.size()) == 0);
 }
