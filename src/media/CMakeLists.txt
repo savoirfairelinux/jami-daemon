@@ -39,6 +39,8 @@ list (APPEND Source_Files__media
       "${CMAKE_CURRENT_SOURCE_DIR}/media_recorder.cpp"
       "${CMAKE_CURRENT_SOURCE_DIR}/media_recorder.h"
       "${CMAKE_CURRENT_SOURCE_DIR}/media_stream.h"
+      "${CMAKE_CURRENT_SOURCE_DIR}/nack_tracker.cpp"
+      "${CMAKE_CURRENT_SOURCE_DIR}/nack_tracker.h"
       "${CMAKE_CURRENT_SOURCE_DIR}/recordable.cpp"
       "${CMAKE_CURRENT_SOURCE_DIR}/recordable.h"
       "${CMAKE_CURRENT_SOURCE_DIR}/rtp_pacer.cpp"

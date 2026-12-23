@@ -65,6 +65,8 @@ static constexpr float PACING_RATE_MULTIPLIER {2.5f};
 // forced by incoming PLI/FIR feedback (WebRTC peers repeat PLI until a
 // keyframe arrives).
 static constexpr auto MIN_KEYFRAME_FEEDBACK_INTERVAL {std::chrono::milliseconds(500)};
+// How long to wait for a missing packet to be resent before asking for a keyframe.
+static constexpr auto NACK_MAX_WAIT {std::chrono::milliseconds(400)};
 
 struct SendBitrateLimit
 {
@@ -546,6 +548,10 @@ VideoRtpSession::startReceiver()
         });
         receiveThread_->setRequestKeyFrameCallback([this]() { requestPeerKeyframe(); });
         socketPair_->setPacketLossCallback([this]() { requestPeerKeyframe(); });
+        if (send_.rtcp_fb_nack and receive_.rtcp_fb_nack) {
+            socketPair_->enableNack(NACK_MAX_WAIT);
+            receiveThread_->setMaxDelay(NACK_MAX_WAIT);
+        }
         receiveThread_->setRotation(rotation_.load());
         if (videoMixer_ and conference_) {
             // Note, this should be managed differently, this is a bit hacky

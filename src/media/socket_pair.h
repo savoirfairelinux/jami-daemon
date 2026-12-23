@@ -22,6 +22,7 @@
 #endif
 
 #include "media_io_handle.h"
+#include "nack_tracker.h"
 #include "rtp_pacer.h"
 #include "transport_cc.h"
 #include "transport_cc_controller.h"
@@ -260,6 +261,14 @@ public:
     static std::vector<uint8_t> createRtcpPli(uint32_t senderSsrc, uint32_t mediaSsrc);
 
     /**
+     * Build a Generic NACK feedback packet (RFC 4585 6.2.1).
+     * @param sequences  missing packets, in sending order
+     */
+    static std::vector<uint8_t> createRtcpNack(uint32_t senderSsrc,
+                                               uint32_t mediaSsrc,
+                                               const std::vector<uint16_t>& sequences);
+
+    /**
      * Return true if the buffer holds a PSFB keyframe request:
      * PLI (RFC 4585 6.3.1) or FIR (RFC 5104 4.3.1).
      */
@@ -269,6 +278,11 @@ public:
     double getLastLatency();
 
     void setPacketLossCallback(std::function<void(void)> cb) { packetLossCallback_ = std::move(cb); }
+    /**
+     * Ask the peer to resend missing packets, and report a loss only for those
+     * still missing after maxWait. Call before the receiver starts.
+     */
+    void enableNack(std::chrono::milliseconds maxWait) { nackTracker_.emplace(maxWait); }
     void setKeyframeRequestCallback(std::function<void(void)> cb) { keyframeRequestCallback_ = std::move(cb); }
     void setRtpDelayCallback(std::function<void(int, int)> cb);
     void setBundleMidExtension(std::string localMid,
@@ -328,6 +342,8 @@ private:
     void saveRtcpREMBPacket(uint8_t* buf, size_t len);
     void saveRtcpTransportCcPacket(uint8_t* buf, size_t len);
     void cacheSentRtpPacket(const uint8_t* buf, size_t len, bool transportCc);
+    /// @return false if the packet arrived out of order
+    bool trackReceivedSequence(uint32_t ssrc, uint16_t sequence);
     void retransmitNackPackets(const uint8_t* buf, size_t len);
 
     dhtnet::IceSocket* getRtpSocket() const;
@@ -378,6 +394,7 @@ private:
 
     time_point lastRR_time;
     uint16_t lastSeqNumIn_ {0};
+    std::optional<NackTracker> nackTracker_ {};
     float lastSendTS_ {0.0f};
     time_point lastReceiveTS_ {};
     time_point arrival_TS {};

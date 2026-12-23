@@ -1618,6 +1618,40 @@ SocketPair::createRtcpPli(uint32_t senderSsrc, uint32_t mediaSsrc)
     return packet;
 }
 
+std::vector<uint8_t>
+SocketPair::createRtcpNack(uint32_t senderSsrc, uint32_t mediaSsrc, const std::vector<uint16_t>& sequences)
+{
+    // RFC 4585 6.2.1: each entry holds a packet ID and a bitmask of the 16 packets after it.
+    std::vector<std::pair<uint16_t, uint16_t>> entries;
+    for (const auto sequence : sequences) {
+        const auto offset = entries.empty() ? 0 : static_cast<uint16_t>(sequence - entries.back().first);
+        if (offset >= 1 && offset <= 16)
+            entries.back().second |= 1u << (offset - 1);
+        else
+            entries.emplace_back(sequence, 0);
+    }
+
+    const auto length = static_cast<uint16_t>(2 + entries.size());
+    std::vector<uint8_t> packet;
+    packet.reserve((length + 1) * 4);
+    packet.push_back(0x80 | RTCP_RTPFB_GENERIC_NACK);
+    packet.push_back(RTCP_PT_RTPFB);
+    const auto append16 = [&packet](uint16_t value) {
+        packet.push_back(static_cast<uint8_t>(value >> 8));
+        packet.push_back(static_cast<uint8_t>(value));
+    };
+    append16(length);
+    for (const auto ssrc : {senderSsrc, mediaSsrc}) {
+        append16(static_cast<uint16_t>(ssrc >> 16));
+        append16(static_cast<uint16_t>(ssrc));
+    }
+    for (const auto& [packetId, followingLost] : entries) {
+        append16(packetId);
+        append16(followingLost);
+    }
+    return packet;
+}
+
 bool
 SocketPair::isRtcpKeyframeRequest(const uint8_t* buf, size_t len)
 {
@@ -1984,6 +2018,26 @@ SocketPair::readRtcpData(void* buf, int buf_size)
     return 0;
 }
 
+bool
+SocketPair::trackReceivedSequence(uint32_t ssrc, uint16_t sequence)
+{
+    if (!nackTracker_) {
+        if (packetLossCallback_ and sequence != static_cast<uint16_t>(lastSeqNumIn_ + 1))
+            packetLossCallback_();
+        lastSeqNumIn_ = sequence;
+        return true;
+    }
+
+    const auto update = nackTracker_->onPacket(ssrc, sequence, clock::now());
+    if (update.unrecoverable and packetLossCallback_)
+        packetLossCallback_();
+    for (const auto& [mediaSsrc, sequences] : update.toRequest) {
+        const auto nack = createRtcpNack(getLocalSsrc().value_or(0), mediaSsrc, sequences);
+        writeRtcpData(nack.data(), static_cast<int>(nack.size()));
+    }
+    return not update.late;
+}
+
 int
 SocketPair::readCallback(uint8_t* buf, int buf_size)
 {
@@ -2099,15 +2153,12 @@ SocketPair::readCallback(uint8_t* buf, int buf_size)
             float abs = 0.0f;
             bool res_parse = parse_RTP_ext(buf, &abs);
             bool marker = (buf[1] & 0x80) >> 7;
-            bool res_delay = res_parse and getOneWayDelayGradient(abs, marker, &gradient, &deltaT);
+            const bool inOrder = trackReceivedSequence(readUint32(buf + 8), sequence);
+            bool res_delay = inOrder and res_parse and getOneWayDelayGradient(abs, marker, &gradient, &deltaT);
 
             // rtpDelayCallback_ is not set for audio
             if (rtpDelayCallback_ and res_delay)
                 rtpDelayCallback_(gradient, deltaT);
-
-            if (packetLossCallback_ and sequence != static_cast<uint16_t>(lastSeqNumIn_ + 1))
-                packetLossCallback_();
-            lastSeqNumIn_ = sequence;
         }
 
         if (len != 0)

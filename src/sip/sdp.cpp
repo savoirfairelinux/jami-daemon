@@ -1974,6 +1974,7 @@ Sdp::getMediaDescriptions(const pjmedia_sdp_session* session, bool remote) const
         if (descr.enabled) {
             descr.rtcp_fb_transport_cc = hasRtcpFeedback(session, i, descr.payload_type, "transport-cc");
             descr.rtcp_fb_goog_remb = hasRtcpFeedback(session, i, descr.payload_type, "goog-remb");
+            descr.rtcp_fb_nack = hasAnyExactRtcpFeedback(session, i, "nack");
             descr.rtcp_fb_nack_pli = hasRtcpFeedback(session, i, descr.payload_type, "nack pli");
             descr.rtcp_fb_ccm_fir = hasRtcpFeedback(session, i, descr.payload_type, "ccm fir");
         }

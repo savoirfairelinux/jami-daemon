@@ -43,8 +43,6 @@ namespace jami {
 
 // maximum number of packets the jitter buffer can queue
 const unsigned jitterBufferMaxSize_ {1500};
-// maximum time a packet can be queued
-const constexpr auto jitterBufferMaxDelay_ = std::chrono::milliseconds(50);
 
 MediaDemuxer::MediaDemuxer()
     : inputCtx_(avformat_alloc_context())
@@ -168,7 +166,7 @@ MediaDemuxer::openInput(const DeviceParams& params)
 
         // Set jitter buffer options
         av_dict_set(&options_, "reorder_queue_size", std::to_string(jitterBufferMaxSize_).c_str(), 0);
-        auto us = std::chrono::duration_cast<std::chrono::microseconds>(jitterBufferMaxDelay_).count();
+        auto us = std::chrono::duration_cast<std::chrono::microseconds>(params.max_delay).count();
         av_dict_set(&options_, "max_delay", std::to_string(us).c_str(), 0);
 
         if (!params.pixel_format.empty()) {

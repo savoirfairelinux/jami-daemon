@@ -82,6 +82,7 @@ libjami_sources = files(
     'media/media_io_handle.cpp',
     'media/media_player.cpp',
     'media/media_recorder.cpp',
+    'media/nack_tracker.cpp',
     'media/recordable.cpp',
     'media/rtp_pacer.cpp',
     'media/socket_pair.cpp',
