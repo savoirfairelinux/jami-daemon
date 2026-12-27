@@ -261,9 +261,14 @@ TransportCcController::update(uint64_t currentBitrateBps,
                                                                    / static_cast<double>(stats.delayTrendSamples)
                                                              : 0.0;
     const auto rawDelayTrendUs = delayTrendlineUs().value_or(averageDelayTrendUs);
-    smoothedLossRatio_ = hasSmoothedLossRatio_
-                             ? smooth(smoothedLossRatio_, rawPacketLossRatio, config_.lossSmoothingFactor)
-                             : rawPacketLossRatio;
+    // Reports often cover a few packets only: weigh them by size so that losing one or two packets is not
+    // mistaken for a high loss rate.
+    const auto lossSmoothingFactor = std::pow(config_.lossSmoothingFactor,
+                                              static_cast<double>(stats.totalPackets)
+                                                  / static_cast<double>(
+                                                      std::max<size_t>(1, config_.lossSmoothingPacketCount)));
+    smoothedLossRatio_ = hasSmoothedLossRatio_ ? smooth(smoothedLossRatio_, rawPacketLossRatio, lossSmoothingFactor)
+                                               : rawPacketLossRatio;
     // Stale or duplicate feedback adds no delay samples and must not advance the smoothing either.
     if (stats.delayTrendSamples != 0 || !hasSmoothedDelayTrend_) {
         smoothedDelayTrendUs_ = hasSmoothedDelayTrend_
@@ -340,7 +345,8 @@ TransportCcController::update(uint64_t currentBitrateBps,
         const auto decreaseRatio = std::max(config_.lossDecreaseFloor, 1.0 - estimate.packetLossRatio);
         estimate.targetBitrateBps = static_cast<uint64_t>(
             std::lround(static_cast<double>(workingBitrateBps) * decreaseRatio));
-        if (acknowledgedBitrateBps)
+        // Without queueing, the acknowledged rate shows what the encoder produced, not what the link can carry.
+        if (acknowledgedBitrateBps && hasCongestionLossOveruse)
             estimate.targetBitrateBps = std::min<uint64_t>(estimate.targetBitrateBps, acknowledgedBitrateBps);
         estimate.state = TransportCcBandwidthState::Decrease;
         estimate.reason = TransportCcEstimateReason::PacketLoss;

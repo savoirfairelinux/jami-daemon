@@ -245,6 +245,8 @@ private:
     void groupedDelayTrendDetectsClusteredQueueGrowth();
     void lowConfidenceFeedbackDoesNotIncreaseTarget();
     void smallRandomLossDoesNotReduceTarget();
+    void lossInSmallReportDoesNotReduceTarget();
+    void lossWithoutQueueingIgnoresAcknowledgedRate();
     void queueDelayOveruseReducesTarget();
     void longFeedbackGapResetsDelayAndRateWindows();
     void longFeedbackGapDiscardsCrossReportDelay();
@@ -310,6 +312,8 @@ private:
     CPPUNIT_TEST(groupedDelayTrendDetectsClusteredQueueGrowth);
     CPPUNIT_TEST(lowConfidenceFeedbackDoesNotIncreaseTarget);
     CPPUNIT_TEST(smallRandomLossDoesNotReduceTarget);
+    CPPUNIT_TEST(lossInSmallReportDoesNotReduceTarget);
+    CPPUNIT_TEST(lossWithoutQueueingIgnoresAcknowledgedRate);
     CPPUNIT_TEST(queueDelayOveruseReducesTarget);
     CPPUNIT_TEST(longFeedbackGapResetsDelayAndRateWindows);
     CPPUNIT_TEST(longFeedbackGapDiscardsCrossReportDelay);
@@ -1362,6 +1366,35 @@ TransportCcControllerTest::smallRandomLossDoesNotReduceTarget()
     CPPUNIT_ASSERT(estimate->packetLossRatio < 0.10);
     CPPUNIT_ASSERT_EQUAL(uint64_t(1'000'000), estimate->targetBitrateBps);
     CPPUNIT_ASSERT(estimate->state == TransportCcBandwidthState::Hold);
+}
+
+void
+TransportCcControllerTest::lossInSmallReportDoesNotReduceTarget()
+{
+    TransportCcController controller;
+    CPPUNIT_ASSERT(controller.update(1'000'000, {makeReport(33'100, 20, 0, 10'000, 10'000)}));
+
+    // Two packets lost out of seven, on a link that otherwise delivers everything.
+    const auto estimate = controller.update(1'000'000, {makeBurstLossReport(33'120, 7, 2, 2)});
+
+    CPPUNIT_ASSERT(estimate);
+    CPPUNIT_ASSERT_EQUAL(size_t(2), estimate->lostPackets);
+    CPPUNIT_ASSERT(estimate->packetLossRatio < 0.10);
+    CPPUNIT_ASSERT_EQUAL(uint64_t(1'000'000), estimate->targetBitrateBps);
+}
+
+void
+TransportCcControllerTest::lossWithoutQueueingIgnoresAcknowledgedRate()
+{
+    TransportCcController controller;
+    // The encoder uses about a fifth of the 5 Mbit/s target; every fifth packet is lost.
+    const auto estimate = controller.update(5'000'000, {makeReport(33'200, 20, 5, 10'000, 10'000)});
+
+    CPPUNIT_ASSERT(estimate);
+    CPPUNIT_ASSERT(estimate->lossType == TransportCcLossType::Random);
+    CPPUNIT_ASSERT(estimate->state == TransportCcBandwidthState::Decrease);
+    CPPUNIT_ASSERT(estimate->acknowledgedBitrateBps < 1'000'000);
+    CPPUNIT_ASSERT_EQUAL(uint64_t(4'000'000), estimate->targetBitrateBps);
 }
 
 void
