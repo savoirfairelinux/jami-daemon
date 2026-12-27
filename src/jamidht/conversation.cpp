@@ -765,13 +765,16 @@ public:
         }
         auto ok = !commits.empty();
         auto lastId = ok ? commits.rbegin()->at(ConversationMapKeys::ID) : "";
-        addToHistory(loadedHistory_, commits, true, commitFromSelf);
-        // A merge may have interleaved these commits with ones already shown.
-        if (std::any_of(commits.begin(), commits.end(), [](const auto& c) {
-                auto typeIt = c.find(CommitKey::TYPE);
-                return typeIt != c.end() && typeIt->second == CommitType::MERGE;
-            }))
-            relinearizeAfterMerge(commits);
+        {
+            std::lock_guard eventLk(historyEventMtx_);
+            addToHistory(loadedHistory_, commits, true, commitFromSelf);
+            // A merge may have interleaved these commits with ones already shown.
+            if (std::any_of(commits.begin(), commits.end(), [](const auto& c) {
+                    auto typeIt = c.find(CommitKey::TYPE);
+                    return typeIt != c.end() && typeIt->second == CommitType::MERGE;
+                }))
+                relinearizeAfterMerge(commits);
+        }
         if (ok) {
             bool announceMember = false;
             for (const auto& c : commits) {
@@ -840,6 +843,7 @@ public:
                             const bool hasOverwrite = boIt != transformed.pluginData.end() && !boIt->second.empty();
 
                             // Write back + build signal under one lock, emit outside.
+                            std::lock_guard eventLk(historyEventMtx_);
                             libjami::SwarmMessage signalMsg;
                             {
                                 std::lock_guard const lk(loadedHistory_.mutex);
@@ -864,6 +868,7 @@ public:
                 {
                     // No active handlers: still notify clients when an edit arrives.
                     if (const auto editIt = c.find(CommitKey::EDIT); editIt != c.end() && !editIt->second.empty()) {
+                        std::lock_guard eventLk(historyEventMtx_);
                         libjami::SwarmMessage signalMsg;
                         {
                             std::lock_guard const lk(loadedHistory_.mutex);
@@ -1128,6 +1133,13 @@ public:
      * Loaded history represents the linearized history to show for clients
      */
     History loadedHistory_ {};
+    /**
+     * Held while changing or copying loadedHistory_ and until the matching signals are
+     * emitted, so that clients never receive an outdated linearizedParent after a newer one.
+     * Lock order: writeMtx_, historyEventMtx_, loadedHistory_.mutex.
+     * Recursive because signal handlers run synchronously and may call back into us.
+     */
+    std::recursive_mutex historyEventMtx_ {};
     std::vector<std::shared_ptr<libjami::SwarmMessage>> addToHistory(
         History& history,
         const std::vector<std::map<std::string, std::string>>& commits,
@@ -2693,10 +2705,15 @@ Conversation::loadMessages(const OnLoadMessages& cb, const LogOptions& options)
         return;
     dht::ThreadPool::io().run([w = weak(), cb = std::move(cb), options] {
         if (auto sthis = w.lock()) {
-            std::unique_lock lk(sthis->pimpl_->loadedHistory_.mutex);
-            auto result = sthis->pimpl_->loadMessages(options);
-            lk.unlock();
-            cb(std::move(result));
+            {
+                std::lock_guard eventLk(sthis->pimpl_->historyEventMtx_);
+                std::unique_lock lk(sthis->pimpl_->loadedHistory_.mutex);
+                auto result = sthis->pimpl_->loadMessages(options);
+                lk.unlock();
+                cb(std::move(result));
+            }
+            // Calls into plugins, which can be slow: keep it out of the lock.
+            sthis->pimpl_->loadMissingBodyOverwrites();
         }
     });
 }
@@ -2733,6 +2750,7 @@ Conversation::Impl::loadMissingBodyOverwrites()
     pluginChatManager.transformSwarmMessages(batch, accountId_, convId);
 
     // Write results back, deduplicate by signal-message id (multiple editions → same original).
+    std::lock_guard eventLk(historyEventMtx_);
     std::map<std::string, libjami::SwarmMessage> signalMap;
     {
         std::lock_guard const lk(loadedHistory_.mutex);
@@ -2795,6 +2813,7 @@ Conversation::Impl::updateMessageBodyOverwrite(const std::string& messageId, con
 {
 #ifdef ENABLE_PLUGIN
     const auto& convId = repository_->id();
+    std::lock_guard eventLk(historyEventMtx_);
     libjami::SwarmMessage signalMsg;
     {
         std::lock_guard const lk(loadedHistory_.mutex);
@@ -2817,6 +2836,7 @@ Conversation::Impl::clearBodyOverwrites()
 {
 #ifdef ENABLE_PLUGIN
     const auto convId = repository_->id();
+    std::lock_guard eventLk(historyEventMtx_);
     std::map<std::string, libjami::SwarmMessage> signalMap;
     {
         std::lock_guard const lk(loadedHistory_.mutex);

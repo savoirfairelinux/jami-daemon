@@ -3022,23 +3022,16 @@ ConversationModule::loadConversation(const std::string& conversationId, const st
             LogOptions options;
             options.from = fromMessage;
             options.nbOfCommits = n;
-            auto convWeak = std::weak_ptr<Conversation>(conv->conversation);
             conv->conversation->loadMessages(
                 [accountId = pimpl_->accountId_,
                  conversationId,
                  id,
-                 convWeak,
                  permissions = conv->conversation->permissions(pimpl_->username_)](auto&& messages) {
                     emitSignal<libjami::ConversationSignal::SwarmLoaded>(id,
                                                                          accountId,
                                                                          conversationId,
                                                                          messages,
                                                                          permissions);
-#ifdef ENABLE_PLUGIN
-                    if (const auto convPtr = convWeak.lock()) {
-                        convPtr->loadMissingBodyOverwrites();
-                    }
-#endif
                 },
                 options);
             return id;
@@ -3061,23 +3054,16 @@ ConversationModule::loadSwarmUntil(const std::string& conversationId,
             options.from = fromMessage;
             options.to = toMessage;
             options.includeTo = true;
-            auto convWeak = std::weak_ptr<Conversation>(conv->conversation);
             conv->conversation->loadMessages(
                 [accountId = pimpl_->accountId_,
                  conversationId,
                  id,
-                 convWeak,
                  permissions = conv->conversation->permissions(pimpl_->username_)](auto&& messages) {
                     emitSignal<libjami::ConversationSignal::SwarmLoaded>(id,
                                                                          accountId,
                                                                          conversationId,
                                                                          messages,
                                                                          permissions);
-#ifdef ENABLE_PLUGIN
-                    if (const auto convPtr = convWeak.lock()) {
-                        convPtr->loadMissingBodyOverwrites();
-                    }
-#endif
                 },
                 options);
             return id;
