@@ -13,13 +13,10 @@ endif
 ifneq ($(call need_pkg,"zlib"),)
 DEPS_restinio += zlib
 endif
-ifneq ($(call need_pkg,"asio"),)
-DEPS_restinio += asio
-endif
 ifneq ($(call need_pkg,"fmt >= 5.3.0"),)
 DEPS_restinio += fmt
 endif
-DEPS_restinio += llhttp
+DEPS_restinio += asio llhttp
 
 RESTINIO_CONF = -DRESTINIO_EXPLICIT_CPPSTD=20 \
 				-DRESTINIO_TEST=Off \
