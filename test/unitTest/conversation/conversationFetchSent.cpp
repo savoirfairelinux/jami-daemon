@@ -97,6 +97,7 @@ private:
     void testSyncAfterDisconnection();
     void testDisplayedOnLoad();
     void testSwarmLoadedPermissions();
+    void testSwarmLoadedBeforeNewMessages();
     void testCallHistoryQueuedDuringFetch();
 
     CPPUNIT_TEST_SUITE(ConversationFetchSentTest);
@@ -105,6 +106,7 @@ private:
     CPPUNIT_TEST(testDisplayedOnLoad);
     CPPUNIT_TEST(testCallHistoryQueuedDuringFetch);
     CPPUNIT_TEST(testSwarmLoadedPermissions);
+    CPPUNIT_TEST(testSwarmLoadedBeforeNewMessages);
     CPPUNIT_TEST_SUITE_END();
 };
 
@@ -745,6 +747,42 @@ ConversationFetchSentTest::testSwarmLoadedPermissions()
     CPPUNIT_ASSERT(std::find(permissions.begin(), permissions.end(), "call") == permissions.end());
     CPPUNIT_ASSERT(permissions == libjami::getConversationPermissions(aliceId, convId));
     CPPUNIT_ASSERT(libjami::getConversationPermissions(aliceId, "unknown").empty());
+}
+
+void
+ConversationFetchSentTest::testSwarmLoadedBeforeNewMessages()
+{
+    std::cout << "\nRunning test: " << __func__ << std::endl;
+    connectSignals();
+
+    auto convId = libjami::startConversation(aliceId);
+    CPPUNIT_ASSERT(waitFor(30s, [&]() { return aliceData.conversationId == convId; }));
+
+    bool loading = false, loaded = false, received = false, receivedWhileLoading = false;
+    std::map<std::string, std::shared_ptr<libjami::CallbackWrapperBase>> handlers;
+    handlers.insert(libjami::exportable_callback<libjami::ConversationSignal::SwarmLoaded>(
+        [&](uint32_t, const std::string&, const std::string&, auto&&, auto&&) {
+            std::unique_lock lk {mtx};
+            loading = true;
+            cv.notify_all();
+            // Leave time for the message to overtake this signal.
+            receivedWhileLoading = cv.wait_for(lk, 3s, [&] { return received; });
+            loaded = true;
+            cv.notify_all();
+        }));
+    handlers.insert(libjami::exportable_callback<libjami::ConversationSignal::SwarmMessageReceived>(
+        [&](const std::string&, const std::string&, auto&&) {
+            std::lock_guard lk {mtx};
+            received = true;
+            cv.notify_all();
+        }));
+    libjami::registerSignalHandlers(handlers);
+
+    libjami::loadConversation(aliceId, convId, "", 0);
+    CPPUNIT_ASSERT(waitFor(30s, [&] { return loading; }));
+    libjami::sendMessage(aliceId, convId, "hello"s, "");
+    CPPUNIT_ASSERT(waitFor(30s, [&] { return loaded && received; }));
+    CPPUNIT_ASSERT(!receivedWhileLoading);
 }
 
 } // namespace test
