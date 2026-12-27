@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "dd7f9612_6ebee2f5",
+        "filename": "src/media/media_encoder.cpp",
+        "patchSetId": 22
+      },
+      "lineNbr": 1326,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-27T20:10:17Z",
+      "side": 1,
+      "message": "[warning] Line 1326: 🟡 If draining the old encoder returns an error, the code only logs it and still frees that context on the next line, discarding any packets it could not emit. Abort the swap on drain failure (free the replacement and preserve/recover the active encoder) so a failed drain does not silently turn a bitrate update into media loss.",
+      "revId": "12427928cc6a3fb428dbfa39820322dd209b5fab",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
