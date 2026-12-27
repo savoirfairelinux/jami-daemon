@@ -30,6 +30,10 @@
 #include "media_codec.h"
 #include "media_stream.h"
 
+#ifdef ENABLE_HWACCEL
+#include <atomic>
+#include <chrono>
+#endif
 #include <memory>
 #include <optional>
 #include <string>
@@ -141,6 +145,7 @@ private:
     void extractProfileLevelID(const std::string& parameters, AVCodecContext* ctx);
     int initVideoStream(AVBufferRef* framesCtx = {});
     int initStream(const SystemCodecInfo& systemCodecInfo, AVBufferRef* framesCtx = {});
+    int openCodec(AVCodecContext* encoderCtx);
     void openIOContext();
     void startIO();
     AVCodecContext* getCurrentVideoAVCtx();
@@ -153,7 +158,6 @@ private:
     void initMPEG4(AVCodecContext* encoderCtx, uint64_t br);
     void initH263(AVCodecContext* encoderCtx, uint64_t br);
     void initOpus(AVCodecContext* encoderCtx);
-    bool isDynBitrateSupported(AVCodecID codecid);
     bool isDynPacketLossSupported(AVCodecID codecid);
     void initAccel(AVCodecContext* encoderCtx, uint64_t br);
     std::pair<int, int> targetVideoSize(uint64_t br) const;
@@ -187,8 +191,12 @@ private:
     int scaledFrameBufferSize_ = 0;
 
 #ifdef ENABLE_HWACCEL
+    bool maybeReopenVideoCodec(int streamIdx);
     bool enableAccel_ {false};
     std::unique_ptr<video::HardwareAccel> accel_;
+    uint64_t appliedVideoBitrate_ {0};
+    std::atomic_bool pendingCodecReopen_ {false};
+    std::optional<std::chrono::steady_clock::time_point> lastCodecReopen_;
 #endif
 
 protected:
