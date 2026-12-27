@@ -34,6 +34,12 @@
 #endif
 #ifdef ENABLE_HWACCEL
 #include "media/video/accel.h"
+#include <chrono>
+#include <thread>
+
+extern "C" {
+#include <libavutil/intreadwrite.h>
+}
 #endif
 
 #include "../../test_runner.h"
@@ -58,6 +64,9 @@ private:
     void testVP8DynamicBitrate();
     void testVP8BitrateKeepsResolution();
     void testVideoToolboxLiveBitrate();
+#ifdef ENABLE_HWACCEL
+    void testNonDynamicHwBitrateKeepsStreamAndResolution();
+#endif
 #ifdef ENABLE_VIDEO
     void testVideoSenderRestartPreservesDimensions();
 #endif
@@ -74,6 +83,9 @@ private:
     CPPUNIT_TEST(testVP8DynamicBitrate);
     CPPUNIT_TEST(testVP8BitrateKeepsResolution);
     CPPUNIT_TEST(testVideoToolboxLiveBitrate);
+#ifdef ENABLE_HWACCEL
+    CPPUNIT_TEST(testNonDynamicHwBitrateKeepsStreamAndResolution);
+#endif
 #ifdef ENABLE_VIDEO
     CPPUNIT_TEST(testVideoSenderRestartPreservesDimensions);
 #endif
@@ -572,6 +584,108 @@ MediaEncoderTest::testVideoToolboxLiveBitrate()
     }
 #endif
 }
+
+#ifdef ENABLE_HWACCEL
+struct RtpPacketHeader
+{
+    uint16_t sequence;
+    uint32_t timestamp;
+    uint32_t ssrc;
+};
+
+static int
+collectRtpHeaders(void* opaque, io_writebuffer* buf, int bufSize)
+{
+    auto& headers = *static_cast<std::vector<RtpPacketHeader>*>(opaque);
+    if (bufSize >= 12 && (buf[0] >> 6) == 2 && (buf[1] < 192 || buf[1] > 223))
+        headers.push_back({AV_RB16(buf + 2), AV_RB32(buf + 4), AV_RB32(buf + 8)});
+    return bufSize;
+}
+
+void
+MediaEncoderTest::testNonDynamicHwBitrateKeepsStreamAndResolution()
+{
+    const constexpr int width = 1280;
+    const constexpr int height = 720;
+    const constexpr int initialBitrate = 2500;
+    const constexpr int jitterBitrate = 2400;
+    const constexpr int constrainedBitrate = 300;
+    const constexpr int recoveredBitrate = 1000;
+
+    auto compatibleAccel = video::HardwareAccel::getCompatibleAccel(AV_CODEC_ID_H264, width, height, CODEC_ENCODER);
+    auto accel = std::find_if(compatibleAccel.begin(), compatibleAccel.end(), [](const auto& candidate) {
+        return !candidate.dynBitrate() && avcodec_find_encoder_by_name(candidate.getCodecName().c_str());
+    });
+    if (accel == compatibleAccel.end())
+        return;
+
+    auto codecs = std::make_shared<SystemCodecContainer>();
+    codecs->init(false);
+    auto h264Codec = codecs->searchCodecByName("H264", MEDIA_VIDEO);
+    CPPUNIT_ASSERT(h264Codec);
+
+    std::vector<RtpPacketHeader> packets;
+    MediaIOHandle io(4096, true, nullptr, collectRtpHeaders, nullptr, &packets);
+    MediaEncoder encoder;
+    encoder.enableAccel(true);
+    encoder.openOutput("rtp://127.0.0.1:5004", "rtp");
+    encoder.setIOContext(io.getContext());
+    encoder.setOptions(MediaStream("v", AV_PIX_FMT_YUV420P, rational<int>(1, 30), width, height, initialBitrate, 30));
+    auto streamIdx = encoder.addStream(*h264Codec);
+    CPPUNIT_ASSERT(streamIdx >= 0);
+
+    auto sendFrame = [&](int frameIdx) {
+        auto frame = std::make_shared<VideoFrame>();
+        frame->reserve(AV_PIX_FMT_YUV420P, width, height);
+        libav_utils::fillWithBlack(frame->pointer());
+        CPPUNIT_ASSERT(encoder.encode(frame, frameIdx == 0, frameIdx) >= 0);
+    };
+    auto checkBitrate = [&](int bitrate) {
+        const auto stream = encoder.getStream("v", streamIdx);
+        const auto target = bitrate * (accel->getName() == "vaapi" ? 800 : 1000);
+        CPPUNIT_ASSERT_EQUAL(target, stream.bitrate);
+        CPPUNIT_ASSERT_EQUAL(width, stream.width);
+        CPPUNIT_ASSERT_EQUAL(height, stream.height);
+    };
+
+    sendFrame(0);
+    if (encoder.getStream("v", streamIdx).format != accel->getSoftwareFormat())
+        return;
+    checkBitrate(initialBitrate);
+
+    CPPUNIT_ASSERT_EQUAL(1, encoder.setBitrate(jitterBitrate));
+    sendFrame(1);
+    checkBitrate(initialBitrate);
+
+    CPPUNIT_ASSERT_EQUAL(1, encoder.setBitrate(constrainedBitrate));
+    sendFrame(2);
+    checkBitrate(constrainedBitrate);
+
+    CPPUNIT_ASSERT_EQUAL(1, encoder.setBitrate(recoveredBitrate));
+    sendFrame(3);
+    checkBitrate(constrainedBitrate);
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+    sendFrame(4);
+    checkBitrate(recoveredBitrate);
+    CPPUNIT_ASSERT_EQUAL(0, encoder.flush());
+
+    CPPUNIT_ASSERT(!packets.empty());
+    const auto ssrc = packets.front().ssrc;
+    auto sequence = packets.front().sequence;
+    auto timestamp = packets.front().timestamp;
+    unsigned frameCount = 1;
+    for (const auto& packet : packets) {
+        CPPUNIT_ASSERT_EQUAL(ssrc, packet.ssrc);
+        CPPUNIT_ASSERT_EQUAL(sequence++, packet.sequence);
+        if (packet.timestamp != timestamp) {
+            CPPUNIT_ASSERT_EQUAL(uint32_t(3000), packet.timestamp - timestamp);
+            timestamp = packet.timestamp;
+            ++frameCount;
+        }
+    }
+    CPPUNIT_ASSERT_EQUAL(5u, frameCount);
+}
+#endif
 
 #ifdef ENABLE_VIDEO
 void
