@@ -152,7 +152,8 @@ MediaEncoder::setOptions(const MediaStream& opts)
         }
         sourceVideoWidth_ = videoOpts_.width;
         sourceVideoHeight_ = videoOpts_.height;
-        applyVideoBitrateTarget(videoOpts_.bitrate);
+        sizingBitrate_ = videoOpts_.bitrate;
+        applyVideoBitrateTarget(sizingBitrate_);
     } else {
         audioOpts_ = opts;
     }
@@ -465,7 +466,7 @@ MediaEncoder::encode(const std::shared_ptr<VideoFrame>& input, bool is_keyframe,
     if (sourceVideoWidth_ != width || sourceVideoHeight_ != height) {
         sourceVideoWidth_ = width;
         sourceVideoHeight_ = height;
-        applyVideoBitrateTarget(videoOpts_.bitrate);
+        applyVideoBitrateTarget(sizingBitrate_ ? sizingBitrate_ : videoOpts_.bitrate);
         is_keyframe = true;
     }
 
@@ -949,10 +950,8 @@ MediaEncoder::setBitrate(uint64_t br)
     std::lock_guard lk(encMutex_);
     AVCodecContext* encoderCtx = getCurrentVideoAVCtx();
     if (not encoderCtx) {
-        if (videoOpts_.isValid()) {
+        if (videoOpts_.isValid())
             videoOpts_.bitrate = br;
-            applyVideoBitrateTarget(br);
-        }
         return videoOpts_.isValid() ? 1 : -1;
     }
 

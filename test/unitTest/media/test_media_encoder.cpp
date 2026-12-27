@@ -28,6 +28,10 @@
 #include "media/media_encoder.h"
 #include "media/media_io_handle.h"
 #include "media/system_codec_container.h"
+#ifdef ENABLE_VIDEO
+#include "media/socket_pair.h"
+#include "media/video/video_sender.h"
+#endif
 #ifdef ENABLE_HWACCEL
 #include "media/video/accel.h"
 #endif
@@ -54,6 +58,9 @@ private:
     void testVP8DynamicBitrate();
     void testVP8BitrateKeepsResolution();
     void testVideoToolboxLiveBitrate();
+#ifdef ENABLE_VIDEO
+    void testVideoSenderRestartPreservesDimensions();
+#endif
     void testVideoSizeSelection();
     void testSourceSizeChangesWithinEightPixels();
     void testHardwareEncodingResolution();
@@ -67,6 +74,9 @@ private:
     CPPUNIT_TEST(testVP8DynamicBitrate);
     CPPUNIT_TEST(testVP8BitrateKeepsResolution);
     CPPUNIT_TEST(testVideoToolboxLiveBitrate);
+#ifdef ENABLE_VIDEO
+    CPPUNIT_TEST(testVideoSenderRestartPreservesDimensions);
+#endif
     CPPUNIT_TEST(testVideoSizeSelection);
     CPPUNIT_TEST(testSourceSizeChangesWithinEightPixels);
     CPPUNIT_TEST(testHardwareEncodingResolution);
@@ -324,6 +334,22 @@ MediaEncoderTest::testH264BitrateKeepsResolution()
         CPPUNIT_ASSERT_EQUAL(height, encoder_->getHeight());
         encodeVideoFrame(*encoder_, videoIdx, width, height, 2);
         CPPUNIT_ASSERT(encoder_->flush() >= 0);
+
+        // Feedback before the first frame must not resize the stream.
+        size_t preStartBytes = 0;
+        MediaIOHandle preStartIo(4096, true, nullptr, countEncodedBytes, nullptr, &preStartBytes);
+        MediaEncoder preStartEncoder;
+        preStartEncoder.openOutput("rtp://127.0.0.1:5004", "rtp");
+        preStartEncoder.setIOContext(preStartIo.getContext());
+        preStartEncoder.setOptions(videoStream);
+        int preStartIdx = preStartEncoder.addStream(*h264Codec);
+        CPPUNIT_ASSERT(preStartIdx >= 0);
+        CPPUNIT_ASSERT_EQUAL(1, preStartEncoder.setBitrate(constrainedBitrate));
+        CPPUNIT_ASSERT_EQUAL(width, preStartEncoder.getWidth());
+        CPPUNIT_ASSERT_EQUAL(height, preStartEncoder.getHeight());
+        encodeVideoFrame(preStartEncoder, preStartIdx, width, height, 0);
+        CPPUNIT_ASSERT_EQUAL(constrainedBitrate * 1000, preStartEncoder.getStream("v", preStartIdx).bitrate);
+        CPPUNIT_ASSERT(preStartEncoder.flush() >= 0);
     } catch (const MediaEncoderException& e) {
         CPPUNIT_FAIL(e.what());
     }
@@ -546,6 +572,54 @@ MediaEncoderTest::testVideoToolboxLiveBitrate()
     }
 #endif
 }
+
+#ifdef ENABLE_VIDEO
+void
+MediaEncoderTest::testVideoSenderRestartPreservesDimensions()
+{
+    const constexpr int width = 1280;
+    const constexpr int height = 720;
+    const constexpr int seededBitrate = 2211;
+    const constexpr int adaptedBitrate = 300;
+    auto codecs = std::make_shared<SystemCodecContainer>();
+    codecs->init(false);
+    auto h264Codec = std::static_pointer_cast<SystemVideoCodecInfo>(codecs->searchCodecByName("H264", MEDIA_VIDEO));
+    CPPUNIT_ASSERT(h264Codec);
+
+    SocketPair socketPair(dhtnet::IpAddr("127.0.0.1:50130"), dhtnet::IpAddr("127.0.0.1:50131"), 0, 0, true);
+    MediaDescription args;
+    args.enabled = true;
+    args.codec = h264Codec;
+    args.payload_type = h264Codec->payloadType;
+
+    auto initialOpts
+        = MediaStream("video sender", AV_PIX_FMT_YUV420P, rational<int>(1, 30), width, height, seededBitrate, 30);
+    auto frame = std::make_shared<VideoFrame>();
+    frame->reserve(AV_PIX_FMT_YUV420P, width, height);
+    libav_utils::fillWithBlack(frame->pointer());
+
+    auto sender
+        = std::make_unique<video::VideoSender>("rtp://127.0.0.1:50130", initialOpts, args, socketPair, 1, 1200, false);
+    CPPUNIT_ASSERT_EQUAL(width, sender->getWidth());
+    CPPUNIT_ASSERT_EQUAL(height, sender->getHeight());
+    sender->update(nullptr, frame);
+    const auto nextSeq = sender->getLastSeqValue();
+
+    sender.reset();
+    sender = std::make_unique<video::VideoSender>("rtp://127.0.0.1:50130",
+                                                  initialOpts,
+                                                  args,
+                                                  socketPair,
+                                                  nextSeq,
+                                                  1200,
+                                                  false);
+    CPPUNIT_ASSERT_EQUAL(1, sender->setBitrate(adaptedBitrate));
+    CPPUNIT_ASSERT_EQUAL(width, sender->getWidth());
+    CPPUNIT_ASSERT_EQUAL(height, sender->getHeight());
+    sender->update(nullptr, frame);
+    CPPUNIT_ASSERT_EQUAL(adaptedBitrate * 1000, sender->getStream("v").bitrate);
+}
+#endif
 
 void
 MediaEncoderTest::testVideoSizeSelection()
