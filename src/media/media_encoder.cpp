@@ -60,6 +60,10 @@ constexpr int64_t NVENC_CQ {23};
 // Same as x264's default keyint
 constexpr int VIDEOTOOLBOX_GOP_SIZE {250};
 constexpr double VIDEO_CONFERENCE_TARGET_BPP {0.06};
+#ifdef ENABLE_HWACCEL
+constexpr double NON_DYN_BITRATE_HYSTERESIS {0.10};
+constexpr auto MIN_CODEC_REOPEN_INTERVAL {std::chrono::seconds(1)};
+#endif
 constexpr int VIDEO_DIMENSION_ALIGNMENT {2};
 constexpr int VIDEO_MIN_WIDTH {160};
 constexpr int VIDEO_MIN_HEIGHT {90};
@@ -93,6 +97,14 @@ static int
 alignVideoDimension(int value)
 {
     return std::max(VIDEO_DIMENSION_ALIGNMENT, (value / VIDEO_DIMENSION_ALIGNMENT) * VIDEO_DIMENSION_ALIGNMENT);
+}
+
+static uint64_t
+clampVideoBitrate(uint64_t br)
+{
+    if (br == 0)
+        return 0;
+    return std::clamp<uint64_t>(br, SystemCodecInfo::DEFAULT_MIN_BITRATE, SystemCodecInfo::DEFAULT_MAX_BITRATE);
 }
 
 static int
@@ -339,18 +351,18 @@ MediaEncoder::initStream(const SystemCodecInfo& systemCodecInfo, AVBufferRef* fr
             }
             auto ret = accel_->initAPI(linkableHW, framesCtx);
             if (ret < 0) {
+                avcodec_free_context(&encoderCtx);
                 accel_.reset();
-                encoderCtx = nullptr;
                 continue;
             }
             accel_->setDetails(encoderCtx);
-            if (avcodec_open2(encoderCtx, outputCodec_, &options_) < 0) {
+            if (const auto ret = openCodec(encoderCtx); ret < 0) {
                 // Failed to open codec
-                JAMI_WARNING("Fail to open hardware encoder {} with {} ",
+                JAMI_WARNING("Fail to open hardware encoder {} with {}: {}",
                              avcodec_get_name(static_cast<AVCodecID>(systemCodecInfo.avcodecId)),
-                             it.getName());
+                             it.getName(),
+                             libav_utils::getError(ret));
                 avcodec_free_context(&encoderCtx);
-                encoderCtx = nullptr;
                 accel_ = nullptr;
                 continue;
             } else {
@@ -369,11 +381,23 @@ MediaEncoder::initStream(const SystemCodecInfo& systemCodecInfo, AVBufferRef* fr
         JAMI_WARNING("Not using hardware encoding for {}",
                      avcodec_get_name(static_cast<AVCodecID>(systemCodecInfo.avcodecId)));
         encoderCtx = initCodec(mediaType, systemCodecInfo, videoOpts_.bitrate);
+        if (!encoderCtx)
+            throw MediaEncoderException("Unable to allocate encoder context");
         readConfig(encoderCtx);
+        if (const auto ret = openCodec(encoderCtx); ret < 0) {
+            avcodec_free_context(&encoderCtx);
+            throw MediaEncoderException("Unable to open encoder: " + libav_utils::getError(ret));
+        }
         encoders_.emplace_back(encoderCtx);
-        if (avcodec_open2(encoderCtx, outputCodec_, &options_) < 0)
-            throw MediaEncoderException("Unable to open encoder");
     }
+
+#ifdef ENABLE_HWACCEL
+    if (mediaType == AVMEDIA_TYPE_VIDEO) {
+        appliedVideoBitrate_ = clampVideoBitrate(videoOpts_.bitrate);
+        pendingCodecReopen_.store(false, std::memory_order_relaxed);
+        lastCodecReopen_.reset();
+    }
+#endif
 
     avcodec_parameters_from_context(stream->codecpar, encoderCtx);
 
@@ -407,6 +431,17 @@ MediaEncoder::initStream(const SystemCodecInfo& systemCodecInfo, AVBufferRef* fr
 #endif // ENABLE_VIDEO
 
     return stream->index;
+}
+
+int
+MediaEncoder::openCodec(AVCodecContext* encoderCtx)
+{
+    AVDictionary* options = nullptr;
+    auto ret = av_dict_copy(&options, options_, 0);
+    if (ret >= 0)
+        ret = avcodec_open2(encoderCtx, encoderCtx->codec, &options);
+    av_dict_free(&options);
+    return ret;
 }
 
 void
@@ -550,6 +585,14 @@ MediaEncoder::encode(AVFrame* frame, int streamIdx)
     if (!encoderCtx)
         return -1;
 
+#ifdef ENABLE_HWACCEL
+    if (frame && encoderCtx->codec_type == AVMEDIA_TYPE_VIDEO && maybeReopenVideoCodec(streamIdx)) {
+        encoderCtx = encoders_[streamIdx];
+        frame->pict_type = AV_PICTURE_TYPE_I;
+        frame->flags |= AV_FRAME_FLAG_KEY;
+    }
+#endif
+
     auto ret = avcodec_send_frame(encoderCtx, frame);
     if (ret < 0) {
         JAMI_ERROR("Failed to submit frame to encoder: {}", libav_utils::getError(ret));
@@ -652,6 +695,8 @@ AVCodecContext*
 MediaEncoder::prepareEncoderContext(const AVCodec* outputCodec, bool is_video)
 {
     AVCodecContext* encoderCtx = avcodec_alloc_context3(outputCodec);
+    if (!encoderCtx)
+        return nullptr;
 
     const auto* encoderName = outputCodec->name; // guaranteed to be non null if AVCodec is not null
 
@@ -902,15 +947,13 @@ MediaEncoder::initCodec(AVMediaType mediaType, const SystemCodecInfo& systemCode
     }
 
     AVCodecContext* encoderCtx = prepareEncoderContext(outputCodec_, mediaType == AVMEDIA_TYPE_VIDEO);
+    if (!encoderCtx)
+        return nullptr;
 
-    // Only clamp video bitrate
-    if (mediaType == AVMEDIA_TYPE_VIDEO && br > 0) {
-        if (br < SystemCodecInfo::DEFAULT_MIN_BITRATE) {
-            JAMI_WARNING("Requested bitrate {:d} too low, setting to {:d}", br, SystemCodecInfo::DEFAULT_MIN_BITRATE);
-            br = SystemCodecInfo::DEFAULT_MIN_BITRATE;
-        } else if (br > SystemCodecInfo::DEFAULT_MAX_BITRATE) {
-            JAMI_WARNING("Requested bitrate {:d} too high, setting to {:d}", br, SystemCodecInfo::DEFAULT_MAX_BITRATE);
-            br = SystemCodecInfo::DEFAULT_MAX_BITRATE;
+    if (mediaType == AVMEDIA_TYPE_VIDEO) {
+        if (const auto clamped = clampVideoBitrate(br); clamped != br) {
+            JAMI_WARNING("Requested bitrate {:d} outside bounds, setting to {:d}", br, clamped);
+            br = clamped;
         }
     }
 
@@ -950,28 +993,25 @@ int
 MediaEncoder::setBitrate(uint64_t br)
 {
     std::lock_guard lk(encMutex_);
-    AVCodecContext* encoderCtx = getCurrentVideoAVCtx();
-    if (not encoderCtx) {
-        if (videoOpts_.isValid())
-            videoOpts_.bitrate = br;
-        return videoOpts_.isValid() ? 1 : -1;
-    }
-
-    AVCodecID codecId = encoderCtx->codec_id;
-
-    if (not isDynBitrateSupported(codecId))
-        return 0; // Restart needed
-
     if (videoOpts_.isValid())
         videoOpts_.bitrate = br;
 
+    AVCodecContext* encoderCtx = getCurrentVideoAVCtx();
     if (not encoderCtx)
+        return videoOpts_.isValid() ? 1 : -1;
+
+#ifdef ENABLE_HWACCEL
+    if (accel_ && !accel_->dynBitrate()) {
+        pendingCodecReopen_.store(true, std::memory_order_release);
         return 1;
+    }
+#endif
 
     // Keep active RTP dimensions stable when congestion feedback changes the bitrate;
     // resetting the encoder here can leave remote decoders with stale codec parameters.
     // No need to restart encoder for h264, h263 and MPEG4
     // Change parameters on the fly
+    const auto codecId = encoderCtx->codec_id;
     if (codecId == AV_CODEC_ID_H264)
         initH264(encoderCtx, br);
     if (codecId == AV_CODEC_ID_HEVC)
@@ -1242,16 +1282,60 @@ MediaEncoder::stopEncoder()
     }
 }
 
-bool
-MediaEncoder::isDynBitrateSupported(AVCodecID codecid)
-{
 #ifdef ENABLE_HWACCEL
-    if (accel_) {
-        return accel_->dynBitrate();
+bool
+MediaEncoder::maybeReopenVideoCodec(int streamIdx)
+{
+    if (!pendingCodecReopen_.load(std::memory_order_acquire))
+        return false;
+
+    std::lock_guard lk(encMutex_);
+    if (!pendingCodecReopen_.load(std::memory_order_relaxed))
+        return false;
+
+    const auto target = clampVideoBitrate(videoOpts_.bitrate);
+    const auto current = appliedVideoBitrate_;
+    const auto difference = target > current ? target - current : current - target;
+    if (target == current
+        || (target != SystemCodecInfo::DEFAULT_MIN_BITRATE && target != SystemCodecInfo::DEFAULT_MAX_BITRATE
+            && difference < current * NON_DYN_BITRATE_HYSTERESIS)) {
+        pendingCodecReopen_.store(false, std::memory_order_relaxed);
+        return false;
     }
-#endif
+
+    const auto now = std::chrono::steady_clock::now();
+    if (lastCodecReopen_ && now - *lastCodecReopen_ < MIN_CODEC_REOPEN_INTERVAL)
+        return false;
+
+    pendingCodecReopen_.store(false, std::memory_order_relaxed);
+    lastCodecReopen_ = now;
+    if (!accel_ || !videoCodecInfo_) {
+        JAMI_ERROR("Cannot reopen video encoder without an active hardware encoder");
+        return false;
+    }
+
+    // Keep the hardware frame pool and the muxer; only the codec context changes.
+    auto* replacement = initCodec(AVMEDIA_TYPE_VIDEO, *videoCodecInfo_, target);
+    if (!replacement) {
+        JAMI_ERROR("Unable to allocate replacement video encoder");
+        return false;
+    }
+    replacement->opaque = accel_.get();
+    accel_->setDetails(replacement);
+    if (const auto ret = openCodec(replacement); ret < 0) {
+        JAMI_ERROR("Unable to reopen video encoder: {}", libav_utils::getError(ret));
+        avcodec_free_context(&replacement);
+        return false;
+    }
+
+    if (encode(nullptr, streamIdx) < 0)
+        JAMI_ERROR("Unable to drain previous video encoder before switching bitrate");
+    avcodec_free_context(&encoders_[streamIdx]);
+    encoders_[streamIdx] = replacement;
+    appliedVideoBitrate_ = target;
     return true;
 }
+#endif
 
 bool
 MediaEncoder::isDynPacketLossSupported(AVCodecID codecid)
