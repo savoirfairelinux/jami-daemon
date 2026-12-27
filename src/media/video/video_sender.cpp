@@ -49,6 +49,8 @@ VideoSender::VideoSender(const std::string& dest,
 #endif
     videoEncoder_->addStream(*args.codec);
     videoEncoder_->setInitSeqVal(seqVal);
+    if (const auto localSsrc = socketPair.getLocalSsrc())
+        videoEncoder_->setInitSsrc(*localSsrc);
     videoEncoder_->setIOContext(muxContext_->getContext());
 }
 

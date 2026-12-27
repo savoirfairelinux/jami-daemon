@@ -210,6 +210,19 @@ MediaEncoder::setInitSeqVal(uint16_t seqVal)
         av_opt_set_int(outputCtx_, "seq", seqVal, AV_OPT_SEARCH_CHILDREN);
 }
 
+void
+MediaEncoder::setInitSsrc(uint32_t ssrc)
+{
+    if (ssrc == 0)
+        return;
+
+    // Older FFmpeg versions expose the same 32 bits as a signed option.
+    const auto* option = av_opt_find(outputCtx_, "ssrc", nullptr, 0, AV_OPT_SEARCH_CHILDREN);
+    const int64_t value = option && option->type == AV_OPT_TYPE_INT ? int64_t(int32_t(ssrc)) : int64_t(ssrc);
+    if (const auto ret = av_opt_set_int(outputCtx_, "ssrc", value, AV_OPT_SEARCH_CHILDREN); ret < 0)
+        JAMI_ERROR("Unable to set RTP SSRC: {}", libav_utils::getError(ret));
+}
+
 uint16_t
 MediaEncoder::getLastSeqValue()
 {
