@@ -91,9 +91,8 @@ public:
 
     /**
      * Signal that video packets are pre-encoded by an external encoder
-     * (hardware encoders on mobile). The internal encoder then must not
-     * re-target the output resolution on bitrate changes, as it does not
-     * control the source and resetting the stream breaks remote decoders.
+     * (hardware encoders on mobile), so output dimensions must not be
+     * re-targeted from source sizing.
      */
     void setPassthrough(bool passthrough) { passthrough_ = passthrough; }
     void setAdaptiveResolution(bool adaptive) { adaptiveResolution_ = adaptive; }
@@ -200,6 +199,7 @@ protected:
     std::optional<SystemCodecInfo> videoCodecInfo_ {};
     int sourceVideoWidth_ {0};
     int sourceVideoHeight_ {0};
+    uint64_t sizingBitrate_ {0};
 };
 
 } // namespace jami
