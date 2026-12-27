@@ -720,14 +720,15 @@ VideoRtpSession::stop()
 
     if (conferenceOwner_)
         exitConferenceLocked(previousOwner);
-    stopSender(true);
-    stopReceiver(true);
-    receiveThread_.reset();
 
     if (socketPair_)
         socketPair_->interrupt();
 
     rtcpCheckerThread_.join();
+
+    stopSender(true);
+    stopReceiver(true);
+    receiveThread_.reset();
 
     // reset default video quality if exist
     if (videoBitrateInfo_.videoQualityCurrent != SystemCodecInfo::DEFAULT_NO_QUALITY)
@@ -1261,8 +1262,12 @@ VideoRtpSession::setNewBitrate(unsigned int newBR)
             auto ret = sender_->setBitrate(newBR);
             if (ret == -1)
                 JAMI_ERROR("Fail to access the encoder");
-            else if (ret == 0)
-                restartSender();
+            else if (ret == 0) {
+                asio::post(*Manager::instance().ioContext(), [w = weak_from_this()] {
+                    if (auto shared = w.lock())
+                        shared->restartSender();
+                });
+            }
         } else {
             JAMI_ERROR("Fail to access the sender");
         }
