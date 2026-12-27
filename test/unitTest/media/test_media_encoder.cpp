@@ -68,7 +68,7 @@ private:
     void testNonDynamicHwBitrateKeepsStreamAndResolution();
 #endif
 #ifdef ENABLE_VIDEO
-    void testVideoSenderRestartPreservesDimensions();
+    void testVideoSenderRestartPreservesSsrcAndDimensions();
 #endif
     void testVideoSizeSelection();
     void testSourceSizeChangesWithinEightPixels();
@@ -87,7 +87,7 @@ private:
     CPPUNIT_TEST(testNonDynamicHwBitrateKeepsStreamAndResolution);
 #endif
 #ifdef ENABLE_VIDEO
-    CPPUNIT_TEST(testVideoSenderRestartPreservesDimensions);
+    CPPUNIT_TEST(testVideoSenderRestartPreservesSsrcAndDimensions);
 #endif
     CPPUNIT_TEST(testVideoSizeSelection);
     CPPUNIT_TEST(testSourceSizeChangesWithinEightPixels);
@@ -689,7 +689,7 @@ MediaEncoderTest::testNonDynamicHwBitrateKeepsStreamAndResolution()
 
 #ifdef ENABLE_VIDEO
 void
-MediaEncoderTest::testVideoSenderRestartPreservesDimensions()
+MediaEncoderTest::testVideoSenderRestartPreservesSsrcAndDimensions()
 {
     const constexpr int width = 1280;
     const constexpr int height = 720;
@@ -717,6 +717,8 @@ MediaEncoderTest::testVideoSenderRestartPreservesDimensions()
     CPPUNIT_ASSERT_EQUAL(width, sender->getWidth());
     CPPUNIT_ASSERT_EQUAL(height, sender->getHeight());
     sender->update(nullptr, frame);
+    const auto initialSsrc = socketPair.getLocalSsrc();
+    CPPUNIT_ASSERT(initialSsrc.has_value());
     const auto nextSeq = sender->getLastSeqValue();
 
     sender.reset();
@@ -731,6 +733,8 @@ MediaEncoderTest::testVideoSenderRestartPreservesDimensions()
     CPPUNIT_ASSERT_EQUAL(width, sender->getWidth());
     CPPUNIT_ASSERT_EQUAL(height, sender->getHeight());
     sender->update(nullptr, frame);
+    CPPUNIT_ASSERT(sender->getLastSeqValue() != nextSeq);
+    CPPUNIT_ASSERT_EQUAL(*initialSsrc, socketPair.getLocalSsrc().value_or(0));
     CPPUNIT_ASSERT_EQUAL(adaptedBitrate * 1000, sender->getStream("v").bitrate);
 }
 #endif
