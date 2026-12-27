@@ -42,6 +42,8 @@ struct TransportCcControllerConfig
     double increaseUtilizationThreshold {0.85};
     double delayTrendSmoothingFactor {0.50};
     double lossSmoothingFactor {0.50};
+    // Number of packets after which lossSmoothingFactor applies in full.
+    size_t lossSmoothingPacketCount {20};
     int64_t delayTrendThresholdUs {15'000};
     unsigned delayOveruseCountThreshold {2};
     int64_t delayTrendGroupLengthUs {5'000};
