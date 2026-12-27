@@ -220,6 +220,7 @@ VideoRtpSession::seedVideoBitrate(unsigned pixels)
     seededPixels_ = pixels;
     seededCodecId_ = codecVideo->id;
     applyConferenceBitrateLimit();
+    seededVideoBitrate_ = videoBitrateInfo_.videoBitrateCurrent;
     JAMI_LOG("[{}] Initial video bitrate: {} Kbps for {} pixels",
              fmt::ptr(this),
              videoBitrateInfo_.videoBitrateCurrent,
@@ -237,6 +238,7 @@ VideoRtpSession::updateMedia(const MediaDescription& send, const MediaDescriptio
         bitrateSeeded_ = false;
         seededPixels_ = 0;
         seededCodecId_ = 0;
+        seededVideoBitrate_ = 0;
         uncappedVideoBitrateMax_ = 0;
         setupVideoBitrateInfo();
     }
@@ -393,6 +395,8 @@ VideoRtpSession::startSender()
         try {
             sender_.reset();
             socketPair_->stopSendOp(false);
+            const auto initialSizingBitrate = (bitrateSeeded_ && seededVideoBitrate_) ? seededVideoBitrate_
+                                                                                      : send_.bitrate;
             MediaStream ms = !videoMixer_
                                  ? MediaStream("video sender",
                                                AV_PIX_FMT_YUV420P,
@@ -402,7 +406,7 @@ VideoRtpSession::startSender()
                                                localVideoParams_.height == 0
                                                    ? 720
                                                    : static_cast<int>(localVideoParams_.height),
-                                               static_cast<int>(send_.bitrate),
+                                               static_cast<int>(initialSizingBitrate),
                                                static_cast<rational<int>>(localVideoParams_.framerate))
                                  : videoMixer_->getStream("Video Sender");
             if (videoMixer_) {
@@ -415,11 +419,16 @@ VideoRtpSession::startSender()
                 const auto pixels = static_cast<unsigned>(ms.width) * static_cast<unsigned>(ms.height);
                 seedVideoBitrate(pixels);
                 send_.bitrate = videoBitrateInfo_.videoBitrateCurrent;
-                ms.bitrate = static_cast<int>(send_.bitrate);
+                socketPair_->setRtpPacingBitrate(uint64_t(send_.bitrate * PACING_RATE_MULTIPLIER) * BITS_PER_KILOBIT);
+                const auto mixerSizingBitrate = (bitrateSeeded_ && seededVideoBitrate_) ? seededVideoBitrate_
+                                                                                        : send_.bitrate;
+                ms.bitrate = static_cast<int>(mixerSizingBitrate);
             }
             socketPair_->setRtpPacingBitrate(uint64_t(send_.bitrate * PACING_RATE_MULTIPLIER) * BITS_PER_KILOBIT);
             sender_.reset(
                 new VideoSender(getRemoteRtpUri(), ms, send_, *socketPair_, initSeqVal_ + 1, mtu_, allowHwAccel));
+            if (send_.bitrate != static_cast<unsigned>(ms.bitrate))
+                sender_->setBitrate(send_.bitrate);
             if (changeOrientationCallback_)
                 sender_->setChangeOrientationCallback(changeOrientationCallback_);
             if (socketPair_) {
@@ -740,6 +749,7 @@ VideoRtpSession::stop()
     bitrateSeeded_ = false;
     seededPixels_ = 0;
     seededCodecId_ = 0;
+    seededVideoBitrate_ = 0;
     uncappedVideoBitrateMax_ = 0;
 
     socketPair_.reset();
@@ -901,6 +911,7 @@ VideoRtpSession::enterConferenceLocked(Conference& conference, std::shared_ptr<C
     bitrateSeeded_ = false;
     seededPixels_ = 0;
     seededCodecId_ = 0;
+    seededVideoBitrate_ = 0;
     uncappedVideoBitrateMax_ = 0;
     JAMI_DEBUG("[conf:{}] Entering conference", conference.getConfId());
 
@@ -950,6 +961,7 @@ VideoRtpSession::exitConferenceLocked(std::shared_ptr<Conference>& previousOwner
     bitrateSeeded_ = false;
     seededPixels_ = 0;
     seededCodecId_ = 0;
+    seededVideoBitrate_ = 0;
     uncappedVideoBitrateMax_ = 0;
 }
 
