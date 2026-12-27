@@ -34,6 +34,7 @@ extern "C" {
 }
 
 #include <algorithm>
+#include <cerrno>
 #include <fstream>
 #include <iostream>
 #include <json/json.h>
@@ -539,39 +540,33 @@ MediaEncoder::encode(AVFrame* frame, int streamIdx)
             return 0;
         }
     }
-    int ret = 0;
     if (static_cast<size_t>(streamIdx) >= encoders_.size())
         return -1;
     AVCodecContext* encoderCtx = encoders_[streamIdx];
-    AVPacket pkt;
-    av_init_packet(&pkt);
-    pkt.data = nullptr; // packet data will be allocated by the encoder
-    pkt.size = 0;
 
     if (!encoderCtx)
         return -1;
 
-    ret = avcodec_send_frame(encoderCtx, frame);
-    if (ret < 0)
-        return -1;
+    auto ret = avcodec_send_frame(encoderCtx, frame);
+    if (ret < 0) {
+        JAMI_ERROR("Failed to submit frame to encoder: {}", libav_utils::getError(ret));
+        return ret;
+    }
 
-    while (ret >= 0) {
+    AVPacket pkt {};
+    while (true) {
         ret = avcodec_receive_packet(encoderCtx, &pkt);
-        if (ret == AVERROR(EAGAIN))
-            break;
-        if (ret < 0 && ret != AVERROR_EOF) { // we still want to write our frame on EOF
+        if (ret == AVERROR(EAGAIN) || ret == AVERROR_EOF)
+            return 0;
+        if (ret < 0) {
             JAMI_ERROR("Failed to encode frame: {}", libav_utils::getError(ret));
             return ret;
         }
-
-        if (pkt.size) {
-            if (send(pkt, streamIdx))
-                break;
-        }
+        const bool written = !pkt.size || send(pkt, streamIdx);
+        av_packet_unref(&pkt);
+        if (!written)
+            return AVERROR(EIO);
     }
-
-    av_packet_unref(&pkt);
-    return 0;
 }
 
 bool

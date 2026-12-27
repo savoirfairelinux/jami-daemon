@@ -639,7 +639,8 @@ MediaEncoderTest::testHardwareEncodingResolution()
         CPPUNIT_ASSERT(encoder_->addStream(*h264Codec) >= 0);
         encoder_->setIOContext(nullptr);
 
-        for (int i = 0; i < 10; ++i) {
+        constexpr int frameCount = 10;
+        for (int i = 0; i < frameCount; ++i) {
             auto input = std::make_shared<VideoFrame>();
             input->reserve(AV_PIX_FMT_YUV422P, size.width, size.height);
             auto* avf = input->pointer();
@@ -653,6 +654,26 @@ MediaEncoderTest::testHardwareEncodingResolution()
         CPPUNIT_ASSERT(encoder_->flush() >= 0);
         encoder_.reset();
 
+        DeviceParams params;
+        params.input = fileName;
+        {
+            int packetCount = 0;
+            MediaDemuxer demuxer;
+            CPPUNIT_ASSERT(demuxer.openInput(params) >= 0);
+            demuxer.findStreamInfo(true);
+            const auto videoStreamIdx = demuxer.selectStream(AVMEDIA_TYPE_VIDEO);
+            CPPUNIT_ASSERT(videoStreamIdx >= 0);
+            demuxer.setStreamCallback(videoStreamIdx, [&](AVPacket&) {
+                ++packetCount;
+                return DecodeStatus::Success;
+            });
+            auto status = demuxer.decode();
+            while (status == MediaDemuxer::Status::Success)
+                status = demuxer.decode();
+            CPPUNIT_ASSERT(status == MediaDemuxer::Status::EndOfFile);
+            CPPUNIT_ASSERT_EQUAL_MESSAGE(fileName, frameCount, packetCount);
+        }
+
         std::shared_ptr<VideoFrame> decodedFrame;
         MediaDecoder decoder([&](const std::shared_ptr<MediaFrame>& frame) {
             decodedFrame = std::dynamic_pointer_cast<VideoFrame>(frame);
@@ -660,8 +681,6 @@ MediaEncoderTest::testHardwareEncodingResolution()
 #ifdef ENABLE_HWACCEL
         decoder.enableAccel(false);
 #endif
-        DeviceParams params;
-        params.input = fileName;
         CPPUNIT_ASSERT(decoder.openInput(params) >= 0);
         CPPUNIT_ASSERT(decoder.setupVideo() >= 0);
         while (!decodedFrame) {
