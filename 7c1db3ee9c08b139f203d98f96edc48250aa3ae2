@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "bd1d1548_6626b0e6",
+        "filename": "src/jamidht/conversation.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 2713,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-27T21:56:44Z",
+      "side": 1,
+      "message": "[error] Line 2713: 🔴 This invokes `cb` (which synchronously emits `SwarmLoaded` to external handlers) while holding `historyEventMtx_`. A handler can call a write-locked conversation API while a concurrent pull holds `writeMtx_` and waits for this mutex in `announce()`, creating a `writeMtx_` ↔ `historyEventMtx_` deadlock; making the event mutex recursive does not resolve a cross-thread cycle. Preserve signal ordering without running external callbacks under this lock (for example, serialize queued signal dispatch), or otherwise remove the inverse lock acquisition.",
+      "revId": "7c1db3ee9c08b139f203d98f96edc48250aa3ae2",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
