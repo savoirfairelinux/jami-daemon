@@ -51,6 +51,8 @@ public:
     ~VideoReceiveThread();
 
     void startLoop();
+    // Request exit without joining; call before unblocking socket reads.
+    void requestStop() { loop_.stop(); }
     void stopLoop();
     void decodeFrame();
     void addIOContext(SocketPair& socketPair);

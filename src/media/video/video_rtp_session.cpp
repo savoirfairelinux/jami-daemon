@@ -579,17 +579,7 @@ VideoRtpSession::stopReceiver(bool forceStopSocket)
             videoMixer_->setActiveStream(audioId);
     }
 
-    // We need to disable the read operation, otherwise the
-    // receiver thread will block since the peer stopped sending
-    // RTP packets.
-    bool const isSendingVideo = send_.enabled && !send_.hold;
-    if (socketPair_) {
-        if (forceStopSocket || !isSendingVideo) {
-            socketPair_->setReadBlockingMode(false);
-            socketPair_->stopSendOp();
-        }
-    }
-
+    // getInfo() needs the decoder, which is destroyed when the receiver's loop exits.
     if (recorder_) {
         auto ms = receiveThread_->getInfo();
         if (auto* ob = recorder_->getStream(ms.name)) {
@@ -598,8 +588,18 @@ VideoRtpSession::stopReceiver(bool forceStopSocket)
         }
     }
 
-    if (forceStopSocket || !isSendingVideo)
+    bool const isSendingVideo = send_.enabled && !send_.hold;
+    if (forceStopSocket || !isSendingVideo) {
+        receiveThread_->requestStop();
+        // We need to disable the read operation, otherwise the
+        // receiver thread will block since the peer stopped sending
+        // RTP packets.
+        if (socketPair_) {
+            socketPair_->setReadBlockingMode(false);
+            socketPair_->stopSendOp();
+        }
         receiveThread_->stopLoop();
+    }
     receiveThread_->stopSink();
 }
 
@@ -720,14 +720,17 @@ VideoRtpSession::stop()
 
     if (conferenceOwner_)
         exitConferenceLocked(previousOwner);
-    stopSender(true);
+
+    // Interrupted reads fail immediately, so the receiver must exit first or it would spin on errors.
     stopReceiver(true);
-    receiveThread_.reset();
 
     if (socketPair_)
         socketPair_->interrupt();
 
     rtcpCheckerThread_.join();
+
+    stopSender(true);
+    receiveThread_.reset();
 
     // reset default video quality if exist
     if (videoBitrateInfo_.videoQualityCurrent != SystemCodecInfo::DEFAULT_NO_QUALITY)
@@ -1261,8 +1264,12 @@ VideoRtpSession::setNewBitrate(unsigned int newBR)
             auto ret = sender_->setBitrate(newBR);
             if (ret == -1)
                 JAMI_ERROR("Fail to access the encoder");
-            else if (ret == 0)
-                restartSender();
+            else if (ret == 0) {
+                asio::post(*Manager::instance().ioContext(), [w = weak_from_this()] {
+                    if (auto shared = w.lock())
+                        shared->restartSender();
+                });
+            }
         } else {
             JAMI_ERROR("Fail to access the sender");
         }
