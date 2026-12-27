@@ -120,6 +120,7 @@ public:
     int getHeight() const { return videoOpts_.height; };
 
     void setInitSeqVal(uint16_t seqVal);
+    void setInitSsrc(uint32_t ssrc);
     uint16_t getLastSeqValue();
 
     int setBitrate(uint64_t br);
