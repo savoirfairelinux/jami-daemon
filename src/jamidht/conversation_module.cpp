@@ -1033,10 +1033,17 @@ ConversationModule::Impl::handlePendingConversation(const std::string& conversat
                     sthis->setConversationMembers(conversationId, members);
             });
         });
-        conversation->onMessageStatusChanged([this, conversationId](const auto& status) {
+        conversation->onMessageStatusChanged([w = weak_from_this(), conversationId](const auto& status) {
+            auto sthis = w.lock();
+            if (!sthis)
+                return;
+            // needsSyncingCb_ uses a raw account pointer: keep the account alive
+            auto acc = sthis->account_.lock();
+            if (!acc)
+                return;
             auto msg = std::make_shared<SyncMsg>();
             msg->ms = {{conversationId, status}};
-            needsSyncingCb_(std::move(msg));
+            sthis->needsSyncingCb_(std::move(msg));
         });
         conversation->onNeedSocket(onNeedSwarmSocket_);
         if (!conversation->isMember(username_, true)) {
@@ -1676,7 +1683,7 @@ ConversationModule::Impl::createCommit(
         if (conv->conversation)
             conv->conversation->createCommit(std::move(message),
                                              std::move(onCommit),
-                                             [this,
+                                             [w = weak_from_this(),
                                               conversationId,
                                               announce,
                                               cb = std::move(cb)](bool ok, const std::string& commitId) {
@@ -1684,8 +1691,11 @@ ConversationModule::Impl::createCommit(
                                                      cb(ok, commitId);
                                                  if (!announce)
                                                      return;
+                                                 auto sthis = w.lock();
+                                                 if (!sthis)
+                                                     return;
                                                  if (ok)
-                                                     sendMessageNotification(conversationId, true, commitId);
+                                                     sthis->sendMessageNotification(conversationId, true, commitId);
                                                  else
                                                      JAMI_ERROR("Failed to send message to conversation {}",
                                                                 conversationId);
@@ -2193,10 +2203,17 @@ ConversationModule::loadConversations()
                 try {
                     auto sconv = std::make_shared<SyncedConversation>(repository);
                     auto conv = std::make_shared<Conversation>(acc, repository);
-                    conv->onMessageStatusChanged([this, repository](const auto& status) {
+                    conv->onMessageStatusChanged([w = pimpl_->weak_from_this(), repository](const auto& status) {
+                        auto sthis = w.lock();
+                        if (!sthis)
+                            return;
+                        // needsSyncingCb_ uses a raw account pointer: keep the account alive
+                        auto account = sthis->account_.lock();
+                        if (!account)
+                            return;
                         auto msg = std::make_shared<SyncMsg>();
                         msg->ms = {{repository, status}};
-                        pimpl_->needsSyncingCb_(std::move(msg));
+                        sthis->needsSyncingCb_(std::move(msg));
                     });
                     conv->onMembersChanged([w = pimpl_->weak_from_this(), repository](const auto& members) {
                         // Delay in another thread to avoid deadlocks
@@ -2718,10 +2735,17 @@ ConversationModule::startConversation(ConversationMode mode,
         if (mode == ConversationMode::FEED && !feedProfile.empty())
             conversation->updateInfos(feedProfile);
         auto conversationId = conversation->id();
-        conversation->onMessageStatusChanged([this, conversationId](const auto& status) {
+        conversation->onMessageStatusChanged([w = pimpl_->weak_from_this(), conversationId](const auto& status) {
+            auto sthis = w.lock();
+            if (!sthis)
+                return;
+            // needsSyncingCb_ uses a raw account pointer: keep the account alive
+            auto acc = sthis->account_.lock();
+            if (!acc)
+                return;
             auto msg = std::make_shared<SyncMsg>();
             msg->ms = {{conversationId, status}};
-            pimpl_->needsSyncingCb_(std::move(msg));
+            sthis->needsSyncingCb_(std::move(msg));
         });
         conversation->onMembersChanged([w = pimpl_->weak_from_this(), conversationId](const auto& members) {
             // Delay in another thread to avoid deadlocks
@@ -3547,26 +3571,34 @@ ConversationModule::addConversationMember(const std::string& conversationId,
         return;
     }
 
-    conv->conversation->addMember(contactUriStr,
-                                  [this, conv, sendRequest, silent, contactUriStr](bool ok,
-                                                                                   const std::string& commitId) {
-                                      if (ok) {
-                                          std::unique_lock lk(conv->mtx);
-                                          pimpl_->sendMessageNotification(*conv->conversation,
-                                                                          true,
-                                                                          commitId); // For the other members
-                                          if (sendRequest) {
-                                              auto sent = nowMs();
-                                              conv->info.setInvitation(contactUriStr, sent, silent);
-                                              auto info = conv->info;
-                                              auto invite = conv->conversation->generateInvitation(sent, silent);
-                                              lk.unlock();
-                                              pimpl_->addConvInfo(info);
-                                              pimpl_->needsSyncingCb_({});
-                                              pimpl_->sendMsgCb_(contactUriStr, {}, std::move(invite), 0);
-                                          }
-                                      }
-                                  });
+    conv->conversation->addMember(
+        contactUriStr,
+        [w = pimpl_->weak_from_this(), conv, sendRequest, silent, contactUriStr](bool ok, const std::string& commitId) {
+            if (!ok)
+                return;
+            auto sthis = w.lock();
+            if (!sthis)
+                return;
+            // needsSyncingCb_ and sendMsgCb_ call into the account through a raw
+            // pointer, so keep the account alive for the whole completion.
+            auto acc = sthis->account_.lock();
+            if (!acc)
+                return;
+            std::unique_lock lk(conv->mtx);
+            if (!conv->conversation)
+                return;
+            sthis->sendMessageNotification(*conv->conversation, true, commitId); // For the other members
+            if (sendRequest) {
+                auto sent = nowMs();
+                conv->info.setInvitation(contactUriStr, sent, silent);
+                auto info = conv->info;
+                auto invite = conv->conversation->generateInvitation(sent, silent);
+                lk.unlock();
+                sthis->addConvInfo(info);
+                sthis->needsSyncingCb_({});
+                sthis->sendMsgCb_(contactUriStr, {}, std::move(invite), 0);
+            }
+        });
 }
 
 void
@@ -3579,11 +3611,14 @@ ConversationModule::removeConversationMember(const std::string& conversationId,
         std::lock_guard lk(conv->mtx);
         if (conv->conversation)
             return conv->conversation
-                ->removeMember(contactUriStr, isDevice, [this, conversationId](bool ok, const std::string& commitId) {
-                    if (ok) {
-                        pimpl_->sendMessageNotification(conversationId, true, commitId);
-                    }
-                });
+                ->removeMember(contactUriStr,
+                               isDevice,
+                               [w = pimpl_->weak_from_this(), conversationId](bool ok, const std::string& commitId) {
+                                   if (!ok)
+                                       return;
+                                   if (auto sthis = w.lock())
+                                       sthis->sendMessageNotification(conversationId, true, commitId);
+                               });
     }
 }
 
@@ -3647,9 +3682,11 @@ ConversationModule::updateConversationInfos(const std::string& conversationId,
         JAMI_ERROR("Conversation {:s} does not exist", conversationId);
         return;
     }
-    conversation->updateInfos(infos, [this, conversationId, sync](bool ok, const std::string& commitId) {
+    auto w = pimpl_->weak_from_this();
+    conversation->updateInfos(infos, [w, conversationId, sync](bool ok, const std::string& commitId) {
         if (ok && sync) {
-            pimpl_->sendMessageNotification(conversationId, true, commitId);
+            if (auto sthis = w.lock())
+                sthis->sendMessageNotification(conversationId, true, commitId);
         } else if (sync)
             JAMI_WARNING("Unable to update info on {:s}", conversationId);
     });
