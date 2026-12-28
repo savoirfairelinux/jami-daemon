@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "711ebf79_13e7b798",
+        "filename": "contrib/src/ffmpeg/rules.mak",
+        "patchSetId": 1
+      },
+      "lineNbr": 452,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-28T05:05:46Z",
+      "side": 1,
+      "message": "[warning] Line 452: 🟡 Existing contrib builds will not pick up this patch: the `ffmpeg` target depends only on the unchanged tarball, so its recipe is skipped when the source directory already exists. Add the new patch as a prerequisite of `ffmpeg` (while keeping the tarball first), so updating the checkout forces FFmpeg to be unpacked and rebuilt.",
+      "revId": "de6d9df434078cd2f55c5b723bd965f6c2cf77b0",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
