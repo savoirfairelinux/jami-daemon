@@ -18,6 +18,23 @@
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "edcadf95_81e4e52e",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 3
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-28T16:03:06Z",
+      "side": 1,
+      "message": "The account-retention fix in the add-member completion is present. There is still a separate raw-`this` race in `loadConversations()` while installing the status handler; I’ve reported it inline.",
+      "revId": "5fa030bd4f43bbf66b196dea1036efad4671e943",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "94457a22_15203cdb",
