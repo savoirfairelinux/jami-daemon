@@ -1,0 +1,24 @@
+Subject: [PATCH] avdevice/avfoundation: reject suspended cameras
+
+A MacBook's built-in camera can remain connected with the lid closed.
+AVFoundation reports it as suspended, so fail before starting a capture
+session that will not deliver frames.
+
+diff --git a/libavdevice/avfoundation.m b/libavdevice/avfoundation.m
+--- a/libavdevice/avfoundation.m
++++ b/libavdevice/avfoundation.m
+@@ -1030,6 +1030,14 @@ static int avf_read_header(AVFormatContext *s)
+     if (!video_device && !audio_device) {
+         av_log(s, AV_LOG_ERROR, "No AV capture device found\n");
+         goto fail;
+     }
+
++#if TARGET_OS_OSX
++    if (video_device && !ctx->video_is_screen && [video_device isSuspended]) {
++        av_log(s, AV_LOG_ERROR, "Video device '%s' is suspended\n",
++               [[video_device localizedName] UTF8String]);
++        goto fail;
++    }
++#endif
++
+     if (video_device) {
