@@ -438,7 +438,7 @@ $(TARBALLS)/ffmpeg-$(FFMPEG_VERSION).tar.xz:
 
 .sum-ffmpeg: ffmpeg-$(FFMPEG_VERSION).tar.xz
 
-ffmpeg: ffmpeg-$(FFMPEG_VERSION).tar.xz
+ffmpeg: ffmpeg-$(FFMPEG_VERSION).tar.xz $(SRC)/ffmpeg/avfoundation-video-startup-timeout.patch
 	rm -Rf $@ $@-$(FFMPEG_VERSION)
 	mkdir -p $@-$(FFMPEG_VERSION)
 	(cd $@-$(FFMPEG_VERSION) && tar x $(if ${BATCH_MODE},,-v) --strip-components=1 -f $<)
@@ -450,6 +450,7 @@ ffmpeg: ffmpeg-$(FFMPEG_VERSION).tar.xz
 	$(APPLY) $(SRC)/ffmpeg/ios-disable-b-frames.patch
 	$(APPLY) $(SRC)/ffmpeg/videotoolbox-dynamic-bitrate.patch
 	$(APPLY) $(SRC)/ffmpeg/avfoundation-reject-suspended-camera.patch
+	$(APPLY) $(SRC)/ffmpeg/avfoundation-video-startup-timeout.patch
 	$(APPLY) $(SRC)/ffmpeg/screen-sharing-x11-fix.patch
 	$(APPLY) $(SRC)/ffmpeg/pipewiregrab-source-filter.patch
 	$(UPDATE_AUTOCONFIG)
