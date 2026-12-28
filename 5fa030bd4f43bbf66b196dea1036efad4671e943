@@ -16,6 +16,23 @@
       "message": "Addressed in this patchset.",
       "revId": "5fa030bd4f43bbf66b196dea1036efad4671e943",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "94457a22_15203cdb",
+        "filename": "src/jamidht/conversation_module.cpp",
+        "patchSetId": 3
+      },
+      "lineNbr": 2206,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-28T16:03:06Z",
+      "side": 1,
+      "message": "[error] Line 2206: 🔴 This handler is installed from the thread-pool task below, which still captures raw `this`; evaluating `pimpl_-\u003eweak_from_this()` here can already dereference a destroyed `ConversationModule`. Capture the weak `Impl` pointer before scheduling the task and lock it before accessing `pimpl_` (or any other module state) inside the task.",
+      "revId": "5fa030bd4f43bbf66b196dea1036efad4671e943",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
   ]
 }
