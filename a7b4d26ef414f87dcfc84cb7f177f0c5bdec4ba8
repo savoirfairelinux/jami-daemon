@@ -1,0 +1,72 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "1460e87a_94f795f7",
+        "filename": "src/media/video/video_rtp_session.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 259,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-28T03:57:09Z",
+      "side": 1,
+      "message": "[error] Line 259: 🔴 With local video off, negotiated PLI is no longer sufficient, but `SIPCall::requestKeyframe` drops requests made within one second of any previous request on the call. For example, the startup request or a different video stream can suppress the only request after a lost keyframe; the ignored PLI cannot recover the picture. Rate-limit SIP requests per stream and defer a suppressed request instead of dropping it.",
+      "revId": "a7b4d26ef414f87dcfc84cb7f177f0c5bdec4ba8",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "8ec4926d_477bb966",
+        "filename": "src/media/video/video_rtp_session.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 259,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-28T03:57:09Z",
+      "side": 1,
+      "message": "[warning] Line 259: 🟡 When video is off, every sequence gap or reordering schedules a SIP I/O task even when `sendRtcpPli()` reports a recent request. The SIP-side throttle runs only after those tasks are queued, so a lossy stream can flood the shared I/O pool. Coalesce or rate-limit requests before invoking the callback, while retaining a deferred retry.",
+      "revId": "a7b4d26ef414f87dcfc84cb7f177f0c5bdec4ba8",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "a50b6665_65b9009f",
+        "filename": "src/media/video/video_rtp_session.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 498,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-28T03:57:09Z",
+      "side": 1,
+      "message": "[error] Line 498: 🔴 This callback runs on the receiver thread, while the decoder\u0027s stream-info timer can call `requestPeerKeyframe()` concurrently on the I/O context. Both access and update `lastPliSent_` without synchronization, causing a data race. Serialize keyframe requests or protect the PLI rate-limit state.",
+      "revId": "a7b4d26ef414f87dcfc84cb7f177f0c5bdec4ba8",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "b82dfabe_98a34ee1",
+        "filename": "src/media/video/video_rtp_session.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 498,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-28T03:57:09Z",
+      "side": 1,
+      "message": "[warning] Line 498: 🟡 Installing this callback does not detect losses for unencrypted RTP: `SocketPair::readCallback` invokes it only inside the SRTP decryption branch. Plain RTP video calls with the camera off therefore still miss loss-triggered keyframe requests. Run sequence-loss detection for both authenticated SRTP and valid plaintext RTP packets.",
+      "revId": "a7b4d26ef414f87dcfc84cb7f177f0c5bdec4ba8",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
