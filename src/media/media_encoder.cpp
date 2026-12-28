@@ -59,7 +59,9 @@ constexpr double LOGREG_PARAM_B_HEVC {-5.};
 constexpr int64_t NVENC_CQ {23};
 // Same as x264's default keyint
 constexpr int VIDEOTOOLBOX_GOP_SIZE {250};
-constexpr double VIDEO_CONFERENCE_TARGET_BPP {0.06};
+// Below the 0.033 bits per pixel that VideoRtpSession::seedVideoBitrate gives a
+// one-to-one call at 30 fps (pixels * 0.001 kbps), so it starts at the capture size.
+constexpr double VIDEO_CONFERENCE_TARGET_BPP {0.03};
 constexpr int VIDEO_DIMENSION_ALIGNMENT {2};
 constexpr int VIDEO_MIN_WIDTH {160};
 constexpr int VIDEO_MIN_HEIGHT {90};

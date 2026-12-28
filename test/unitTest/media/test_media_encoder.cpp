@@ -561,8 +561,9 @@ MediaEncoderTest::testVideoSizeSelection()
     const SizeCase cases[] {{960, 540, 1200, 960, 540},
                             {854, 480, 1200, 854, 480},
                             {961, 541, 1200, 960, 540},
-                            {1280, 720, 1200, 960, 540},
-                            {800, 600, 800, 640, 480},
+                            {1280, 720, 921, 1280, 720},
+                            {1280, 720, 800, 960, 540},
+                            {800, 600, 400, 640, 480},
                             {160, 90, 1, 160, 90}};
 
     for (const auto& size : cases) {
@@ -615,10 +616,10 @@ MediaEncoderTest::testHardwareEncodingResolution()
         bool accelerated;
     };
     const SizeCase cases[] {{960, 540, 1200, 960, 540, false},
-                            {800, 600, 800, 640, 480, false},
+                            {800, 600, 400, 640, 480, false},
                             {960, 541, 1200, 960, 540, false},
                             {960, 540, 1200, 960, 540, true},
-                            {800, 600, 800, 640, 480, true},
+                            {800, 600, 400, 640, 480, true},
                             {960, 541, 1200, 960, 540, true}};
     auto codecs = std::make_shared<SystemCodecContainer>();
     codecs->init(true);
