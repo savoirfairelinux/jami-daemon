@@ -1,0 +1,62 @@
+diff --git a/libavdevice/avfoundation.m b/libavdevice/avfoundation.m
+--- a/libavdevice/avfoundation.m
++++ b/libavdevice/avfoundation.m
+@@ -87,5 +87,4 @@ typedef struct
+     AVClass*        class;
+
+-    int             frames_captured;
+     int             audio_frames_captured;
+     pthread_mutex_t frame_lock;
+@@ -236,8 +235,6 @@ static void unlock_frames(AVFContext* ctx)
+     _context->current_frame = (CMSampleBufferRef)CFRetain(videoFrame);
+
+     unlock_frames(_context);
+-
+-    ++_context->frames_captured;
+ }
+
+ @end
+@@ -633,17 +630,27 @@ static int get_video_config(AVFormatContext *s)
+     AVFContext *ctx = (AVFContext*)s->priv_data;
+     CVImageBufferRef image_buffer;
+     CGSize image_buffer_size;
+     AVStream* stream = avformat_new_stream(s, NULL);
++    const int64_t deadline = av_gettime_relative() + 5 * AV_TIME_BASE;
+
+     if (!stream) {
+-        return 1;
++        return AVERROR(ENOMEM);
+     }
+
+-    // Take stream info from the first frame.
+-    while (ctx->frames_captured < 1) {
++    // A camera can remain listed even when it cannot deliver frames.
++    lock_frames(ctx);
++    while (!ctx->current_frame) {
++        unlock_frames(ctx);
++        if (s->interrupt_callback.callback &&
++            s->interrupt_callback.callback(s->interrupt_callback.opaque))
++            return AVERROR_EXIT;
++        if (av_gettime_relative() >= deadline) {
++            av_log(s, AV_LOG_ERROR, "Timed out waiting for the first video frame\n");
++            return AVERROR(ETIMEDOUT);
++        }
++
+         CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.1, YES);
++        lock_frames(ctx);
+     }
+
+-    lock_frames(ctx);
+-
+     ctx->video_stream_index = stream->index;
+@@ -1053,9 +1060,9 @@ static int avf_read_header(AVFormatContext *s)
+         [video_device unlockForConfiguration];
+     }
+
+-    if (video_device && get_video_config(s)) {
++    if (video_device && (ret = get_video_config(s)) < 0) {
+         goto fail;
+     }
+
+     // set audio stream
+     if (audio_device && get_audio_config(s)) {
