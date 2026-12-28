@@ -92,13 +92,15 @@ VPX_CONF := \
 	--disable-webm-io
 
 ifdef HAVE_IOS
-    VPX_CONF += \
-        --disable-runtime-cpu-detect \
-        --enable-neon \
-        --disable-neon-dotprod \
-        --disable-neon-i8mm \
-        --disable-sve \
-        --disable-sve2
+VPX_CONF += --disable-runtime-cpu-detect
+ifeq ($(ARCH),arm64)
+VPX_CONF += \
+	--enable-neon \
+	--disable-neon-dotprod \
+	--disable-neon-i8mm \
+	--disable-sve \
+	--disable-sve2
+endif
 endif
 
 ifndef HAVE_WIN32
