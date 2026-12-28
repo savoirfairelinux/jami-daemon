@@ -1676,7 +1676,7 @@ ConversationModule::Impl::createCommit(
         if (conv->conversation)
             conv->conversation->createCommit(std::move(message),
                                              std::move(onCommit),
-                                             [this,
+                                             [w = weak(),
                                               conversationId,
                                               announce,
                                               cb = std::move(cb)](bool ok, const std::string& commitId) {
@@ -1684,8 +1684,12 @@ ConversationModule::Impl::createCommit(
                                                      cb(ok, commitId);
                                                  if (!announce)
                                                      return;
+                                                 // The module may be destroyed before the commit completes
+                                                 auto sthis = w.lock();
+                                                 if (!sthis)
+                                                     return;
                                                  if (ok)
-                                                     sendMessageNotification(conversationId, true, commitId);
+                                                     sthis->sendMessageNotification(conversationId, true, commitId);
                                                  else
                                                      JAMI_ERROR("Failed to send message to conversation {}",
                                                                 conversationId);
@@ -3548,22 +3552,25 @@ ConversationModule::addConversationMember(const std::string& conversationId,
     }
 
     conv->conversation->addMember(contactUriStr,
-                                  [this, conv, sendRequest, silent, contactUriStr](bool ok,
+                                  [w = pimpl_->weak(), conv, sendRequest, silent, contactUriStr](bool ok,
                                                                                    const std::string& commitId) {
-                                      if (ok) {
+                                      auto sthis = w.lock();
+                                      if (ok && sthis) {
                                           std::unique_lock lk(conv->mtx);
-                                          pimpl_->sendMessageNotification(*conv->conversation,
-                                                                          true,
-                                                                          commitId); // For the other members
+                                          if (!conv->conversation)
+                                              return;
+                                          sthis->sendMessageNotification(*conv->conversation,
+                                                                         true,
+                                                                         commitId); // For the other members
                                           if (sendRequest) {
                                               auto sent = nowMs();
                                               conv->info.setInvitation(contactUriStr, sent, silent);
                                               auto info = conv->info;
                                               auto invite = conv->conversation->generateInvitation(sent, silent);
                                               lk.unlock();
-                                              pimpl_->addConvInfo(info);
-                                              pimpl_->needsSyncingCb_({});
-                                              pimpl_->sendMsgCb_(contactUriStr, {}, std::move(invite), 0);
+                                              sthis->addConvInfo(info);
+                                              sthis->needsSyncingCb_({});
+                                              sthis->sendMsgCb_(contactUriStr, {}, std::move(invite), 0);
                                           }
                                       }
                                   });
@@ -3578,12 +3585,15 @@ ConversationModule::removeConversationMember(const std::string& conversationId,
     if (auto conv = pimpl_->getConversation(conversationId)) {
         std::lock_guard lk(conv->mtx);
         if (conv->conversation)
-            return conv->conversation
-                ->removeMember(contactUriStr, isDevice, [this, conversationId](bool ok, const std::string& commitId) {
-                    if (ok) {
-                        pimpl_->sendMessageNotification(conversationId, true, commitId);
-                    }
-                });
+            return conv->conversation->removeMember(contactUriStr,
+                                                    isDevice,
+                                                    [w = pimpl_->weak(), conversationId](bool ok,
+                                                                                         const std::string& commitId) {
+                                                        if (auto sthis = w.lock(); ok && sthis)
+                                                            sthis->sendMessageNotification(conversationId,
+                                                                                           true,
+                                                                                           commitId);
+                                                    });
     }
 }
 
@@ -3647,9 +3657,10 @@ ConversationModule::updateConversationInfos(const std::string& conversationId,
         JAMI_ERROR("Conversation {:s} does not exist", conversationId);
         return;
     }
-    conversation->updateInfos(infos, [this, conversationId, sync](bool ok, const std::string& commitId) {
+    conversation->updateInfos(infos, [w = pimpl_->weak(), conversationId, sync](bool ok, const std::string& commitId) {
         if (ok && sync) {
-            pimpl_->sendMessageNotification(conversationId, true, commitId);
+            if (auto sthis = w.lock())
+                sthis->sendMessageNotification(conversationId, true, commitId);
         } else if (sync)
             JAMI_WARNING("Unable to update info on {:s}", conversationId);
     });
