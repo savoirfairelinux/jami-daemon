@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "aac6d230_027d2fd8",
+        "filename": "src/jamidht/conversation_module.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 3569,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-28T15:55:13Z",
+      "side": 1,
+      "message": "[error] Line 3569: 🔴 Locking `Impl` does not keep its `JamiAccount` alive: these callbacks capture the account as a raw `this` in `JamiAccount::convModule()`. If account destruction starts after `w.lock()` succeeds, or after `sendMessageNotification()` releases its temporary account reference, `needsSyncingCb_`/`sendMsgCb_` can still dereference the destroyed account. Lock `sthis-\u003eaccount_` and retain the resulting shared pointer across both callbacks, returning if it has expired.",
+      "revId": "227dcc59f43d2cba507d52dcc6a07103dbf2f173",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
