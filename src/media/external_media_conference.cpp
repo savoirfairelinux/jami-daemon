@@ -228,7 +228,9 @@ ExternalMediaConference::initialize(std::string offer)
         options.master = false;
         options.streamsCount = 1;
         options.compCountPerStream = 1;
+#ifndef __ANDROID__ // See SIPCall::initIceMediaTransport
         options.qosType = {media_.size() > 1 ? dhtnet::QosType::VIDEO : dhtnet::QosType::VOICE};
+#endif
         auto onInitDone = std::move(options.onInitDone);
         auto onNegoDone = std::move(options.onNegoDone);
         options.onInitDone = [w = weak_from_this(), cb = std::move(onInitDone)](bool ok) {
