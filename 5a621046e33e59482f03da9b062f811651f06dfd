@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "7d5bd2fa_cdf6e629",
+        "filename": "src/media/media_encoder.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 64,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-28T20:46:36Z",
+      "side": 1,
+      "message": "[warning] Line 64: 🟡 This only aligns with the one-to-one seed at 30 fps. `targetVideoSize()` budgets `br * 1000 / (0.03 * fps)`, but the seeded bitrate is `pixels * 0.001` kbps regardless of frame rate. Above about 33 fps, the seeded bitrate no longer covers the full capture size—for example, 1280×720 at 60 fps is reduced to 640×360. Derive this target from the seed formula (or adjust the seed) and add a high-frame-rate size-selection test.",
+      "revId": "5a621046e33e59482f03da9b062f811651f06dfd",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
