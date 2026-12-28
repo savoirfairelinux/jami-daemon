@@ -5004,6 +5004,9 @@ SIPCall::initIceMediaTransport(bool master, std::optional<dhtnet::IceTransportOp
     // Each RTP stream requires a pair of ICE components (RTP + RTCP).
     const auto compCountPerStream = getIceCompCountPerStream();
     iceOptions.compCountPerStream = compCountPerStream;
+#ifndef __ANDROID__
+    // Android Wi-Fi drivers can drop bursts of packets sent in the video and voice
+    // queues, which DSCP selects, so media stays best effort there.
     iceOptions.qosType.reserve(iceOptions.streamsCount * compCountPerStream);
     if (bundleEnabled_) {
         const auto bundledQos = hasVideo() ? dhtnet::QosType::VIDEO : dhtnet::QosType::VOICE;
@@ -5019,6 +5022,7 @@ SIPCall::initIceMediaTransport(bool master, std::optional<dhtnet::IceTransportOp
                 iceOptions.qosType.push_back(dhtnet::QosType::CONTROL);
         }
     }
+#endif
 
     // Init ICE.
     iceMedia->initIceInstance(iceOptions);
