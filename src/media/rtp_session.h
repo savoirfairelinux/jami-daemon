@@ -172,7 +172,7 @@ protected:
     std::shared_ptr<SocketPair::BundleContext> bundleSocketContext_ {};
     std::optional<unsigned> bundleRtpPayloadType_ {};
 
-    DtlsSrtpContext getDtlsSrtpContext(dhtnet::IceSocket* rtpSocket)
+    DtlsSrtpNegotiation negotiateDtls(dhtnet::IceSocket* rtpSocket)
     {
         if (dtlsSrtpSession_
             && dtlsSrtpSession_->matches(receive_.dtls_setup,
@@ -181,35 +181,37 @@ protected:
             JAMI_DEBUG("Reusing DTLS-SRTP keys after ICE restart");
             if (bundleSocketContext_)
                 SocketPair::setBundleDtlsContext(bundleSocketContext_, dtlsSrtpSession_->context);
-            return dtlsSrtpSession_->context;
+            return {dtlsSrtpSession_->context};
         }
 
         if (!bundleSocketContext_ && !rtpSocket)
             throw std::runtime_error("No ICE socket for DTLS-SRTP");
 
-        auto context
-            = bundleSocketContext_
-                  ? SocketPair::ensureBundleDtlsContext(bundleSocketContext_,
-                                                       receive_.dtls_setup,
-                                                       send_.dtls_fingerprint_type,
-                                                       send_.dtls_fingerprint,
-                                                       dtlsCertificate_,
-                                                       dtlsPrivateKey_,
-                                                       dtlsAbort_)
-                  : negotiateDtlsSrtp(*rtpSocket,
-                                     receive_.dtls_setup,
-                                     send_.dtls_fingerprint_type,
-                                     send_.dtls_fingerprint,
-                                     dtlsCertificate_,
-                                     dtlsPrivateKey_,
-                                     dtlsAbort_);
+        DtlsSrtpNegotiation negotiation;
+        if (bundleSocketContext_) {
+            negotiation.context = SocketPair::ensureBundleDtlsContext(bundleSocketContext_,
+                                                                      receive_.dtls_setup,
+                                                                      send_.dtls_fingerprint_type,
+                                                                      send_.dtls_fingerprint,
+                                                                      dtlsCertificate_,
+                                                                      dtlsPrivateKey_,
+                                                                      dtlsAbort_);
+        } else {
+            negotiation = negotiateDtlsSrtp(*rtpSocket,
+                                            receive_.dtls_setup,
+                                            send_.dtls_fingerprint_type,
+                                            send_.dtls_fingerprint,
+                                            dtlsCertificate_,
+                                            dtlsPrivateKey_,
+                                            dtlsAbort_);
+        }
         dtlsSrtpSession_ = {
             receive_.dtls_setup,
             send_.dtls_fingerprint_type,
             send_.dtls_fingerprint,
-            context,
+            negotiation.context,
         };
-        return context;
+        return negotiation;
     }
 
     std::string getRemoteRtpUri() const { return "rtp://" + send_.addr.toString(true); }

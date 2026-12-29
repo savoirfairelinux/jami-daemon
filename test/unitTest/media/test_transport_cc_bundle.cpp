@@ -106,7 +106,7 @@ struct Endpoint
     void openStandalone()
     {
         close();
-        video = std::make_unique<SocketPair>(std::make_unique<dhtnet::IceSocket>(ice, 1), nullptr, true);
+        video = std::make_unique<SocketPair>(std::make_unique<dhtnet::IceSocket>(ice, 1), nullptr, nullptr, true);
         video->setTransportCcExtension(TRANSPORT_CC_EXT_ID, TRANSPORT_CC_EXT_ID);
         video->setReadBlockingMode(false);
         videoIo.reset(video->createIOContext(1500));
