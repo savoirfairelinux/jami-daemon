@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "be3c9f6a_fdfe2bc1",
+        "filename": "doc/adr/ADR-019-swarm-admin-roles-and-approval-threshold.md",
+        "patchSetId": 9
+      },
+      "lineNbr": 146,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-29T10:56:52Z",
+      "side": 1,
+      "message": "[warning] Line 146: 🔴 A vote can remain valid after the target’s role or the active threshold changes, then silently count toward a later request for the same action/token. For example, old demotion votes can immediately demote an admin who was later promoted, without current approval; votes for a previously used threshold token can likewise reactivate it. Bind votes to the relevant role/policy revision or invalidate pending votes when that state changes, rather than relying on a new request to trigger the resolution.",
+      "revId": "6c68bfa6b532da3c041574d17b321654185f8d15",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
