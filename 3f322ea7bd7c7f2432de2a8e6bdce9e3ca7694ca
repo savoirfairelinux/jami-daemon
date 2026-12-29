@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "cd8b4d99_a46ef7c9",
+        "filename": "src/sip/sipcall.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 5007,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-29T03:32:24Z",
+      "side": 1,
+      "message": "[warning] Line 5007: 🟡 Skipping this block leaves any `qosType` already present in the supplied ICE options intact, so Android can still mark media instead of using best effort. Clear `iceOptions.qosType` on Android; the same applies to the copied `options` in `ExternalMediaConference::initialize`.",
+      "revId": "3f322ea7bd7c7f2432de2a8e6bdce9e3ca7694ca",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
