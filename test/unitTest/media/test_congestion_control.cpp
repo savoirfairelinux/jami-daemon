@@ -7,10 +7,13 @@
 #include <list>
 #include <vector>
 
+#include "jami.h"
 #include "media/congestion_control.h"
 #include "test_runner.h"
 
 #ifdef ENABLE_VIDEO
+#include "media/system_codec_container.h"
+#include "media/video/video_mixer.h"
 #include "media/video/video_rtp_session.h"
 #endif
 
@@ -32,12 +35,16 @@ class CongestionControlTest : public CppUnit::TestFixture
 public:
     static std::string name() { return "congestion_control"; }
 
+    void setUp();
+    void tearDown();
+
 private:
     void createRembUsesStandardBitrateAndSsrcs();
     void createRembRejectsMissingFeedbackSsrc();
     void recognizesLegacyRembCommands();
 #ifdef ENABLE_VIDEO
     void rembAdaptationUsesNegotiatedMode();
+    void sendBitrateIsLimitedBySourceSize();
     void absoluteAdaptationNeverUsesLegacyCommands();
 #endif
     void transportCcEstimateReducesOnDelayAndLoss();
@@ -49,6 +56,7 @@ private:
     CPPUNIT_TEST(recognizesLegacyRembCommands);
 #ifdef ENABLE_VIDEO
     CPPUNIT_TEST(rembAdaptationUsesNegotiatedMode);
+    CPPUNIT_TEST(sendBitrateIsLimitedBySourceSize);
     CPPUNIT_TEST(absoluteAdaptationNeverUsesLegacyCommands);
 #endif
     CPPUNIT_TEST(transportCcEstimateReducesOnDelayAndLoss);
@@ -57,6 +65,18 @@ private:
 };
 
 CPPUNIT_TEST_SUITE_NAMED_REGISTRATION(CongestionControlTest, CongestionControlTest::name());
+
+void
+CongestionControlTest::setUp()
+{
+    libjami::init(libjami::InitFlag(libjami::LIBJAMI_FLAG_DEBUG | libjami::LIBJAMI_FLAG_CONSOLE_LOG));
+}
+
+void
+CongestionControlTest::tearDown()
+{
+    libjami::fini();
+}
 
 void
 CongestionControlTest::createRembUsesStandardBitrateAndSsrcs()
@@ -145,6 +165,52 @@ CongestionControlTest::rembAdaptationUsesNegotiatedMode()
             CPPUNIT_ASSERT_EQUAL(expected, session.getVideoBitrateInfo().videoBitrateCurrent);
         }
     }
+}
+
+void
+CongestionControlTest::sendBitrateIsLimitedBySourceSize()
+{
+    auto codecs = std::make_shared<SystemCodecContainer>();
+    codecs->init(false);
+    MediaDescription send;
+    send.enabled = true;
+    send.codec = codecs->searchCodecByName("H264", MEDIA_VIDEO);
+    CPPUNIT_ASSERT(send.codec);
+
+    video::VideoRtpSession session("bitrate-limit-test", "video_0", DeviceParams {}, {});
+    session.updateMedia(send, send);
+
+    const auto maxFor = [&](unsigned pixels, double frameRate = 30) {
+        session.localVideoParams_.framerate = frameRate;
+        session.seedVideoBitrate(pixels);
+        return session.sendBitrateMax();
+    };
+    CPPUNIT_ASSERT_EQUAL(1000u, maxFor(640 * 360));
+    CPPUNIT_ASSERT_EQUAL(1500u, maxFor(640 * 360 + 1));
+    CPPUNIT_ASSERT_EQUAL(1500u, maxFor(960 * 540));
+    CPPUNIT_ASSERT_EQUAL(1700u, maxFor(960 * 540 + 1));
+    CPPUNIT_ASSERT_EQUAL(1700u, maxFor(1280 * 720));
+    CPPUNIT_ASSERT_EQUAL(2500u, maxFor(1280 * 720 + 1));
+    CPPUNIT_ASSERT_EQUAL(2500u, maxFor(1920 * 1080));
+    CPPUNIT_ASSERT_EQUAL(6000u, maxFor(1920 * 1080 + 1));
+
+    CPPUNIT_ASSERT_EQUAL(1700u, maxFor(1280 * 720, 15));
+    CPPUNIT_ASSERT_EQUAL(3400u, maxFor(1280 * 720, 60));
+
+    CPPUNIT_ASSERT_EQUAL(1700u, maxFor(1280 * 720));
+    session.setNewBitrate(6000);
+    CPPUNIT_ASSERT_EQUAL(1700u, session.getVideoBitrateInfo().videoBitrateCurrent);
+    session.setNewBitrate(900);
+    CPPUNIT_ASSERT_EQUAL(900u, session.getVideoBitrateInfo().videoBitrateCurrent);
+
+    session.screenSharing_ = true;
+    CPPUNIT_ASSERT_EQUAL(6000u, session.sendBitrateMax());
+    session.screenSharing_ = false;
+    CPPUNIT_ASSERT_EQUAL(1700u, session.sendBitrateMax());
+
+    session.videoMixer_ = std::make_shared<video::VideoMixer>("bitrate-limit-test");
+    CPPUNIT_ASSERT_EQUAL(6000u, session.sendBitrateMax());
+    session.videoMixer_.reset();
 }
 
 void
