@@ -37,11 +37,13 @@ VideoSender::VideoSender(const std::string& dest,
                          SocketPair& socketPair,
                          const uint16_t seqVal,
                          uint16_t mtu,
-                         bool enableHwAccel)
+                         bool enableHwAccel,
+                         std::optional<uint64_t> sizeLimitBitrate)
     : muxContext_(socketPair.createIOContext(mtu))
     , videoEncoder_(new MediaEncoder)
 {
     videoEncoder_->openOutput(dest, "rtp");
+    videoEncoder_->setSizeLimitBitrate(sizeLimitBitrate);
     videoEncoder_->setOptions(opts);
     videoEncoder_->setOptions(args);
 #ifdef ENABLE_HWACCEL
@@ -120,12 +122,7 @@ VideoSender::setBitrate(uint64_t br)
     if (!videoEncoder_)
         return -1; // NOK
 
-    const auto width = videoEncoder_->getWidth();
-    const auto height = videoEncoder_->getHeight();
-    const auto ret = videoEncoder_->setBitrate(br);
-    if (ret == 1 && (width != videoEncoder_->getWidth() || height != videoEncoder_->getHeight()))
-        forceKeyFrame();
-    return ret;
+    return videoEncoder_->setBitrate(br);
 }
 
 } // namespace video

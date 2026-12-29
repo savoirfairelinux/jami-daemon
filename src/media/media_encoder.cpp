@@ -154,7 +154,7 @@ MediaEncoder::setOptions(const MediaStream& opts)
         }
         sourceVideoWidth_ = videoOpts_.width;
         sourceVideoHeight_ = videoOpts_.height;
-        applyVideoBitrateTarget(videoOpts_.bitrate);
+        applyTargetVideoSize();
     } else {
         audioOpts_ = opts;
     }
@@ -467,7 +467,7 @@ MediaEncoder::encode(const std::shared_ptr<VideoFrame>& input, bool is_keyframe,
     if (sourceVideoWidth_ != width || sourceVideoHeight_ != height) {
         sourceVideoWidth_ = width;
         sourceVideoHeight_ = height;
-        applyVideoBitrateTarget(videoOpts_.bitrate);
+        applyTargetVideoSize();
         is_keyframe = true;
     }
 
@@ -951,10 +951,8 @@ MediaEncoder::setBitrate(uint64_t br)
     std::lock_guard lk(encMutex_);
     AVCodecContext* encoderCtx = getCurrentVideoAVCtx();
     if (not encoderCtx) {
-        if (videoOpts_.isValid()) {
+        if (videoOpts_.isValid())
             videoOpts_.bitrate = br;
-            applyVideoBitrateTarget(br);
-        }
         return videoOpts_.isValid() ? 1 : -1;
     }
 
@@ -1264,14 +1262,16 @@ MediaEncoder::isDynPacketLossSupported(AVCodecID codecid)
 }
 
 std::pair<int, int>
-MediaEncoder::targetVideoSize(uint64_t br) const
+MediaEncoder::targetVideoSize() const
 {
-    if (!sourceVideoWidth_ || !sourceVideoHeight_ || !videoOpts_.frameRate || !br)
+    if (!sourceVideoWidth_ || !sourceVideoHeight_ || !videoOpts_.frameRate)
         return {videoOpts_.width, videoOpts_.height};
+    if (!sizeLimitBitrate_)
+        return {sourceVideoWidth_, sourceVideoHeight_};
 
     const auto sourcePixels = static_cast<double>(sourceVideoWidth_) * static_cast<double>(sourceVideoHeight_);
     const auto fps = std::max(1.0, videoOpts_.frameRate.real());
-    const auto maxPixels = (static_cast<double>(br) * 1000.0) / (VIDEO_CONFERENCE_TARGET_BPP * fps);
+    const auto maxPixels = (static_cast<double>(*sizeLimitBitrate_) * 1000.0) / (VIDEO_CONFERENCE_TARGET_BPP * fps);
     if (maxPixels >= sourcePixels)
         return {sourceVideoWidth_, sourceVideoHeight_};
 
@@ -1296,7 +1296,7 @@ MediaEncoder::targetVideoSize(uint64_t br) const
 }
 
 bool
-MediaEncoder::applyVideoBitrateTarget(uint64_t br)
+MediaEncoder::applyTargetVideoSize()
 {
     if (!videoOpts_.isValid())
         return false;
@@ -1306,7 +1306,7 @@ MediaEncoder::applyVideoBitrateTarget(uint64_t br)
     if (passthrough_ or not adaptiveResolution_)
         return false;
 
-    const auto [targetWidth, targetHeight] = targetVideoSize(br);
+    const auto [targetWidth, targetHeight] = targetVideoSize();
     // YUV420P and NV12 output require even dimensions, unlike the source.
     const auto width = alignVideoDimension(targetWidth);
     const auto height = alignVideoDimension(targetHeight);

@@ -418,8 +418,9 @@ VideoRtpSession::startSender()
                 ms.bitrate = static_cast<int>(send_.bitrate);
             }
             socketPair_->setRtpPacingBitrate(uint64_t(send_.bitrate * PACING_RATE_MULTIPLIER) * BITS_PER_KILOBIT);
-            sender_.reset(
-                new VideoSender(getRemoteRtpUri(), ms, send_, *socketPair_, initSeqVal_ + 1, mtu_, allowHwAccel));
+            const auto sizeLimitBitrate = videoMixer_ ? std::optional<uint64_t>(ms.bitrate) : std::nullopt;
+            sender_.reset(new VideoSender(
+                getRemoteRtpUri(), ms, send_, *socketPair_, initSeqVal_ + 1, mtu_, allowHwAccel, sizeLimitBitrate));
             if (changeOrientationCallback_)
                 sender_->setChangeOrientationCallback(changeOrientationCallback_);
             if (socketPair_) {
