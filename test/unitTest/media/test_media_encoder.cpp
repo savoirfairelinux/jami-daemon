@@ -55,6 +55,7 @@ private:
     void testVP8BitrateKeepsResolution();
     void testVideoToolboxLiveBitrate();
     void testVideoSizeSelection();
+    void testSourceSizeWithoutLimit();
     void testSourceSizeChangesWithinEightPixels();
     void testHardwareEncodingResolution();
 
@@ -68,6 +69,7 @@ private:
     CPPUNIT_TEST(testVP8BitrateKeepsResolution);
     CPPUNIT_TEST(testVideoToolboxLiveBitrate);
     CPPUNIT_TEST(testVideoSizeSelection);
+    CPPUNIT_TEST(testSourceSizeWithoutLimit);
     CPPUNIT_TEST(testSourceSizeChangesWithinEightPixels);
     CPPUNIT_TEST(testHardwareEncodingResolution);
     CPPUNIT_TEST_SUITE_END();
@@ -568,9 +570,25 @@ MediaEncoderTest::testVideoSizeSelection()
     for (const auto& size : cases) {
         auto stream
             = MediaStream("v", AV_PIX_FMT_YUV420P, rational<int>(1, 30), size.width, size.height, size.bitrate, 30);
+        encoder_->setSizeLimitBitrate(size.bitrate);
         encoder_->setOptions(stream);
         CPPUNIT_ASSERT_EQUAL(size.outputWidth, encoder_->getWidth());
         CPPUNIT_ASSERT_EQUAL(size.outputHeight, encoder_->getHeight());
+    }
+}
+
+void
+MediaEncoderTest::testSourceSizeWithoutLimit()
+{
+    for (const auto frameRate : {30, 60}) {
+        for (const auto& [width, height] :
+             {std::pair {640, 480}, {1280, 720}, {720, 1280}, {1920, 1080}, {3840, 2160}}) {
+            encoder_->setOptions(
+                MediaStream("v", AV_PIX_FMT_YUV420P, rational<int>(1, frameRate), width, height, 100, frameRate));
+            encoder_->setBitrate(50);
+            CPPUNIT_ASSERT_EQUAL(width, encoder_->getWidth());
+            CPPUNIT_ASSERT_EQUAL(height, encoder_->getHeight());
+        }
     }
 }
 
@@ -631,6 +649,7 @@ MediaEncoderTest::testHardwareEncodingResolution()
         files_.push_back(fileName);
         encoder_ = std::make_unique<MediaEncoder>();
         encoder_->openOutput(fileName);
+        encoder_->setSizeLimitBitrate(size.bitrate);
         encoder_->setOptions(
             MediaStream("v", AV_PIX_FMT_YUV420P, rational<int>(1, 30), size.width, size.height, size.bitrate, 30));
 #ifdef ENABLE_HWACCEL

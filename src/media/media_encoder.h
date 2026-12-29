@@ -91,12 +91,17 @@ public:
 
     /**
      * Signal that video packets are pre-encoded by an external encoder
-     * (hardware encoders on mobile). The internal encoder then must not
-     * re-target the output resolution on bitrate changes, as it does not
-     * control the source and resetting the stream breaks remote decoders.
+     * (hardware encoders on mobile), so output dimensions must not be
+     * re-targeted from source sizing.
      */
     void setPassthrough(bool passthrough) { passthrough_ = passthrough; }
     void setAdaptiveResolution(bool adaptive) { adaptiveResolution_ = adaptive; }
+
+    /**
+     * Reduce the video size to what this bitrate allows. Without a limit, the source size is used.
+     * Must be called before setOptions(const MediaStream&).
+     */
+    void setSizeLimitBitrate(std::optional<uint64_t> bitrate) { sizeLimitBitrate_ = bitrate; }
 
 #ifdef ENABLE_VIDEO
     int encode(const std::shared_ptr<VideoFrame>& input, bool is_keyframe, int64_t frame_number);
@@ -157,8 +162,8 @@ private:
     bool isDynBitrateSupported(AVCodecID codecid);
     bool isDynPacketLossSupported(AVCodecID codecid);
     void initAccel(AVCodecContext* encoderCtx, uint64_t br);
-    std::pair<int, int> targetVideoSize(uint64_t br) const;
-    bool applyVideoBitrateTarget(uint64_t br);
+    std::pair<int, int> targetVideoSize() const;
+    bool applyTargetVideoSize();
 #ifdef ENABLE_VIDEO
     int getHWFrame(const std::shared_ptr<VideoFrame>& input, std::shared_ptr<VideoFrame>& output);
     std::shared_ptr<VideoFrame> getUnlinkedHWFrame(const VideoFrame& input);
@@ -200,6 +205,7 @@ protected:
     std::optional<SystemCodecInfo> videoCodecInfo_ {};
     int sourceVideoWidth_ {0};
     int sourceVideoHeight_ {0};
+    std::optional<uint64_t> sizeLimitBitrate_ {};
 };
 
 } // namespace jami
