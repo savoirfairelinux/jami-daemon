@@ -18,6 +18,24 @@
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "f11d664a_8ba7d831",
+        "filename": "src/media/dtls_srtp.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 448,
+      "author": {
+        "id": 225
+      },
+      "writtenOn": "2026-12-29T20:31:32Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "79d119a0_a373130f",
+      "revId": "65e25d717a6cf1bec41d2b2d565c577473458253",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "08cbf3d3_45ca864c",
@@ -37,6 +55,24 @@
     {
       "unresolved": true,
       "key": {
+        "uuid": "6c82bfdb_d2e60e00",
+        "filename": "src/media/rtp_session.h",
+        "patchSetId": 1
+      },
+      "lineNbr": 213,
+      "author": {
+        "id": 225
+      },
+      "writtenOn": "2026-12-29T20:31:32Z",
+      "side": 1,
+      "message": "It is existing issue will be fixed in different commit",
+      "parentUuid": "08cbf3d3_45ca864c",
+      "revId": "65e25d717a6cf1bec41d2b2d565c577473458253",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
         "uuid": "3f9b3941_86536875",
         "filename": "src/media/socket_pair.cpp",
         "patchSetId": 1
@@ -48,6 +84,24 @@
       "writtenOn": "2026-12-23T16:32:21Z",
       "side": 1,
       "message": "[warning] Line 1386: 🟡 The DTLS handler is installed only after the bundle receive callback is enabled and SRTP setup completes. A retransmitted flight arriving in that interval is dispatched as RTP and lost; if startup is delayed through the peer\u0027s retries, the handshake still times out. Install the handler as part of the socket handoff before enabling receive dispatch, or buffer DTLS packets until it is available.",
+      "revId": "65e25d717a6cf1bec41d2b2d565c577473458253",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "7ca1add4_f7221b30",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 1386,
+      "author": {
+        "id": 225
+      },
+      "writtenOn": "2026-12-29T20:31:32Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "3f9b3941_86536875",
       "revId": "65e25d717a6cf1bec41d2b2d565c577473458253",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
