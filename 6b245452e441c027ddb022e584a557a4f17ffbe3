@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "6c7c5c30_d372052d",
+        "filename": "src/media/transport_cc_controller.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 270,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-29T03:33:46Z",
+      "side": 1,
+      "message": "[error] Line 270: 🔴 The first nonempty report bypasses the packet-count weighting, so a first report with two losses out of seven still initializes loss to 28.6% and immediately cuts the target by that amount. This also happens after an SSRC reset, and the inflated value then suppresses recovery over many clean packets. Apply packet-count weighting on initialization too (with an appropriate initial prior), and cover a small lossy first report in the tests.",
+      "revId": "6b245452e441c027ddb022e584a557a4f17ffbe3",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
