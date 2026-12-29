@@ -681,6 +681,11 @@ struct SocketPair::BundleContext
     ssize_t dispatch(uint8_t* buf, size_t len, bool fromRtcpSocket)
     {
         const auto receivedLen = static_cast<ssize_t>(len);
+        if (dtlsAssociation_ && !fromRtcpSocket && isDtlsPacket(buf, len)) {
+            dtlsAssociation_->onPacket(buf, len);
+            return receivedLen;
+        }
+
         std::vector<std::shared_ptr<PacketState>> subscribers;
         {
             std::lock_guard lk(subscribersMutex_);
@@ -881,6 +886,7 @@ struct SocketPair::BundleContext
     // DTLS association runs per transport.
     std::mutex dtlsMutex_;
     std::optional<DtlsSrtpContext> dtlsSrtpContext_;
+    std::unique_ptr<DtlsAssociation> dtlsAssociation_;
 };
 
 static int
@@ -988,17 +994,18 @@ SocketPair::ensureBundleDtlsContext(const std::shared_ptr<BundleContext>& bundle
     // The handshake owns the shared ICE socket receive callback; the bundle
     // demultiplexer takes over once the handshake completed (RFC 5764
     // requires a single DTLS association per transport).
-    auto dtlsContext = negotiateDtlsSrtp(*bundleContext->rtp_sock_,
+    auto negotiation = negotiateDtlsSrtp(*bundleContext->rtp_sock_,
                                          localSetup,
                                          remoteFingerprintType,
                                          remoteFingerprint,
                                          certificate,
                                          privateKey,
                                          abort);
-    bundleContext->setRtcpSrtp(dtlsContext);
+    bundleContext->dtlsAssociation_ = std::move(negotiation.association);
+    bundleContext->setRtcpSrtp(negotiation.context);
     bundleContext->installCallbacks(bundleContext);
-    bundleContext->dtlsSrtpContext_ = dtlsContext;
-    return dtlsContext;
+    bundleContext->dtlsSrtpContext_ = negotiation.context;
+    return negotiation.context;
 }
 
 void
@@ -1018,12 +1025,15 @@ SocketPair::setBundleDtlsContext(const std::shared_ptr<BundleContext>& bundleCon
 
 SocketPair::SocketPair(std::unique_ptr<dhtnet::IceSocket> rtp_sock,
                        std::unique_ptr<dhtnet::IceSocket> rtcp_sock,
+                       std::unique_ptr<DtlsAssociation> dtlsAssociation,
                        bool rtcpMux)
     : packetState_(std::make_shared<PacketState>())
     , rtcpMux_(rtcpMux)
 {
     packetState_->transportCcState = std::make_shared<TransportCcState>();
-    bundleContext_ = createBundleContext(std::move(rtp_sock), std::move(rtcp_sock), rtcpMux_);
+    bundleContext_ = createBundleContext(std::move(rtp_sock), std::move(rtcp_sock), rtcpMux_, false);
+    bundleContext_->dtlsAssociation_ = std::move(dtlsAssociation);
+    bundleContext_->installCallbacks(bundleContext_);
     bundleContext_->registerSubscriber(packetState_);
 }
 

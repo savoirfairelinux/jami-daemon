@@ -140,6 +140,7 @@ typedef struct
     std::chrono::steady_clock::time_point receive_ts;
 } TS_Frame;
 
+class DtlsAssociation;
 struct DtlsSrtpContext;
 enum class DtlsSetup : uint8_t;
 
@@ -183,6 +184,7 @@ public:
                bool rtcpMux = false);
     SocketPair(std::unique_ptr<dhtnet::IceSocket> rtp_sock,
                std::unique_ptr<dhtnet::IceSocket> rtcp_sock,
+               std::unique_ptr<DtlsAssociation> dtlsAssociation,
                bool rtcpMux = false);
     SocketPair(const std::shared_ptr<BundleContext>& bundleContext,
                bool rtcpMux = false,

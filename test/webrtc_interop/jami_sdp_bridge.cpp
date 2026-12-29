@@ -518,18 +518,18 @@ createLiveSocketPair(std::shared_ptr<dhtnet::IceTransport> iceTransport,
                      bool acceptAnyRemoteMid = false)
 {
     auto rtpSocket = std::make_unique<dhtnet::IceSocket>(iceTransport, 1);
-    auto dtlsSrtp = negotiateDtlsSrtp(*rtpSocket,
-                                      localDescription.dtls_setup,
-                                      remoteDescription.dtls_fingerprint_type,
-                                      remoteDescription.dtls_fingerprint,
-                                      certificate,
-                                      privateKey);
+    auto dtls = negotiateDtlsSrtp(*rtpSocket,
+                                  localDescription.dtls_setup,
+                                  remoteDescription.dtls_fingerprint_type,
+                                  remoteDescription.dtls_fingerprint,
+                                  certificate,
+                                  privateKey);
 
-    auto socketPair = std::make_unique<SocketPair>(std::move(rtpSocket), nullptr, true);
-    socketPair->createSRTP(dtlsSrtp.suite.c_str(),
-                           dtlsSrtp.outboundKeyInfo.c_str(),
-                           dtlsSrtp.suite.c_str(),
-                           dtlsSrtp.inboundKeyInfo.c_str());
+    auto socketPair = std::make_unique<SocketPair>(std::move(rtpSocket), nullptr, std::move(dtls.association), true);
+    socketPair->createSRTP(dtls.context.suite.c_str(),
+                           dtls.context.outboundKeyInfo.c_str(),
+                           dtls.context.suite.c_str(),
+                           dtls.context.inboundKeyInfo.c_str());
     socketPair->setBundleMidExtension(localDescription.mid,
                                       localDescription.mid_rtp_ext_id
                                           ? std::optional<unsigned> {localDescription.mid_rtp_ext_id}
