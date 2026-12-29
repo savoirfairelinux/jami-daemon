@@ -620,12 +620,12 @@ VideoRtpSession::start(std::unique_ptr<dhtnet::IceSocket> rtp_sock, std::unique_
 
     try {
         bool hasDtlsSrtp = false;
-        DtlsSrtpContext dtlsSrtp {};
+        DtlsSrtpNegotiation dtls {};
         const auto rtcpMux = isRtcpMuxNegotiated();
 
         if (bundleSocketContext_) {
             if (send_.key_exchange == KeyExchangeProtocol::DTLS && receive_.key_exchange == KeyExchangeProtocol::DTLS) {
-                dtlsSrtp = getDtlsSrtpContext(nullptr);
+                dtls = negotiateDtls(nullptr);
                 hasDtlsSrtp = true;
             }
             socketPair_.reset(new SocketPair(bundleSocketContext_, rtcpMux, bundleRtpPayloadType_));
@@ -641,10 +641,11 @@ VideoRtpSession::start(std::unique_ptr<dhtnet::IceSocket> rtp_sock, std::unique_
             }
 
             if (send_.key_exchange == KeyExchangeProtocol::DTLS && receive_.key_exchange == KeyExchangeProtocol::DTLS) {
-                dtlsSrtp = getDtlsSrtpContext(rtp_sock.get());
+                dtls = negotiateDtls(rtp_sock.get());
                 hasDtlsSrtp = true;
             }
-            socketPair_.reset(new SocketPair(std::move(rtp_sock), std::move(rtcp_sock), rtcpMux));
+            socketPair_.reset(
+                new SocketPair(std::move(rtp_sock), std::move(rtcp_sock), std::move(dtls.association), rtcpMux));
         } else {
             if (send_.key_exchange == KeyExchangeProtocol::DTLS || receive_.key_exchange == KeyExchangeProtocol::DTLS)
                 throw std::runtime_error("DTLS-SRTP currently requires ICE media sockets");
@@ -660,10 +661,10 @@ VideoRtpSession::start(std::unique_ptr<dhtnet::IceSocket> rtp_sock, std::unique_
         configureBundleSocketPair();
 
         if (hasDtlsSrtp) {
-            socketPair_->createSRTP(dtlsSrtp.suite.c_str(),
-                                    dtlsSrtp.outboundKeyInfo.c_str(),
-                                    dtlsSrtp.suite.c_str(),
-                                    dtlsSrtp.inboundKeyInfo.c_str());
+            socketPair_->createSRTP(dtls.context.suite.c_str(),
+                                    dtls.context.outboundKeyInfo.c_str(),
+                                    dtls.context.suite.c_str(),
+                                    dtls.context.inboundKeyInfo.c_str());
             srtpInstalled_ = true;
             // WebRTC endpoints require SRTCP (RFC 5764); legacy SDES peers
             // exchange plaintext RTCP.
