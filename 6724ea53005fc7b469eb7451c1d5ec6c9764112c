@@ -16,6 +16,24 @@
       "message": "There is an older patch related to permission management for different users. Although this patch appears to be outdated by now, as it was adapted to an older version of Jami and apparently is no longer intended to be merged, I still wanted to mention it here for completeness.\n\nAre there any parts of that patch that might also be relevant here, or that we could or should incorporate into this implementation?\n\nHere is the link: https://review.jami.net/c/jami-daemon/+/30126\n\nOr should we completely ignore and discard the other patch mentioned here, including the parts related to assigning permissions to other users and administrators?",
       "revId": "6724ea53005fc7b469eb7451c1d5ec6c9764112c",
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "d0aff023_4829ea13",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 15
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1201
+      },
+      "writtenOn": "2026-12-29T10:55:40Z",
+      "side": 1,
+      "message": "Thank you for pointing it out. Nothing from 30126 needs to move into this series.\n\nPermission checks for swarm actions have been on master since ADR-012, and this series covers promoting and demoting admins. What 30126 has beyond that are custom roles with their own permissions. Issue #797 tracks them, so I would leave them to a separate change, where 30126 can serve as a reference.",
+      "parentUuid": "a94270cf_fed04bf3",
+      "revId": "6724ea53005fc7b469eb7451c1d5ec6c9764112c",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     }
   ]
 }
