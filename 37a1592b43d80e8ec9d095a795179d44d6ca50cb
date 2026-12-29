@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "c2064aba_4c91cdcf",
+        "filename": "test/unitTest/media/test_dtls_demux.cpp",
+        "patchSetId": 3
+      },
+      "lineNbr": 23,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-29T20:07:06Z",
+      "side": 1,
+      "message": "[error] Line 23: 🔴 This test is registered unconditionally, but it depends on POSIX-only headers and APIs (`arpa/inet.h`, `poll.h`, `socket`, `poll`, `close`). The test target therefore fails to compile on Windows, which this project supports. Guard the relay/test implementation and registration to supported platforms, or use the project\u0027s portable socket abstractions.",
+      "revId": "37a1592b43d80e8ec9d095a795179d44d6ca50cb",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
