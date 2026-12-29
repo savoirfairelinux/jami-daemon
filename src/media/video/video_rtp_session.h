@@ -192,6 +192,7 @@ private:
     void processRembFeedback(uint64_t bitrateBps);
     void applyAbsoluteBitrate(uint64_t bitrateBps);
     void setNewBitrate(unsigned int newBR);
+    unsigned sendBitrateMax() const;
     uint64_t clampVideoBitrateBps(uint64_t bitrateBps) const;
     void sendReceiverEstimatedMaxBitrate(uint64_t bitrateBps);
     void emitMediaQualityState(const TransportCcControllerEstimate& estimate, uint64_t targetBitrateBps) const;
@@ -228,6 +229,7 @@ private:
     uint64_t receiverEstimatedBitrateBps_ {0};
     unsigned remb_dec_cnt_ {0};
     std::atomic_bool legacyRembEnabled_ {false};
+    std::atomic_bool screenSharing_ {false};
 
     std::unique_ptr<CongestionControl> cc;
 
