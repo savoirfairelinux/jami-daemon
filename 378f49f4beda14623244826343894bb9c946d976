@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "6f7af372_cb866341",
+        "filename": "src/jamidht/conversationrepository.cpp",
+        "patchSetId": 11
+      },
+      "lineNbr": 2876,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-29T11:01:52Z",
+      "side": 1,
+      "message": "[error] Line 2876: 🔴 Removing banned-role precedence permits a ban resolution to grant admin privileges instead. `checkValidVoteResolution` permits changes to both `admins/\u003ctarget\u003e.crt` and `banned/members/\u003ctarget\u003e.crt` without checking that the certificate actually moved, so an admin can consume votes to ban a member while copying their certificate into `admins/`. This check then treats the banned target as an admin, and `adminUrisAtTree` counts them in future votes. Enforce the ban resolution\u0027s certificate move and ensure banned member/admin entries cannot confer permissions or count as admins; preserve the separate legacy invite/join merge case.",
+      "revId": "378f49f4beda14623244826343894bb9c946d976",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
