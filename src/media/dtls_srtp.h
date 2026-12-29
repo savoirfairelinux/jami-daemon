@@ -21,6 +21,19 @@ struct DtlsSrtpContext
     std::string inboundKeyInfo {};
 };
 
+class DtlsAssociation
+{
+public:
+    virtual ~DtlsAssociation() = default;
+    virtual void onPacket(const uint8_t* buf, size_t len) = 0;
+};
+
+struct DtlsSrtpNegotiation
+{
+    DtlsSrtpContext context {};
+    std::unique_ptr<DtlsAssociation> association {};
+};
+
 struct DtlsSrtpSession
 {
     DtlsSetup localSetup {};
@@ -49,12 +62,12 @@ bool isDtlsPacket(const uint8_t* buf, size_t len);
 // Runs a blocking DTLS-SRTP handshake on the given ICE socket. The optional
 // abort flag makes the wait cancellable from another thread (e.g. call
 // teardown), in which case a runtime_error is thrown.
-DtlsSrtpContext negotiateDtlsSrtp(dhtnet::IceSocket& rtpSocket,
-                                  DtlsSetup localSetup,
-                                  std::string_view remoteFingerprintHash,
-                                  std::string_view remoteFingerprint,
-                                  const std::shared_ptr<dht::crypto::Certificate>& localCertificate,
-                                  const std::shared_ptr<dht::crypto::PrivateKey>& localPrivateKey,
-                                  const std::shared_ptr<std::atomic_bool>& abort = {});
+DtlsSrtpNegotiation negotiateDtlsSrtp(dhtnet::IceSocket& rtpSocket,
+                                      DtlsSetup localSetup,
+                                      std::string_view remoteFingerprintHash,
+                                      std::string_view remoteFingerprint,
+                                      const std::shared_ptr<dht::crypto::Certificate>& localCertificate,
+                                      const std::shared_ptr<dht::crypto::PrivateKey>& localPrivateKey,
+                                      const std::shared_ptr<std::atomic_bool>& abort = {});
 
 } // namespace jami
