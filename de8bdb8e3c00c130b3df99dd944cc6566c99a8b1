@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "1ee99eef_551d8754",
+        "filename": "src/media/video/video_rtp_session.cpp",
+        "patchSetId": 7
+      },
+      "lineNbr": 1268,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-30T21:31:51Z",
+      "side": 1,
+      "message": "[warning] Line 1268: 🟡 This posts a potentially blocking encoder restart onto the manager\u0027s single shared ASIO thread. `restartSender()` can wait for the session mutex and `startSender()` can wait up to one second for capture parameters, blocking unrelated call timers, signaling and networking on that context; repeated feedback can queue multiple such restarts. Dispatch the work to a worker executor and coalesce pending restarts instead.",
+      "revId": "de8bdb8e3c00c130b3df99dd944cc6566c99a8b1",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "efae28f1_647af699",
+        "filename": "src/media/video/video_rtp_session.cpp",
+        "patchSetId": 7
+      },
+      "lineNbr": 1270,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-30T21:31:51Z",
+      "side": 1,
+      "message": "[error] Line 1270: 🔴 The posted restart now runs concurrently with the RTCP worker: `startSender()` resets `sender_` and rewrites `videoBitrateInfo_`, while the worker can immediately process more feedback and read those same objects in `setNewBitrate()`/`adaptQualityAndBitrate()` without taking `mutex_`. This can call `setBitrate()` on a destroyed sender or race on the bitrate state. Serialize feedback processing and sender replacement with a lock or equivalent synchronization that does not deadlock shutdown\u0027s join.",
+      "revId": "de8bdb8e3c00c130b3df99dd944cc6566c99a8b1",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
