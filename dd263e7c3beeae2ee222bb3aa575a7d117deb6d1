@@ -19,6 +19,23 @@
       "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "3b7a35de_9780df5d",
+        "filename": "src/sip/sdp.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 2129,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-30T21:30:15Z",
+      "side": 1,
+      "message": "Agreed. Extracting the retagging fallback into a helper would also make the transport-equivalence checks easier to review.",
+      "revId": "dd263e7c3beeae2ee222bb3aa575a7d117deb6d1",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "a5bffa4a_45b72686",
