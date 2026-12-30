@@ -1,0 +1,123 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "01500ef4_52c84eca",
+        "filename": "src/media/nack_tracker.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 27,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-30T16:42:38Z",
+      "side": 1,
+      "message": "[error] Line 27: 🔴 RTP sequence numbers are scoped to an SSRC; a new peer encoder is not required to continue the previous SSRC\u0027s sequence. If its initial sequence is slightly lower, its packets are treated as late until it catches up, so losses are not NACKed and delay samples are discarded. Track sequence state per SSRC or explicitly reset/rebase on a source change.",
+      "revId": "4b6d89c5ddda9fa4c32e5b9d5dbadc2bbba33cdf",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "37fe7c5a_54ffdad3",
+        "filename": "src/media/nack_tracker.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 28,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-30T16:42:38Z",
+      "side": 1,
+      "message": "[warning] Line 28: 🟡 The first packet is reported as unrecoverable even though no loss has been observed. On receiver restart this sends an unnecessary keyframe request and can consume the 500 ms PLI throttle before a real loss expires. Initialize the sequence state without setting `unrecoverable`.",
+      "revId": "4b6d89c5ddda9fa4c32e5b9d5dbadc2bbba33cdf",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "a610f48c_1600c3d0",
+        "filename": "src/media/nack_tracker.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 54,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-30T16:42:38Z",
+      "side": 1,
+      "message": "[error] Line 54: 🔴 Expiring one missing packet clears every newer gap too. For example, a packet lost at 390 ms is discarded when an older loss expires at 400 ms, so it gets no retries or expiry of its own. Remove only expired entries and keep requesting the remaining packets.",
+      "revId": "4b6d89c5ddda9fa4c32e5b9d5dbadc2bbba33cdf",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "597f984e_958ea334",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 2041,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-30T16:42:38Z",
+      "side": 1,
+      "message": "[warning] Line 2041: 🟡 When NACK is not negotiated this always returns true, including for reordered packets, so they still enter the delay estimator despite the stated out-of-order filtering. Track ordering in the non-NACK path as well, without requesting retransmission.",
+      "revId": "4b6d89c5ddda9fa4c32e5b9d5dbadc2bbba33cdf",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "2113d229_9a0e6418",
+        "filename": "src/media/socket_pair.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 2044,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-30T16:42:38Z",
+      "side": 1,
+      "message": "[error] Line 2044: 🔴 Retries and expiry are only evaluated when another RTP packet arrives. If a static screen-share or a paused sender stops after exposing a gap, the 100/300 ms retries and 400 ms keyframe request never happen; `waitForData()` can block indefinitely. Schedule tracker deadlines independently of incoming RTP and wake the reader when they expire.",
+      "revId": "4b6d89c5ddda9fa4c32e5b9d5dbadc2bbba33cdf",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "912fde8c_e5720993",
+        "filename": "src/media/video/video_rtp_session.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 522,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-30T16:42:38Z",
+      "side": 1,
+      "message": "[error] Line 522: 🔴 The tracker is enabled for receive-only video too, but its expiry reports through `packetLossCallback_`, which is installed only in `startSender()` when a local video sender is active. If retransmission fails in a receive-only call, no timeout keyframe request is sent. Install the loss callback as part of receiver setup, independently of the sender.",
+      "revId": "4b6d89c5ddda9fa4c32e5b9d5dbadc2bbba33cdf",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "db240be9_ffcfd154",
+        "filename": "src/sip/sdp.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 1977,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-30T16:42:38Z",
+      "side": 1,
+      "message": "[error] Line 1977: 🔴 This enables NACK if any offered payload advertises it, even when the selected `descr.payload_type` does not. A multi-codec peer can therefore receive unnegotiated NACKs and incur a 400 ms delay without retransmitting. Check exact feedback for the selected payload (including `*`), as the adjacent fields do.",
+      "revId": "4b6d89c5ddda9fa4c32e5b9d5dbadc2bbba33cdf",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
