@@ -1,0 +1,22 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "a0aa87a3_e730b250",
+        "filename": "contrib/src/dhtnet/rules.mak",
+        "patchSetId": 2
+      },
+      "lineNbr": 2,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-30T19:26:19Z",
+      "side": 1,
+      "message": "PS2 updates the MSVC overlay to the same commit (ref, SHA-512 and port-version). Both overlay patches apply to the new source. It needs the pjproject overlay update in 37988, its parent. Leaving this open until the daemon-msvc-vcpkg job passes.",
+      "parentUuid": "f3e19aa1_54c768b5",
+      "revId": "7fa43832b96c7d908143ff22c9039677f39dd915",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
