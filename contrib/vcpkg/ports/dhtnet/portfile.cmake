@@ -1,10 +1,10 @@
 vcpkg_check_linkage(ONLY_STATIC_LIBRARY)
 
-set(DHTNET_REF 1f1e277ef4af292d660e5c2e45be8ce5a9f3ef49)
+set(DHTNET_REF 3cc824821bdc0da06e25500e3b4155ab07abfe72)
 vcpkg_download_distfile(ARCHIVE
     URLS "https://git.jami.net/savoirfairelinux/dhtnet/-/archive/${DHTNET_REF}/dhtnet-${DHTNET_REF}.tar.gz"
     FILENAME "dhtnet-${DHTNET_REF}.tar.gz"
-    SHA512 380e18a03dec9b0bdfc021395da94a73b6e1339e83a1fd1a1cfe182e017d43272b16a5d60da9b9db0bec4aa45ee6aa10227ee76767d7e062e6b18b34c76f203c
+    SHA512 0c5ce22e36c23c9d87b57c40ae0f4f955c2c6fdf6b9bd65743d7cf285b91137b5d3d1067ca75257f238bf0ab69c5dff1e35a49e232be38ef935403ec93c25592
 )
 vcpkg_extract_source_archive(SOURCE_PATH
     ARCHIVE "${ARCHIVE}"
