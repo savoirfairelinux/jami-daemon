@@ -1,0 +1,55 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "054433a6_d6c111b9",
+        "filename": "src/media/video/video_rtp_session.cpp",
+        "patchSetId": 3
+      },
+      "lineNbr": 1198,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-30T16:40:44Z",
+      "side": 1,
+      "message": "[warning] Line 1198: 🟡 This also applies the camera-derived ceiling to `file://` video sources. For example, a shared 1080p video is restricted to 2.5 Mbps even on a faster link, although the stated quality rationale is based on camera clips and the previous limit was 6 Mbps. Restrict this policy to camera sources, or establish and test an appropriate limit for file playback separately.",
+      "revId": "837b391f70d834511b30dcd6146444b2e1bcd8a0",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "48484e96_0a251e1e",
+        "filename": "src/media/video/video_rtp_session.cpp",
+        "patchSetId": 3
+      },
+      "lineNbr": 1201,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-30T16:40:44Z",
+      "side": 1,
+      "message": "[warning] Line 1201: 🟡 These ceilings are derived from H.264 measurements but are applied to every negotiated codec, including VP8, MPEG-4 and H.263. Their compression efficiency differs, so calls using those codecs can be permanently quality-limited despite available bandwidth. Gate the H.264 limits by codec or provide validated per-codec ceilings.",
+      "revId": "837b391f70d834511b30dcd6146444b2e1bcd8a0",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "4017e38c_34b1a99a",
+        "filename": "src/media/video/video_rtp_session.cpp",
+        "patchSetId": 3
+      },
+      "lineNbr": 1207,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-30T16:40:44Z",
+      "side": 1,
+      "message": "[error] Line 1207: 🔴 The RTCP checker calls this without `mutex_`, while `startSender()` can replace `localVideoParams_` during a sender restart. Reading the non-atomic frame-rate rational concurrently with that assignment is a data race. Snapshot the frame rate under synchronization shared with the RTCP thread, or publish a separate atomic value for this calculation.",
+      "revId": "837b391f70d834511b30dcd6146444b2e1bcd8a0",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
