@@ -1,0 +1,22 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "e2d385a8_4e83adfe",
+        "filename": "contrib/src/pjproject/rules.mak",
+        "patchSetId": 2
+      },
+      "lineNbr": 2,
+      "author": {
+        "id": 90
+      },
+      "writtenOn": "2026-12-30T19:26:19Z",
+      "side": 1,
+      "message": "PS2 updates the MSVC overlay to the same commit (ref, SHA-512 and port-version). The MSBuild configuration has not been tried locally; leaving this open until the daemon-msvc-vcpkg job passes.",
+      "parentUuid": "3f91c54d_36b5265a",
+      "revId": "055ce3753b6e04f456ac3eafe97ddbdec636d833",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
