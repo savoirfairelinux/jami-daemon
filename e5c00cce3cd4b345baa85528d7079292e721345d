@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "3f91c54d_36b5265a",
+        "filename": "contrib/src/pjproject/rules.mak",
+        "patchSetId": 1
+      },
+      "lineNbr": 2,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-30T18:26:53Z",
+      "side": 1,
+      "message": "[error] Line 2: 🔴 Update the MSVC vcpkg overlay as well: `contrib/vcpkg/ports/pjproject/portfile.cmake` still pins `48a63353` (2.15.1), so Windows builds do not receive 2.18 or its ICE and SDP fixes. Update its ref and checksum and bump the port version; ensure its MSBuild configuration works with the new fork.",
+      "revId": "e5c00cce3cd4b345baa85528d7079292e721345d",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
