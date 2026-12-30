@@ -109,6 +109,12 @@ This automatically builds the `contrib` dependencies and then the daemon.
 
 ## How to compile the daemon for Android (on a Linux or macOS host)
 
+Install Rust with rustup for the yffi collaborative-editing dependency. The
+build uses Cargo and rustc from the active rustup toolchain and installs its
+Android target if needed, even when standalone Rust binaries are on `PATH`.
+If you override `CARGO` or `RUSTC`, use matching tools with the Android target
+already installed.
+
 ### A) With CMake
 
 ```bash

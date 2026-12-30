@@ -4,10 +4,6 @@ PKGS += yffi
 YFFI_VERSION := 03e14a0232903498299a9e717c7ee8001e40e5db
 YFFI_URL := https://github.com/y-crdt/y-crdt/archive/$(YFFI_VERSION).tar.gz
 
-# Rust's cargo is a host build tool (like a compiler); allow override, fall back to rustup's path.
-CARGO ?= $(shell command -v cargo 2>/dev/null || echo $(HOME)/.cargo/bin/cargo)
-RUSTC ?= $(shell command -v rustc 2>/dev/null || echo $(HOME)/.cargo/bin/rustc)
-
 ifeq ($(call need_pkg,'yrs >= 0.27'),)
 PKGS_FOUND += yffi
 endif
@@ -85,32 +81,37 @@ yffi: yffi-$(YFFI_VERSION).tar.gz
 # contrib revision then produce the same library, and a dependency published after
 # ours cannot silently enter the build.
 .yffi: yffi .sum-yffi
-	@command -v $(CARGO) >/dev/null 2>&1 || { \
-		echo "yffi: cargo not found. Install the Rust toolchain or set CARGO=/path/to/cargo."; \
-		exit 1; \
-	}
-	@# Cross-compiling needs the Rust standard library built for that target, and a
-	@# default toolchain install only ships the host one. Missing, cargo does not say
-	@# so up front: it downloads and compiles dependencies first, then stops on
-	@# "can't find crate for `std`". Settle it here, before any work is done.
-	@if [ -n "$(YFFI_RUST_TARGET)" ]; then \
-		libdir=`$(RUSTC) --print target-libdir --target=$(YFFI_RUST_TARGET) 2>/dev/null`; \
-		if [ -z "$$libdir" ] || [ ! -d "$$libdir" ]; then \
-			ok=no; \
-			if command -v rustup >/dev/null 2>&1; then \
-				echo "yffi: installing the Rust standard library for $(YFFI_RUST_TARGET)"; \
-				rustup target add $(YFFI_RUST_TARGET) && ok=yes; \
-			fi; \
-			if [ "$$ok" != yes ]; then \
-				echo "yffi: no Rust standard library for $(YFFI_RUST_TARGET)."; \
-				echo "yffi: run 'rustup target add $(YFFI_RUST_TARGET)', or, if the"; \
-				echo "yffi: toolchain is read-only (a build image), add that target"; \
-				echo "yffi: to the image instead of at build time."; \
-				exit 1; \
-			fi; \
+	@# Resolve both tools through rustup so standalone Rust binaries on PATH cannot
+	@# end up using a different sysroot from the one rustup installs targets into.
+	cd "$<" || exit 1; \
+	rustup=; \
+	cargo="$(CARGO)"; rustc="$(RUSTC)"; \
+	if [ -z "$$cargo" ] && [ -z "$$rustc" ]; then \
+		rustup=$$(command -v rustup || command -v "$(HOME)/.cargo/bin/rustup"); \
+	fi; \
+	if [ -n "$$rustup" ]; then \
+		cargo=$$("$$rustup" which cargo) && rustc=$$("$$rustup" which rustc) || exit 1; \
+	else \
+		cargo=$${cargo:-cargo}; rustc=$${rustc:-rustc}; \
+	fi; \
+	for tool in "$$cargo" "$$rustc"; do \
+		command -v "$$tool" >/dev/null 2>&1 || { \
+			echo "yffi: $$tool not found. Install Rust or set CARGO and RUSTC." >&2; \
+			exit 1; \
+		}; \
+	done; \
+	if [ -n "$(YFFI_RUST_TARGET)" ]; then \
+		libdir=$$("$$rustc" --print target-libdir --target=$(YFFI_RUST_TARGET)) || exit 1; \
+		if [ ! -d "$$libdir" ] && [ -n "$$rustup" ]; then \
+			echo "yffi: installing the Rust standard library for $(YFFI_RUST_TARGET)"; \
+			"$$rustup" target add $(YFFI_RUST_TARGET) || exit 1; \
 		fi; \
-	fi
-	cd $< && $(YFFI_CARGO_ENV) $(CARGO) build --release --locked --manifest-path yffi/Cargo.toml \
+		if [ ! -d "$$libdir" ]; then \
+			echo "yffi: install the Rust standard library for $(YFFI_RUST_TARGET) for $$rustc." >&2; \
+			exit 1; \
+		fi; \
+	fi; \
+	$(YFFI_CARGO_ENV) RUSTC="$$rustc" "$$cargo" build --release --locked --manifest-path yffi/Cargo.toml \
 		--target-dir target $(YFFI_CARGO_TARGET_ARG)
 	mkdir -p "$(PREFIX)/lib/pkgconfig" "$(PREFIX)/include"
 	install -m644 $</target/$(YFFI_LIB_SUBDIR)/libyrs.a "$(PREFIX)/lib/libyrs.a"
