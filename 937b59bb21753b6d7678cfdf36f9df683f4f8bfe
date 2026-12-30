@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "3dc7f855_ba17ef78",
+        "filename": "contrib/src/yffi/rules.mak",
+        "patchSetId": 1
+      },
+      "lineNbr": 93,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-30T21:33:15Z",
+      "side": 1,
+      "message": "[error] Line 93: 🔴 A `rustup` executable can be present without a configured default/override toolchain (for example, alongside a working distro-installed Cargo and rustc). In that case `rustup which` fails and this aborts even native builds that previously succeeded using the standalone tools on `PATH`. If rustup cannot resolve a toolchain, fall back to a matched standalone Cargo/rustc pair rather than failing merely because rustup is installed.",
+      "revId": "937b59bb21753b6d7678cfdf36f9df683f4f8bfe",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
