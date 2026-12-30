@@ -225,6 +225,8 @@ private:
     void remoteSdpKeepsMuxOnRtpPort();
     void remoteSdpParsesTransportCcFeedback();
     void parsesBrowserOfferWithoutSipSession();
+    void bundleIceUsesTaggedAnswerMedia();
+    void bundleIceRetaggingKeepsTheSameTransport();
     void publishedIpAcceptsMediaLevelConnections();
     void publishedIpUpdatesSessionConnection();
 
@@ -261,6 +263,8 @@ private:
     CPPUNIT_TEST(remoteSdpKeepsMuxOnRtpPort);
     CPPUNIT_TEST(remoteSdpParsesTransportCcFeedback);
     CPPUNIT_TEST(parsesBrowserOfferWithoutSipSession);
+    CPPUNIT_TEST(bundleIceUsesTaggedAnswerMedia);
+    CPPUNIT_TEST(bundleIceRetaggingKeepsTheSameTransport);
     CPPUNIT_TEST(publishedIpAcceptsMediaLevelConnections);
     CPPUNIT_TEST(publishedIpUpdatesSessionConnection);
     CPPUNIT_TEST_SUITE_END();
@@ -1777,6 +1781,89 @@ RtcpMuxSdpTest::parsesBrowserOfferWithoutSipSession()
                    != std::string::npos);
     CPPUNIT_ASSERT(!sdp.setReceivedOfferFromExternalSdp("not an SDP"));
     CPPUNIT_ASSERT_EQUAL(std::string("browser"), sdp.getIceAttributes().ufrag);
+}
+
+void
+RtcpMuxSdpTest::bundleIceUsesTaggedAnswerMedia()
+{
+    Sdp sdp("bundle-ice-answer");
+    auto pool = makePool("bundle-ice-answer");
+    const std::string candidate {"2 1 UDP 2130706431 192.0.2.20 6000 typ host"};
+    const std::string answer = "v=0\r\n"
+                               "o=- 0 0 IN IP4 192.0.2.20\r\n"
+                               "s=-\r\n"
+                               "c=IN IP4 192.0.2.20\r\n"
+                               "t=0 0\r\n"
+                               "a=group:BUNDLE v\r\n"
+                               "a=ice-ufrag:session\r\n"
+                               "a=ice-pwd:sessionpassword0123456789\r\n"
+                               "m=audio 0 RTP/AVP 0\r\n"
+                               "a=mid:a\r\n"
+                               "a=candidate:1 1 UDP 2130706431 192.0.2.10 5000 typ host\r\n"
+                               "m=video 6000 RTP/AVP 96\r\n"
+                               "a=mid:v\r\n"
+                               "a=rtcp-mux\r\n"
+                               "a=rtpmap:96 VP8/90000\r\n"
+                               "a=ice-ufrag:video\r\n"
+                               "a=candidate:"
+                               + candidate + "\r\n";
+    const auto* session = parseSdp(pool.get(), answer);
+    CPPUNIT_ASSERT(session);
+    sdp.setActiveRemoteSdpSession(session);
+
+    const auto ice = sdp.getBundleIce();
+    CPPUNIT_ASSERT_EQUAL(std::string("video"), ice.attributes.ufrag);
+    CPPUNIT_ASSERT_EQUAL(std::string("sessionpassword0123456789"), ice.attributes.pwd);
+    CPPUNIT_ASSERT_EQUAL(size_t {1}, ice.candidates.size());
+    CPPUNIT_ASSERT_EQUAL(candidate, ice.candidates.front());
+}
+
+void
+RtcpMuxSdpTest::bundleIceRetaggingKeepsTheSameTransport()
+{
+    const std::string header = "v=0\r\n"
+                               "o=- 0 0 IN IP4 192.0.2.20\r\n"
+                               "s=-\r\n"
+                               "c=IN IP4 192.0.2.20\r\n"
+                               "t=0 0\r\n";
+    const std::string candidate {"1 1 UDP 2130706431 192.0.2.20 6000 typ host"};
+    const std::string offer = header
+                              + "a=group:BUNDLE a v\r\n"
+                                "a=ice-ufrag:offered\r\n"
+                                "a=ice-pwd:offeredpassword0123456789\r\n"
+                                "m=audio 6000 RTP/AVP 0\r\n"
+                                "a=mid:a\r\n"
+                                "a=rtcp-mux\r\n"
+                                "a=candidate:"
+                              + candidate
+                              + "\r\n"
+                                "m=video 6000 RTP/AVP 96\r\n"
+                                "a=mid:v\r\n"
+                                "a=rtcp-mux\r\n"
+                                "a=rtpmap:96 VP8/90000\r\n";
+    const std::string answer = header
+                               + "a=group:BUNDLE v\r\n"
+                                 "m=audio 0 RTP/AVP 0\r\n"
+                                 "a=mid:a\r\n"
+                                 "m=video 7000 RTP/AVP 96\r\n"
+                                 "a=mid:v\r\n"
+                                 "a=rtcp-mux\r\n"
+                                 "a=rtpmap:96 VP8/90000\r\n";
+    const auto negotiate = [&answer](const std::string& remoteOffer) {
+        Sdp sdp("bundle-ice-retagged");
+        CPPUNIT_ASSERT(sdp.setReceivedOfferFromExternalSdp(remoteOffer));
+        CPPUNIT_ASSERT(sdp.setLocalAnswerFromExternalSdp(answer));
+        return sdp.getBundleIce();
+    };
+
+    const auto sharedTransport = negotiate(offer);
+    CPPUNIT_ASSERT_EQUAL(std::string("offered"), sharedTransport.attributes.ufrag);
+    CPPUNIT_ASSERT_EQUAL(size_t {1}, sharedTransport.candidates.size());
+    CPPUNIT_ASSERT_EQUAL(candidate, sharedTransport.candidates.front());
+
+    const auto separateTransport = negotiate(offer + "a=ice-ufrag:video\r\n");
+    CPPUNIT_ASSERT_EQUAL(std::string("video"), separateTransport.attributes.ufrag);
+    CPPUNIT_ASSERT(separateTransport.candidates.empty());
 }
 
 void

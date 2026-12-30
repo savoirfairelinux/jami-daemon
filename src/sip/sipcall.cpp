@@ -2931,13 +2931,13 @@ SIPCall::addLocalIceAttributes()
 }
 
 std::vector<IceCandidate>
-SIPCall::getAllRemoteCandidates(dhtnet::IceTransport& transport) const
+SIPCall::getAllRemoteCandidates(dhtnet::IceTransport& transport, const std::vector<std::string>& bundledCandidates) const
 {
     std::vector<IceCandidate> rem_candidates;
 
     if (bundleEnabled_) {
         IceCandidate cand;
-        for (const auto& line : sdp_->getBundleIceCandidates()) {
+        for (const auto& line : bundledCandidates) {
             if (transport.parseIceAttributeLine(0, line, cand)) {
                 JAMI_DEBUG("[call:{}] Add bundled remote ICE candidate: {}", getCallId(), line);
                 rem_candidates.emplace_back(std::move(cand));
@@ -4083,13 +4083,14 @@ SIPCall::startIceMedia()
     // Start transport on SDP data and wait for negotiation
     if (!sdp_)
         return;
-    auto rem_ice_attrs = sdp_->getIceAttributes();
+    const auto bundledIce = bundleEnabled_ ? sdp_->getBundleIce() : Sdp::BundleIce {};
+    const auto rem_ice_attrs = bundleEnabled_ ? bundledIce.attributes : sdp_->getIceAttributes();
     if (rem_ice_attrs.ufrag.empty() or rem_ice_attrs.pwd.empty()) {
         JAMI_ERROR("[call:{}] Missing remote media ICE attributes", getCallId());
         onFailure(PJSIP_SC_NOT_ACCEPTABLE_HERE);
         return;
     }
-    if (not iceMedia->startIce(rem_ice_attrs, getAllRemoteCandidates(*iceMedia))) {
+    if (not iceMedia->startIce(rem_ice_attrs, getAllRemoteCandidates(*iceMedia, bundledIce.candidates))) {
         JAMI_ERROR("[call:{}] ICE media failed to start", getCallId());
         onFailure(PJSIP_SC_NOT_ACCEPTABLE_HERE);
     }

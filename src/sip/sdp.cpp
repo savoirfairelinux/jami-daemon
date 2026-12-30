@@ -2100,20 +2100,79 @@ Sdp::getLocalBundleTagIndex() const
     return std::nullopt;
 }
 
-std::vector<std::string>
-Sdp::getBundleIceCandidates() const
+static std::vector<std::string>
+getMediaIceCandidates(const pjmedia_sdp_media* media)
 {
     std::vector<std::string> candidates;
-    const auto* session = activeRemoteSession_ ? activeRemoteSession_ : remoteSession_;
-    for (unsigned i = 0; session and candidates.empty() and i < session->media_count; ++i) {
-        const auto* media = session->media[i];
-        for (unsigned j = 0; j < media->attr_count; ++j) {
-            const auto* attribute = media->attr[j];
-            if (pj_stricmp2(&attribute->name, "candidate") == 0)
-                candidates.emplace_back(attribute->value.ptr, attribute->value.slen);
-        }
+    for (unsigned i = 0; i < media->attr_count; ++i) {
+        const auto* attribute = media->attr[i];
+        if (pj_stricmp2(&attribute->name, "candidate") == 0)
+            candidates.emplace_back(attribute->value.ptr, attribute->value.slen);
     }
     return candidates;
+}
+
+static dhtnet::IceTransport::Attribute
+getMediaIceAttributes(const pjmedia_sdp_session* session, const pjmedia_sdp_media* media)
+{
+    const auto getAttribute = [session, media](const char* name) -> std::string {
+        auto* attr = pjmedia_sdp_attr_find2(media->attr_count, media->attr, name, nullptr);
+        if (!attr)
+            attr = pjmedia_sdp_attr_find2(session->attr_count, session->attr, name, nullptr);
+        return attr ? std::string(attr->value.ptr, attr->value.slen) : std::string {};
+    };
+    return {getAttribute("ice-ufrag"), getAttribute("ice-pwd")};
+}
+
+Sdp::BundleIce
+Sdp::getBundleIce() const
+{
+    const auto answering = sdpDirection_ == SdpDirection::ANSWER;
+    // Use the original offer when answering: negotiation may discard attributes on rejected media.
+    const auto* session = activeRemoteSession_ ? activeRemoteSession_ : remoteSession_;
+    if (answering && remoteSession_)
+        session = remoteSession_;
+    if (!session)
+        return {};
+
+    const auto mids = getBundleMids(answering ? localSession_ : session);
+    if (mids.empty()) {
+        // A single-media Jami offer need not contain a BUNDLE group.
+        if (session->media_count == 1 && session->media[0]->desc.port != 0 && !hasBundleGroup(session))
+            return {getMediaIceAttributes(session, session->media[0]), getMediaIceCandidates(session->media[0])};
+        return {};
+    }
+
+    const auto findMedia = [session](std::string_view mid) -> const pjmedia_sdp_media* {
+        for (unsigned i = 0; i < session->media_count; ++i) {
+            if (getMidValue(session->media[i]) == mid)
+                return session->media[i];
+        }
+        return nullptr;
+    };
+    const auto remoteMids = getBundleMids(session, mids.front());
+    const auto* media = findMedia(mids.front());
+    if (remoteMids.empty() || !media || !media->desc.port)
+        return {};
+
+    BundleIce ice {getMediaIceAttributes(session, media), getMediaIceCandidates(media)};
+    if (!answering || !ice.candidates.empty() || remoteMids.front() == mids.front())
+        return ice;
+
+    // Tag-only Jami offers use the same credentials and default endpoint on every bundled m-line.
+    const auto* offeredTag = findMedia(remoteMids.front());
+    if (!offeredTag || offeredTag->desc.port != media->desc.port)
+        return ice;
+    const auto* mediaConn = media->conn ? media->conn : session->conn;
+    const auto* tagConn = offeredTag->conn ? offeredTag->conn : session->conn;
+    if (!mediaConn || !tagConn || pj_strcmp(&mediaConn->addr_type, &tagConn->addr_type) != 0
+        || pj_strcmp(&mediaConn->addr, &tagConn->addr) != 0)
+        return ice;
+    const auto offeredAttributes = getMediaIceAttributes(session, offeredTag);
+    if (!ice.attributes.ufrag.empty() && !ice.attributes.pwd.empty() && ice.attributes.ufrag == offeredAttributes.ufrag
+        && ice.attributes.pwd == offeredAttributes.pwd)
+        ice.candidates = getMediaIceCandidates(offeredTag);
+    return ice;
 }
 
 std::vector<std::string>
@@ -2143,15 +2202,7 @@ Sdp::getIceCandidates(unsigned media_index) const
         return {};
     }
 
-    std::vector<std::string> candidates;
-
-    for (unsigned i = 0; i < media->attr_count; i++) {
-        pjmedia_sdp_attr* attribute = media->attr[i];
-        if (pj_stricmp2(&attribute->name, "candidate") == 0)
-            candidates.push_back(std::string(attribute->value.ptr, attribute->value.slen));
-    }
-
-    return candidates;
+    return getMediaIceCandidates(media);
 }
 
 void

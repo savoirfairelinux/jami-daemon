@@ -241,9 +241,14 @@ public:
     // Local media section identified by the BUNDLE tag.
     std::optional<unsigned> getLocalBundleTagIndex() const;
 
-    // Remote candidates of the bundled transport, from the first section that
-    // lists any. Rejecting that section does not change the transport.
-    std::vector<std::string> getBundleIceCandidates() const;
+    struct BundleIce
+    {
+        dhtnet::IceTransport::Attribute attributes;
+        std::vector<std::string> candidates;
+    };
+
+    // Effective credentials and candidates for the negotiated remote BUNDLE transport.
+    BundleIce getBundleIce() const;
 
     void clearIce();
 

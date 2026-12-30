@@ -558,7 +558,8 @@ private:
     // Find the stream index with the matching label
     int findRtpStreamIndex(const std::string& label) const;
 
-    std::vector<IceCandidate> getAllRemoteCandidates(dhtnet::IceTransport& transport) const;
+    std::vector<IceCandidate> getAllRemoteCandidates(dhtnet::IceTransport& transport,
+                                                     const std::vector<std::string>& bundledCandidates) const;
 
     inline std::shared_ptr<const SIPCall> shared() const
     {
