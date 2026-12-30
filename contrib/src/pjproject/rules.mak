@@ -1,5 +1,5 @@
 # PJPROJECT
-PJPROJECT_VERSION := 48a63353a378e88a169551e265f33eae59ebd26c
+PJPROJECT_VERSION := fa88a885b8f46233ce0b74c50f9d7886ca30aebf
 PJPROJECT_URL := https://github.com/savoirfairelinux/pjproject/archive/${PJPROJECT_VERSION}.tar.gz
 
 # pjproject's aconfigure locates the GnuTLS *library* through pkg-config, but it
@@ -56,14 +56,6 @@ $(TARBALLS)/pjproject-$(PJPROJECT_VERSION).tar.gz:
 
 pjproject: pjproject-$(PJPROJECT_VERSION).tar.gz .sum-pjproject
 	$(UNPACK)
-	$(APPLY) $(SRC)/pjproject/0005-sdp-limits.patch
-ifdef HAVE_ANDROID
-	$(APPLY) $(SRC)/pjproject/0001-android.patch
-endif
-ifdef HAVE_IOS
-	$(APPLY) $(SRC)/pjproject/0003-disable-ios-pointtopoint.patch
-	$(APPLY) $(SRC)/pjproject/0004-ios-16.patch
-endif
 	$(UPDATE_AUTOCONFIG)
 	$(MOVE)
 

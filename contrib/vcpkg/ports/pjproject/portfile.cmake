@@ -3,19 +3,21 @@ vcpkg_check_linkage(ONLY_STATIC_LIBRARY)
 vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
     REPO savoirfairelinux/pjproject
-    REF 48a63353a378e88a169551e265f33eae59ebd26c
-    SHA512 b5630241f996b49636bab38da6c9842d7db2143c87a6036530be4b3ffc824b7061b87797a64c5340c72d57b76c34f68ccba4747e13aaabfa5b2101a057e7c92f
+    REF fa88a885b8f46233ce0b74c50f9d7886ca30aebf
+    SHA512 9e105fb822ac16a263ef9f28ec2cf0d714a292d10ed774b9372e128c3395a88545c10480f01c050181afddf649039ca085a1a65d0eb02b2f854b1b15cee77cf4
     HEAD_REF master
 )
 
 # Jami config_site.h settings for Windows (THIRD_PARTY_MEDIA left out, unused
 # outside pjsip-apps). Include/lib dirs come from USE_VCPKG_INTEGRATION.
+# pjmedia's SRTP is off: Jami has its own and libsrtp is not built here.
 file(APPEND "${SOURCE_PATH}/pjlib/include/pj/config_site.h" [[
 
 /*
  * WINDOWS settings (Jami).
  */
 #define PJ_OS_HAS_CHECK_STACK                   0
+#define PJMEDIA_HAS_SRTP                        0
 #define PJ_HAS_SSL_SOCK                         1
 #define PJ_SSL_SOCK_IMP                         PJ_SSL_SOCK_IMP_GNUTLS
 ]])
