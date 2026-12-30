@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "0466076b_791ab360",
+        "filename": "src/sip/sdp.cpp",
+        "patchSetId": 10
+      },
+      "lineNbr": 2108,
+      "author": {
+        "id": 6
+      },
+      "writtenOn": "2026-12-30T21:22:44Z",
+      "side": 1,
+      "message": "The first m-line with candidates need not be the negotiated BUNDLE tag. I reproduced this at the SDP level with a rejected audio m-line outside the BUNDLE group followed by tagged video: this loop returns the audio candidate and never reaches video. That can send ICE checks to the wrong transport on a bundled SIP or WebRTC leg. Select candidates and effective ICE credentials by the negotiated MID. When answering with a different tag, only use the original offered tag as a fallback if the effective credentials and advertised address and port match. The stacked fix at https://review.jami.net/c/jami-daemon/+/38002 implements this and covers both cases.",
+      "revId": "a9a37c5f425917571ee94ec4e5fb78c25f1af684",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
