@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "e535cc54_77f922e3",
+        "filename": "src/media/media_encoder.cpp",
+        "patchSetId": 6
+      },
+      "lineNbr": 471,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2026-12-30T18:24:15Z",
+      "side": 1,
+      "message": "[error] Line 471: 🔴 A real source-size change still uses the original sizing budget, which is never re-seeded while this sender is running. For example, enlarging a shared window from 640×360 to 1080p keeps the 800 kbps sizing budget and caps output at 640×360 even if congestion control has raised the live target. Recompute the sizing budget for the new source dimensions (and synchronize the session\u0027s seed), while preserving it across bitrate-only changes.",
+      "revId": "8119cf620afd868d714b316d768d23d05da174b8",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
