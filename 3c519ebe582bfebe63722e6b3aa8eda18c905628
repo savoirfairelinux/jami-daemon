@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "6cb52799_88b5263e",
+        "filename": "src/jamidht/conversation_module.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 1730,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2027-01-01T17:20:43Z",
+      "side": 1,
+      "message": "[error] Line 1730: 🔴 `exists()` follows symlinks, so if the original file was moved or deleted, this skips the dangling transfer link and commits the deletion. If the target later reappears, `onFileChannelRequest` can serve the supposedly deleted file again because it checks the original transfer commit. Remove the link itself using `symlink_status`/an appropriate non-following removal, and add a regression test that restores the target after deletion.",
+      "revId": "3c519ebe582bfebe63722e6b3aa8eda18c905628",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "53a87c61_e51f9637",
+        "filename": "src/jamidht/conversation_module.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 1733,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2027-01-01T17:20:43Z",
+      "side": 1,
+      "message": "[error] Line 1733: 🔴 A real removal failure (for example, permission denied) is logged but the deletion is still committed, leaving the file readable and requestable by conversation members. The `exists(path, ec)` failure path also ignores `ec` and does the same silently. Treat only a genuinely missing path as success; surface other errors and avoid reporting deletion unless the file is removed or otherwise made unavailable. Cover both status and removal failures.",
+      "revId": "3c519ebe582bfebe63722e6b3aa8eda18c905628",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
