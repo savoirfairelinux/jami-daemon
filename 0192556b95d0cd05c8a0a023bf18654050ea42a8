@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "afbb36eb_b4f98c15",
+        "filename": "src/media/audio/audio_frame_resizer.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 114,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2027-01-01T17:22:20Z",
+      "side": 1,
+      "message": "[error] Line 114: 🔴 A failed FIFO allocation permanently disables resizing for the current format: `setFormat()` updates `format_` even when allocation fails, and later calls with the same format never allocate again. Once memory becomes available, every non-passthrough frame is still dropped, potentially silencing calls until the resizer is recreated. Retry allocation when `queue_` is null (or propagate initialization failure so the owner can recreate it), and test recovery after an allocation failure.",
+      "revId": "0192556b95d0cd05c8a0a023bf18654050ea42a8",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "34ca2cdb_6b00ee46",
+        "filename": "src/media/audio/audio_frame_resizer.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 122,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2027-01-01T17:22:20Z",
+      "side": 1,
+      "message": "[error] Line 122: 🔴 Returning without reporting the failure can trap `AudioLayer::getToPlay()` in its dequeue/enqueue loop: when a telephone tone is active, it supplies frames indefinitely, but a persistently failing FIFO never produces output. This hangs the real-time audio callback and repeatedly logs errors. Return an explicit failure status and make the playback loop stop and emit silence on failure; cover this with a failing-FIFO test.",
+      "revId": "0192556b95d0cd05c8a0a023bf18654050ea42a8",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
