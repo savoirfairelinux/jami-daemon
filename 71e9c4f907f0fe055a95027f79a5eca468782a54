@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "4aa3b5c7_08221886",
+        "filename": "src/media/audio/aaudio/aaudiolayer.cpp",
+        "patchSetId": 3
+      },
+      "lineNbr": 549,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2027-01-01T18:21:58Z",
+      "side": 1,
+      "message": "[error] Line 549: 🔴 Revalidate the stream pointer after acquiring `mutex_` before scheduling the restart. The callback checks the atomic pointer before locking; an explicit `stopStream()` can clear it and close the stream while this callback waits, after which this line still queues a restart and can reopen a stream the caller explicitly stopped. Compare against the current pointer under the lock (and only queue while that stream remains active).",
+      "revId": "71e9c4f907f0fe055a95027f79a5eca468782a54",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
