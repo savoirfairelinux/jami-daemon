@@ -47,7 +47,7 @@ AudioFrameResizer::~AudioFrameResizer()
 int
 AudioFrameResizer::samples() const
 {
-    return av_audio_fifo_size(queue_);
+    return queue_ ? av_audio_fifo_size(queue_) : 0;
 }
 
 int
@@ -111,10 +111,15 @@ AudioFrameResizer::enqueue(std::shared_ptr<AudioFrame>&& frame)
     // voice activity
     hasVoice_ = frame->has_voice;
 
+    if (!queue_) {
+        JAMI_ERROR("Audio resizer queue is not initialized");
+        return;
+    }
+
     // queue reallocates itself if need be
     if ((ret = av_audio_fifo_write(queue_, reinterpret_cast<void**>(f->data), f->nb_samples)) < 0) {
         JAMI_ERROR("Audio resizer error: {}", libav_utils::getError(ret));
-        throw std::runtime_error("Failed to add audio to frame resizer");
+        return;
     }
 
     if (nextOutputPts_ == 0)
