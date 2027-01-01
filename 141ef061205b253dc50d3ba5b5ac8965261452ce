@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "dc1e6c2f_da3796a3",
+        "filename": "src/media/video/video_rtp_session.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 1354,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2027-01-01T17:40:40Z",
+      "side": 1,
+      "message": "[error] Line 1354: 🔴 This handler acquires `shared-\u003emutex_` and then calls `restartSender()`, which immediately acquires the same non-recursive mutex at line 491. Any valid queued restart therefore deadlocks the ioContext thread. Validate the generation and restart under a single mutex acquisition (for example, through a locked helper), rather than calling the locking wrapper while holding the lock.",
+      "revId": "141ef061205b253dc50d3ba5b5ac8965261452ce",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
