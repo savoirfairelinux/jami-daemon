@@ -1724,9 +1724,34 @@ ConversationModule::Impl::editMessage(const std::string& conversationId,
     // Commit message edition
     CommitMessage message;
     if (type == CommitType::DATA_TRANSFER) {
-        // Remove file!
+        // Remove file (or symlink itself, even if dangling) without failing when already absent.
         auto path = fileutils::get_data_dir() / accountId_ / "conversation_data" / conversationId / fileId;
-        dhtnet::fileutils::remove(path, true);
+        std::error_code ec;
+        auto status = std::filesystem::symlink_status(path, ec);
+        if (ec) {
+            if (ec != std::errc::no_such_file_or_directory) {
+                JAMI_ERROR("Unable to inspect file {:s}: {:s}", path.string(), ec.message());
+                return;
+            }
+        } else if (status.type() == std::filesystem::file_type::symlink) {
+            std::filesystem::remove(path, ec);
+            if (ec && ec != std::errc::no_such_file_or_directory) {
+                JAMI_ERROR("Unable to remove file link {:s}: {:s}", path.string(), ec.message());
+                return;
+            }
+        } else if (status.type() != std::filesystem::file_type::not_found) {
+            try {
+                if (dhtnet::fileutils::remove(path, true) != 0 && errno != ENOENT) {
+                    JAMI_ERROR("Unable to remove file {:s}: {:s}", path.string(), std::strerror(errno));
+                    return;
+                }
+            } catch (const std::filesystem::filesystem_error& e) {
+                if (e.code() != std::errc::no_such_file_or_directory) {
+                    JAMI_ERROR("Unable to remove file {:s}: {:s}", path.string(), e.what());
+                    return;
+                }
+            }
+        }
         message = CommitMessage::fileDeleted(editedId);
     } else if (type == CommitType::COLLAB_DOC) {
         // A document is retired by editing its announcement, like a file. What it
