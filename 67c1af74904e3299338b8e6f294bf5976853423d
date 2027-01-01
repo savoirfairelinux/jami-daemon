@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "b9929712_564e14ed",
+        "filename": "src/media/audio/aaudio/aaudiolayer.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 119,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2027-01-01T18:18:01Z",
+      "side": 1,
+      "message": "[error] Line 119: 🔴 If the worker enters this indefinite wait with only a capture stream (or no output streams), a later successful playback/ringtone start does not notify it, and data callbacks no longer notify it either. Underrun resizing then never runs for that output stream. Wake the worker when an output stream starts, or use a bounded wait even when no output stream is currently present.",
+      "revId": "67c1af74904e3299338b8e6f294bf5976853423d",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "26e99937_8356f402",
+        "filename": "src/media/audio/aaudio/aaudiolayer.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 255,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2027-01-01T18:18:01Z",
+      "side": 1,
+      "message": "[error] Line 255: 🔴 A persistent `AAUDIO_ERROR_DISCONNECTED` causes the worker to retry immediately: each failed start re-inserts the stream, so the loop predicate remains true and the loop holds `mutex_` while repeatedly opening and closing streams. This can consume a core and block stop/destruction indefinitely. Add bounded retry/backoff that releases the mutex and permits cancellation; apply it to all three stream types.",
+      "revId": "67c1af74904e3299338b8e6f294bf5976853423d",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
