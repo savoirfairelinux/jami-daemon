@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "c778450e_63526346",
+        "filename": "src/media/audio/audio_frame_resizer.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 111,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2027-01-01T17:38:59Z",
+      "side": 1,
+      "message": "[error] Line 111: 🔴 `frame` is moved into `cb_` at line 110, but this return then dereferences `f`, which may already have been freed if the callback releases the transferred `shared_ptr`. Save `f-\u003enb_samples` before invoking the callback and return the saved value to avoid a use-after-free on the pass-through path.",
+      "revId": "e3a65ed6c492b4c338b93dc75b687eb022713ff5",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
