@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "cac8cb12_c63f2881",
+        "filename": "src/media/video/video_rtp_session.cpp",
+        "patchSetId": 3
+      },
+      "lineNbr": 1283,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2027-01-01T17:43:36Z",
+      "side": 1,
+      "message": "[error] Line 1283: 🔴 `senderMutex_` does not protect `videoMixer_` or `screenSharing_`, yet this helper reads them while RTCP-driven `setNewBitrate()` calls it under that lock. Conference transitions assign `videoMixer_` and `startSender()` assigns `screenSharing_` without `senderMutex_`, so these paths still have C++ data races. Synchronize these fields with the same lock (or take a safe snapshot under their actual protecting lock) before using them here.",
+      "revId": "2d77e879b3b9720c59e3aa276963abfc71627529",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
