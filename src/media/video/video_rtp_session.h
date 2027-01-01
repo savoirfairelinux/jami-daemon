@@ -96,6 +96,7 @@ public:
 
     void start(std::unique_ptr<dhtnet::IceSocket> rtp_sock, std::unique_ptr<dhtnet::IceSocket> rtcp_sock) override;
     void restartSender() override;
+    void restartSenderLocked();
     void stop() override;
     void setMuted(bool mute, Direction dir = Direction::SEND) override;
 
@@ -163,6 +164,9 @@ private:
     DeviceParams localVideoParams_;
 
     std::unique_ptr<VideoSender> sender_;
+    mutable std::mutex senderMutex_;
+    std::atomic<uint64_t> senderGeneration_ {0};
+    std::atomic_bool restartPending_ {false};
     std::shared_ptr<VideoReceiveThread> receiveThread_;
     std::shared_ptr<Conference> conferenceOwner_;
     Conference* conference_ {nullptr};
@@ -183,8 +187,9 @@ private:
     bool check_RTCP_Info_TCC(uint64_t*, RTCPInfo&);
     void adaptQualityAndBitrate();
     void setupVideoBitrateInfo();
+    void resetBitrateSeedLocked();
     size_t conferenceSenderCount() const;
-    void applyConferenceBitrateLimit();
+    void applyConferenceBitrateLimitLocked(size_t senderCount);
     void checkReceiver();
     float getPonderateLoss(float lastLoss);
     void delayMonitor(int gradient, int deltaT);
@@ -193,6 +198,7 @@ private:
     void applyAbsoluteBitrate(uint64_t bitrateBps);
     void setNewBitrate(unsigned int newBR);
     unsigned sendBitrateMax() const;
+    unsigned sendBitrateMaxLocked() const;
     uint64_t clampVideoBitrateBps(uint64_t bitrateBps) const;
     void sendReceiverEstimatedMaxBitrate(uint64_t bitrateBps);
     void emitMediaQualityState(const TransportCcControllerEstimate& estimate, uint64_t targetBitrateBps) const;
