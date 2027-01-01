@@ -72,7 +72,11 @@ private:
     AAudioStreamPtr playStream_ {nullptr};
     AAudioStreamPtr ringStream_ {nullptr};
     AAudioStreamPtr recStream_ {nullptr};
-    int previousUnderrunCount_ {0};
+    std::atomic<AAudioStream*> playStreamPtr_ {nullptr};
+    std::atomic<AAudioStream*> ringStreamPtr_ {nullptr};
+    std::atomic<AAudioStream*> recStreamPtr_ {nullptr};
+    std::atomic<int32_t> previousUnderrunCount_ {0};
+    std::atomic_bool underrunResizePending_ {false};
 
     static aaudio_data_callback_result_t dataCallback(AAudioStream* stream,
                                                       void* userData,

@@ -58,14 +58,65 @@ AAudioLayer::~AAudioLayer()
     stopStream(AudioDeviceType::ALL);
 }
 
+static void
+stopAndWait(AAudioStream* stream)
+{
+    if (!stream)
+        return;
+    aaudio_stream_state_t state = AAudioStream_getState(stream);
+    if (state == AAUDIO_STREAM_STATE_STOPPED || state == AAUDIO_STREAM_STATE_CLOSED
+        || state == AAUDIO_STREAM_STATE_CLOSING || state == AAUDIO_STREAM_STATE_DISCONNECTED) {
+        return;
+    }
+    if (state != AAUDIO_STREAM_STATE_STOPPING) {
+        AAudioStream_requestStop(stream);
+        state = AAudioStream_getState(stream);
+    }
+    auto inputState = state;
+    auto nextState = state;
+    constexpr int64_t kStopTimeoutNs = 200'000'000;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::nanoseconds(kStopTimeoutNs);
+    while (nextState != AAUDIO_STREAM_STATE_STOPPED && nextState != AAUDIO_STREAM_STATE_CLOSED
+           && nextState != AAUDIO_STREAM_STATE_DISCONNECTED) {
+        const auto remaining = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                   deadline - std::chrono::steady_clock::now())
+                                   .count();
+        if (remaining <= 0)
+            break;
+        if (AAudioStream_waitForStateChange(stream, inputState, &nextState, remaining) != AAUDIO_OK)
+            break;
+        inputState = nextState;
+    }
+}
+
 void
 AAudioLayer::loop()
 {
     std::unique_lock lk(mutex_);
+    auto predicate = [this] {
+        return not isRunning_ or not streamsToRestart_.empty()
+               or underrunResizePending_.load(std::memory_order_acquire);
+    };
     while (true) {
-        loopCv_.wait(lk, [this] { return not isRunning_ or not streamsToRestart_.empty(); });
+        if (playStream_)
+            loopCv_.wait_for(lk, std::chrono::milliseconds(250), predicate);
+        else
+            loopCv_.wait(lk, predicate);
         if (!isRunning_)
             break;
+        if (underrunResizePending_.exchange(false, std::memory_order_acq_rel) && playStream_) {
+            auto bufferSize = AAudioStream_getBufferSizeInFrames(playStream_.get());
+            auto bufferCapacity = AAudioStream_getBufferCapacityInFrames(playStream_.get());
+            auto burst = AAudioStream_getFramesPerBurst(playStream_.get());
+            if (burst > 0 && bufferSize + burst <= bufferCapacity) {
+                auto newSize = bufferSize + burst;
+                auto res = AAudioStream_setBufferSizeInFrames(playStream_.get(), newSize);
+                JAMI_WARNING("Underrun detected (count: {}), increasing buffer size to {} frames (result: {})",
+                             previousUnderrunCount_.load(std::memory_order_relaxed),
+                             newSize,
+                             res);
+            }
+        }
         auto streams = std::move(streamsToRestart_);
         for (auto stream : streams) {
             JAMI_WARNING("Restarting stream type {} after disconnection", (unsigned) stream);
@@ -172,9 +223,12 @@ AAudioLayer::startStreamLocked(AudioDeviceType stream)
             JAMI_ERROR("Failed to create playback stream");
             return;
         }
+        previousUnderrunCount_.store(0, std::memory_order_relaxed);
+        underrunResizePending_.store(false, std::memory_order_relaxed);
+        playStreamPtr_.store(playStream_.get(), std::memory_order_release);
         AudioFormat format = getStreamFormat(playStream_.get());
 
-        // Start with minimal buffer size (low latency) and let the callback increase it if underruns occur.
+        // Start with minimal buffer size (low latency) and let loop() increase it if underruns occur.
         AAudioStream_setBufferSizeInFrames(playStream_.get(), AAudioStream_getFramesPerBurst(playStream_.get()) * 2);
         // AAudioStream_setBufferSizeInFrames(playStream_.get(), 20 * format.sample_rate / 1000);
         auto bufferSize = AAudioStream_getBufferCapacityInFrames(playStream_.get());
@@ -190,6 +244,9 @@ AAudioLayer::startStreamLocked(AudioDeviceType stream)
             playbackChanged(true);
         } else {
             JAMI_ERROR("Error starting playback stream: {}", AAudio_convertResultToText(result));
+            playStreamPtr_.store(nullptr, std::memory_order_release);
+            playStream_.reset();
+            return;
         }
     } else if (stream == AudioDeviceType::RINGTONE) {
         if (ringStream_ || javaRingTrack_)
@@ -212,6 +269,7 @@ AAudioLayer::startStreamLocked(AudioDeviceType stream)
             JAMI_ERROR("Error opening ringtone stream");
             return;
         }
+        ringStreamPtr_.store(ringStream_.get(), std::memory_order_release);
         AudioFormat format = getStreamFormat(ringStream_.get());
         AAudioStream_setBufferSizeInFrames(ringStream_.get(), 20 * format.sample_rate / 1000);
         auto bufferSize = AAudioStream_getBufferCapacityInFrames(ringStream_.get());
@@ -226,6 +284,9 @@ AAudioLayer::startStreamLocked(AudioDeviceType stream)
             playbackChanged(true);
         } else {
             JAMI_ERROR("Error starting ringtone stream: {}", AAudio_convertResultToText(result));
+            ringStreamPtr_.store(nullptr, std::memory_order_release);
+            ringStream_.reset();
+            return;
         }
     } else if (stream == AudioDeviceType::CAPTURE) {
         if (recStream_)
@@ -235,6 +296,7 @@ AAudioLayer::startStreamLocked(AudioDeviceType stream)
             JAMI_ERROR("Error opening capture stream");
             return;
         }
+        recStreamPtr_.store(recStream_.get(), std::memory_order_release);
         auto result = AAudioStream_requestStart(recStream_.get());
         if (result == AAUDIO_OK) {
             AudioFormat format = getStreamFormat(recStream_.get());
@@ -243,6 +305,9 @@ AAudioLayer::startStreamLocked(AudioDeviceType stream)
             recordChanged(true);
         } else {
             JAMI_ERROR("Error starting capture stream: {}", AAudio_convertResultToText(result));
+            recStreamPtr_.store(nullptr, std::memory_order_release);
+            recStream_.reset();
+            return;
         }
     }
 
@@ -271,7 +336,9 @@ AAudioLayer::stopStreamLocked(AudioDeviceType stream)
 
     if (stream == AudioDeviceType::PLAYBACK || stream == AudioDeviceType::ALL) {
         if (playStream_) {
-            AAudioStream_requestStop(playStream_.get());
+            underrunResizePending_.store(false, std::memory_order_release);
+            stopAndWait(playStream_.get());
+            playStreamPtr_.store(nullptr, std::memory_order_release);
             playStream_.reset();
             playbackChanged(false);
         }
@@ -281,14 +348,16 @@ AAudioLayer::stopStreamLocked(AudioDeviceType stream)
         if (javaRingTrack_) {
             stopJavaRingStream();
         } else if (ringStream_) {
-            AAudioStream_requestStop(ringStream_.get());
+            stopAndWait(ringStream_.get());
+            ringStreamPtr_.store(nullptr, std::memory_order_release);
             ringStream_.reset();
         }
     }
 
     if (stream == AudioDeviceType::CAPTURE || stream == AudioDeviceType::ALL) {
         if (recStream_) {
-            AAudioStream_requestStop(recStream_.get());
+            stopAndWait(recStream_.get());
+            recStreamPtr_.store(nullptr, std::memory_order_release);
             recStream_.reset();
             recordChanged(false);
         }
@@ -314,27 +383,22 @@ AAudioLayer::dataCallback(AAudioStream* stream, void* userData, void* audioData,
     const bool isFloat = format.sampleFormat == AV_SAMPLE_FMT_FLT;
 
     if (direction == AAUDIO_DIRECTION_OUTPUT) {
-        // JAMI_WARNING("Playback callback: {} frames, format: {}, sample rate: {}", numFrames, (aaFormat ==
-        // AAUDIO_FORMAT_PCM_FLOAT) ? "Float" : "I16", sampleRate);
+        const bool isRingStream = stream == layer->ringStreamPtr_.load(std::memory_order_acquire);
 
-        // Optimize buffer size (Check for underruns)
-        int32_t underrunCount = AAudioStream_getXRunCount(stream);
-        if (underrunCount > layer->previousUnderrunCount_) {
-            layer->previousUnderrunCount_ = underrunCount;
-            auto bufferSize = AAudioStream_getBufferSizeInFrames(stream);
-            auto bufferCapacity = AAudioStream_getBufferCapacityInFrames(stream);
-            auto burst = AAudioStream_getFramesPerBurst(stream);
-
-            if (bufferSize + burst <= bufferCapacity) {
-                AAudioStream_setBufferSizeInFrames(stream, bufferSize + burst);
-                JAMI_WARNING("Underrun detected (count: {}), increasing buffer size to {} frames",
-                             underrunCount,
-                             bufferSize + burst);
+        // Defer buffer resizing and logging out of the real-time callback thread.
+        if (!isRingStream) {
+            int32_t underrunCount = AAudioStream_getXRunCount(stream);
+            int32_t prev = layer->previousUnderrunCount_.load(std::memory_order_relaxed);
+            if (underrunCount > prev
+                && layer->previousUnderrunCount_.compare_exchange_strong(prev,
+                                                                         underrunCount,
+                                                                         std::memory_order_acq_rel)) {
+                layer->underrunResizePending_.store(true, std::memory_order_release);
+                layer->loopCv_.notify_one();
             }
         }
 
-        auto frame = stream == layer->ringStream_.get() ? layer->getToRing(format, numFrames)
-                                                        : layer->getToPlay(format, numFrames);
+        auto frame = isRingStream ? layer->getToRing(format, numFrames) : layer->getToPlay(format, numFrames);
         auto emitSilence = [&] {
             if (isFloat)
                 std::fill_n(static_cast<float*>(audioData), numSamples, 0.0f);
@@ -342,7 +406,7 @@ AAudioLayer::dataCallback(AAudioStream* stream, void* userData, void* audioData,
                 std::fill_n(static_cast<int16_t*>(audioData), numSamples, int16_t(0));
         };
 
-        if (stream != layer->ringStream_.get() && layer->isPlaybackMuted()) {
+        if (!isRingStream && layer->isPlaybackMuted()) {
             // Explicit call-audio mute (see AudioLayer::mutePlayback()): still drain the
             // playback queue via getToPlay() above so it doesn't build up an ever-growing
             // backlog while muted, but discard the samples and emit silence instead.
@@ -382,9 +446,17 @@ void
 AAudioLayer::errorCallback(AAudioStream* stream, void* userData, aaudio_result_t error)
 {
     AAudioLayer* layer = static_cast<AAudioLayer*>(userData);
-    auto streamType = (stream == layer->playStream_.get())  ? AudioDeviceType::PLAYBACK
-                      : (stream == layer->recStream_.get()) ? AudioDeviceType::CAPTURE
-                                                            : AudioDeviceType::RINGTONE;
+    if (!layer)
+        return;
+    AudioDeviceType streamType;
+    if (stream == layer->playStreamPtr_.load(std::memory_order_acquire))
+        streamType = AudioDeviceType::PLAYBACK;
+    else if (stream == layer->recStreamPtr_.load(std::memory_order_acquire))
+        streamType = AudioDeviceType::CAPTURE;
+    else if (stream == layer->ringStreamPtr_.load(std::memory_order_acquire))
+        streamType = AudioDeviceType::RINGTONE;
+    else
+        return;
     JAMI_ERROR("AAudio error: {} for type {}", AAudio_convertResultToText(error), (unsigned) streamType);
 
     if (error == AAUDIO_ERROR_DISCONNECTED) {
