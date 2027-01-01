@@ -182,6 +182,10 @@ CongestionControlTest::sendBitrateIsLimitedBySourceSize()
 
     const auto maxFor = [&](unsigned pixels, double frameRate = 30) {
         session.localVideoParams_.framerate = frameRate;
+        {
+            std::lock_guard lk(session.senderMutex_);
+            session.sendFrameRate_ = frameRate;
+        }
         session.seedVideoBitrate(pixels);
         return session.sendBitrateMax();
     };
@@ -204,13 +208,29 @@ CongestionControlTest::sendBitrateIsLimitedBySourceSize()
     CPPUNIT_ASSERT_EQUAL(900u, session.getVideoBitrateInfo().videoBitrateCurrent);
 
     session.screenSharing_ = true;
+    {
+        std::lock_guard lk(session.senderMutex_);
+        session.isScreenSharing_ = true;
+    }
     CPPUNIT_ASSERT_EQUAL(6000u, session.sendBitrateMax());
     session.screenSharing_ = false;
+    {
+        std::lock_guard lk(session.senderMutex_);
+        session.isScreenSharing_ = false;
+    }
     CPPUNIT_ASSERT_EQUAL(1700u, session.sendBitrateMax());
 
     session.videoMixer_ = std::make_shared<video::VideoMixer>("bitrate-limit-test");
+    {
+        std::lock_guard lk(session.senderMutex_);
+        session.hasVideoMixer_ = true;
+    }
     CPPUNIT_ASSERT_EQUAL(6000u, session.sendBitrateMax());
     session.videoMixer_.reset();
+    {
+        std::lock_guard lk(session.senderMutex_);
+        session.hasVideoMixer_ = false;
+    }
 }
 
 void
