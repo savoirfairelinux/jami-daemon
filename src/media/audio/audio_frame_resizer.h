@@ -68,7 +68,7 @@ public:
      *
      * NOTE @frame's format must match @format_, or this will fail.
      */
-    void enqueue(std::shared_ptr<AudioFrame>&& frame);
+    int enqueue(std::shared_ptr<AudioFrame>&& frame);
 
     /**
      * Notifies owner of a new frame.
