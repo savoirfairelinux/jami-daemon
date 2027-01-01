@@ -200,9 +200,18 @@ VideoRtpSession::getVideoBitrateInfo()
 }
 
 void
+VideoRtpSession::resetBitrateSeedLocked()
+{
+    bitrateSeeded_ = false;
+    seededPixels_ = 0;
+    seededCodecId_ = 0;
+    uncappedVideoBitrateMax_ = 0;
+}
+
+void
 VideoRtpSession::seedVideoBitrate(unsigned pixels)
 {
-    if (pixels == 0 or (bitrateSeeded_ and pixels == seededPixels_))
+    if (pixels == 0)
         return;
 
     auto codecVideo = std::static_pointer_cast<jami::SystemVideoCodecInfo>(send_.codec);
@@ -213,16 +222,24 @@ VideoRtpSession::seedVideoBitrate(unsigned pixels)
     const auto initialBitrate = videoMixer_ ? static_cast<unsigned>(pixels * frameRate * CONFERENCE_START_BITS_PER_PIXEL
                                                                     / BITS_PER_KILOBIT)
                                             : static_cast<unsigned>(pixels * 0.001);
-    videoBitrateInfo_.videoBitrateCurrent = std::max(initialBitrate, SystemCodecInfo::DEFAULT_VIDEO_BITRATE);
-    uncappedVideoBitrateMax_ = std::max((unsigned int) (pixels * 0.0015), SystemCodecInfo::DEFAULT_MAX_BITRATE);
-    videoBitrateInfo_.videoBitrateMax = uncappedVideoBitrateMax_;
-    bitrateSeeded_ = true;
-    seededPixels_ = pixels;
-    seededCodecId_ = codecVideo->id;
-    applyConferenceBitrateLimit();
+    const auto senderCount = conferenceSenderCount();
+    unsigned currentBitrate = 0;
+    {
+        std::lock_guard lk(senderMutex_);
+        if (bitrateSeeded_ and pixels == seededPixels_)
+            return;
+        videoBitrateInfo_.videoBitrateCurrent = std::max(initialBitrate, SystemCodecInfo::DEFAULT_VIDEO_BITRATE);
+        uncappedVideoBitrateMax_ = std::max((unsigned int) (pixels * 0.0015), SystemCodecInfo::DEFAULT_MAX_BITRATE);
+        videoBitrateInfo_.videoBitrateMax = uncappedVideoBitrateMax_;
+        bitrateSeeded_ = true;
+        seededPixels_ = pixels;
+        seededCodecId_ = codecVideo->id;
+        applyConferenceBitrateLimitLocked(senderCount);
+        currentBitrate = videoBitrateInfo_.videoBitrateCurrent;
+    }
     JAMI_LOG("[{}] Initial video bitrate: {} Kbps for {} pixels",
              fmt::ptr(this),
-             videoBitrateInfo_.videoBitrateCurrent,
+             currentBitrate,
              pixels);
 }
 
@@ -233,13 +250,16 @@ VideoRtpSession::updateMedia(const MediaDescription& send, const MediaDescriptio
 {
     BaseType::updateMedia(send, receive);
     const auto codecVideo = std::static_pointer_cast<jami::SystemVideoCodecInfo>(send_.codec);
-    if (not codecVideo or codecVideo->id != seededCodecId_) {
-        bitrateSeeded_ = false;
-        seededPixels_ = 0;
-        seededCodecId_ = 0;
-        uncappedVideoBitrateMax_ = 0;
-        setupVideoBitrateInfo();
+    bool shouldReset = false;
+    {
+        std::lock_guard lk(senderMutex_);
+        if (not codecVideo or codecVideo->id != seededCodecId_) {
+            resetBitrateSeedLocked();
+            shouldReset = true;
+        }
     }
+    if (shouldReset)
+        setupVideoBitrateInfo();
     const auto pixels = videoMixer_ ? static_cast<unsigned>(videoMixer_->getWidth())
                                           * static_cast<unsigned>(videoMixer_->getHeight())
                                     : localVideoParams_.height * localVideoParams_.width;
@@ -331,7 +351,11 @@ VideoRtpSession::startSender()
         }
 
         if (not conference_) {
-            videoLocal_ = getVideoInput(input_);
+            auto newVideoLocal = getVideoInput(input_);
+            {
+                std::lock_guard lk(senderMutex_);
+                videoLocal_ = std::move(newVideoLocal);
+            }
             screenSharing_ = input_.starts_with(libjami::Media::VideoProtocolPrefix::DISPLAY)
                              or input_.ends_with(DEVICE_DESKTOP);
             if (videoLocal_) {
@@ -379,7 +403,10 @@ VideoRtpSession::startSender()
         setupVideoBitrateInfo();
         if (not videoMixer_)
             seedVideoBitrate(localVideoParams_.height * localVideoParams_.width);
-        send_.bitrate = videoBitrateInfo_.videoBitrateCurrent;
+        {
+            std::lock_guard lk(senderMutex_);
+            send_.bitrate = videoBitrateInfo_.videoBitrateCurrent;
+        }
         // NOTE:
         // Current implementation does not handle resolution change
         // (needed by window sharing feature) with HW codecs, so HW
@@ -391,7 +418,10 @@ VideoRtpSession::startSender()
             initSeqVal_ = socketPair_->lastSeqValOut();
 
         try {
-            sender_.reset();
+            {
+                std::lock_guard lk(senderMutex_);
+                sender_.reset();
+            }
             socketPair_->stopSendOp(false);
             MediaStream ms = !videoMixer_
                                  ? MediaStream("video sender",
@@ -414,14 +444,22 @@ VideoRtpSession::startSender()
                 // while a mixer resolution change re-seeds the budget.
                 const auto pixels = static_cast<unsigned>(ms.width) * static_cast<unsigned>(ms.height);
                 seedVideoBitrate(pixels);
-                send_.bitrate = videoBitrateInfo_.videoBitrateCurrent;
+                {
+                    std::lock_guard lk(senderMutex_);
+                    send_.bitrate = videoBitrateInfo_.videoBitrateCurrent;
+                }
                 ms.bitrate = static_cast<int>(send_.bitrate);
             }
             socketPair_->setRtpPacingBitrate(uint64_t(send_.bitrate * PACING_RATE_MULTIPLIER) * BITS_PER_KILOBIT);
-            sender_.reset(
-                new VideoSender(getRemoteRtpUri(), ms, send_, *socketPair_, initSeqVal_ + 1, mtu_, allowHwAccel));
-            if (changeOrientationCallback_)
-                sender_->setChangeOrientationCallback(changeOrientationCallback_);
+            auto newSender = std::make_unique<VideoSender>(
+                getRemoteRtpUri(), ms, send_, *socketPair_, initSeqVal_ + 1, mtu_, allowHwAccel);
+            {
+                std::lock_guard lk(senderMutex_);
+                if (changeOrientationCallback_)
+                    newSender->setChangeOrientationCallback(changeOrientationCallback_);
+                sender_ = std::move(newSender);
+                senderGeneration_.fetch_add(1, std::memory_order_release);
+            }
             if (socketPair_) {
                 socketPair_->setPacketLossCallback([this]() { requestPeerKeyframe(); });
                 socketPair_->setKeyframeRequestCallback([this]() { onKeyframeRequestReceived(); });
@@ -479,7 +517,9 @@ VideoRtpSession::stopSender(bool forceStopSocket)
             videoLocal_->detach(sender_.get());
         if (videoMixer_)
             videoMixer_->detach(sender_.get());
+        std::lock_guard lk(senderMutex_);
         sender_.reset();
+        senderGeneration_.fetch_add(1, std::memory_order_release);
     }
 
     if (socketPair_) {
@@ -730,17 +770,21 @@ VideoRtpSession::stop()
     rtcpCheckerThread_.join();
 
     // reset default video quality if exist
-    if (videoBitrateInfo_.videoQualityCurrent != SystemCodecInfo::DEFAULT_NO_QUALITY)
-        videoBitrateInfo_.videoQualityCurrent = SystemCodecInfo::DEFAULT_CODEC_QUALITY;
+    {
+        std::lock_guard lk(senderMutex_);
+        senderGeneration_.fetch_add(1, std::memory_order_release);
+        if (videoBitrateInfo_.videoQualityCurrent != SystemCodecInfo::DEFAULT_NO_QUALITY)
+            videoBitrateInfo_.videoQualityCurrent = SystemCodecInfo::DEFAULT_CODEC_QUALITY;
 
-    videoBitrateInfo_.videoBitrateCurrent = SystemCodecInfo::DEFAULT_VIDEO_BITRATE;
-    bitrateSeeded_ = false;
-    seededPixels_ = 0;
-    seededCodecId_ = 0;
-    uncappedVideoBitrateMax_ = 0;
+        videoBitrateInfo_.videoBitrateCurrent = SystemCodecInfo::DEFAULT_VIDEO_BITRATE;
+        resetBitrateSeedLocked();
+    }
 
     socketPair_.reset();
-    videoLocal_.reset();
+    {
+        std::lock_guard lk(senderMutex_);
+        videoLocal_.reset();
+    }
 }
 
 void
@@ -804,6 +848,7 @@ VideoRtpSession::forceKeyFrame()
         return;
     }
 #endif
+    std::lock_guard lk(senderMutex_);
     if (sender_)
         sender_->forceKeyFrame();
 }
@@ -825,6 +870,7 @@ VideoRtpSession::setupVideoPipeline()
             videoLocal_->attach(sender_.get());
         }
     } else {
+        std::lock_guard lk(senderMutex_);
         videoLocal_.reset();
     }
 }
@@ -895,10 +941,10 @@ VideoRtpSession::enterConferenceLocked(Conference& conference, std::shared_ptr<C
 
     conference_ = &conference;
     videoMixer_ = conference.getVideoMixer();
-    bitrateSeeded_ = false;
-    seededPixels_ = 0;
-    seededCodecId_ = 0;
-    uncappedVideoBitrateMax_ = 0;
+    {
+        std::lock_guard lk(senderMutex_);
+        resetBitrateSeedLocked();
+    }
     JAMI_DEBUG("[conf:{}] Entering conference", conference.getConfId());
 
     if (send_.enabled or receiveThread_) {
@@ -944,10 +990,8 @@ VideoRtpSession::exitConferenceLocked(std::shared_ptr<Conference>& previousOwner
     }
 
     conference_ = nullptr;
-    bitrateSeeded_ = false;
-    seededPixels_ = 0;
-    seededCodecId_ = 0;
-    uncappedVideoBitrateMax_ = 0;
+    std::lock_guard lk(senderMutex_);
+    resetBitrateSeedLocked();
 }
 
 bool
@@ -1129,7 +1173,11 @@ VideoRtpSession::dropProcessing(RTCPInfo* rtcpi)
     }
 #endif
     auto pondLoss = getPonderateLoss(rtcpi->packetLoss);
-    auto oldBitrate = videoBitrateInfo_.videoBitrateCurrent;
+    unsigned oldBitrate = 0;
+    {
+        std::lock_guard lk(senderMutex_);
+        oldBitrate = videoBitrateInfo_.videoBitrateCurrent;
+    }
     int newBitrate = static_cast<int>(oldBitrate);
 
     // Fill histoLoss and histoJitter_ with samples
@@ -1162,12 +1210,17 @@ VideoRtpSession::processRembFeedback(uint64_t bitrateBps)
     const auto legacyMode = legacyRembEnabled_.load() && !(send_.rtcp_fb_goog_remb && receive_.rtcp_fb_goog_remb);
     const auto legacyCommand = legacyRembCommand(bitrateBps, legacyMode);
     if (legacyCommand != LegacyRembCommand::NONE) {
-        auto newBitrate = videoBitrateInfo_.videoBitrateCurrent;
+        unsigned newBitrate = 0;
+        time_point prevDecrease {};
+        {
+            std::lock_guard lk(senderMutex_);
+            newBitrate = videoBitrateInfo_.videoBitrateCurrent;
+            prevDecrease = lastBitrateDecrease;
+        }
         if (legacyCommand == LegacyRembCommand::DECREASE) {
             newBitrate = static_cast<unsigned>(std::lround(newBitrate * 0.85f));
         } else {
-            const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(clock::now()
-                                                                                       - lastBitrateDecrease);
+            const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(clock::now() - prevDecrease);
             const auto increase = std::min(static_cast<float>(elapsed.count()) / 600000.0f + 1.0f, 1.05f);
             newBitrate = static_cast<unsigned>(std::lround(newBitrate * increase));
         }
@@ -1193,6 +1246,13 @@ VideoRtpSession::applyAbsoluteBitrate(uint64_t bitrateBps)
 unsigned
 VideoRtpSession::sendBitrateMax() const
 {
+    std::lock_guard lk(senderMutex_);
+    return sendBitrateMaxLocked();
+}
+
+unsigned
+VideoRtpSession::sendBitrateMaxLocked() const
+{
     const auto max = videoBitrateInfo_.videoBitrateMax;
     if (not bitrateSeeded_ or videoMixer_ or screenSharing_)
         return max;
@@ -1210,8 +1270,13 @@ VideoRtpSession::sendBitrateMax() const
 uint64_t
 VideoRtpSession::clampVideoBitrateBps(uint64_t bitrateBps) const
 {
-    const auto minBitrateBps = uint64_t(videoBitrateInfo_.videoBitrateMin) * BITS_PER_KILOBIT;
-    const auto maxBitrateBps = uint64_t(videoBitrateInfo_.videoBitrateMax) * BITS_PER_KILOBIT;
+    uint64_t minBitrateBps = 0;
+    uint64_t maxBitrateBps = 0;
+    {
+        std::lock_guard lk(senderMutex_);
+        minBitrateBps = uint64_t(videoBitrateInfo_.videoBitrateMin) * BITS_PER_KILOBIT;
+        maxBitrateBps = uint64_t(videoBitrateInfo_.videoBitrateMax) * BITS_PER_KILOBIT;
+    }
 
     if (minBitrateBps && bitrateBps < minBitrateBps)
         bitrateBps = minBitrateBps;
@@ -1241,30 +1306,56 @@ VideoRtpSession::sendReceiverEstimatedMaxBitrate(uint64_t bitrateBps)
 void
 VideoRtpSession::setNewBitrate(unsigned int newBR)
 {
-    newBR = std::max(newBR, videoBitrateInfo_.videoBitrateMin);
-    newBR = std::min(newBR, sendBitrateMax());
+    bool changed = false;
+    {
+        std::lock_guard lk(senderMutex_);
+        newBR = std::max(newBR, videoBitrateInfo_.videoBitrateMin);
+        newBR = std::min(newBR, sendBitrateMaxLocked());
+        if (newBR < videoBitrateInfo_.videoBitrateCurrent)
+            lastBitrateDecrease = clock::now();
+        if (videoBitrateInfo_.videoBitrateCurrent != newBR) {
+            videoBitrateInfo_.videoBitrateCurrent = newBR;
+            changed = true;
+        }
+    }
     if (socketPair_)
         socketPair_->setRtpPacingBitrate(uint64_t(newBR * PACING_RATE_MULTIPLIER) * BITS_PER_KILOBIT);
 
-    if (newBR < videoBitrateInfo_.videoBitrateCurrent)
-        lastBitrateDecrease = clock::now();
-
-    if (videoBitrateInfo_.videoBitrateCurrent != newBR) {
-        videoBitrateInfo_.videoBitrateCurrent = newBR;
-
+    if (changed) {
 #if __ANDROID__
-        if (auto input_device = std::dynamic_pointer_cast<VideoInput>(videoLocal_))
-            emitSignal<libjami::VideoSignal::SetBitrate>(input_device->getConfig().name, (int) newBR);
+        std::shared_ptr<VideoInput> inputDevice;
+        {
+            std::lock_guard lk(senderMutex_);
+            inputDevice = std::dynamic_pointer_cast<VideoInput>(videoLocal_);
+        }
+        if (inputDevice)
+            emitSignal<libjami::VideoSignal::SetBitrate>(inputDevice->getConfig().name, (int) newBR);
 #endif
 
-        if (sender_) {
-            auto ret = sender_->setBitrate(newBR);
-            if (ret == -1)
-                JAMI_ERROR("Fail to access the encoder");
-            else if (ret == 0)
-                restartSender();
-        } else {
+        bool hasSender = false;
+        int ret = -1;
+        uint64_t generation = 0;
+        {
+            std::lock_guard lk(senderMutex_);
+            if (sender_) {
+                hasSender = true;
+                generation = senderGeneration_.load(std::memory_order_acquire);
+                ret = sender_->setBitrate(newBR);
+            }
+        }
+        if (!hasSender) {
             JAMI_ERROR("Fail to access the sender");
+        } else if (ret == -1) {
+            JAMI_ERROR("Fail to access the encoder");
+        } else if (ret == 0 && !restartPending_.exchange(true, std::memory_order_acq_rel)) {
+            asio::post(*Manager::instance().ioContext(), [w = weak_from_this(), generation]() {
+                if (auto shared = w.lock()) {
+                    shared->restartPending_.store(false, std::memory_order_release);
+                    std::lock_guard lock(shared->mutex_);
+                    if (shared->senderGeneration_.load(std::memory_order_acquire) == generation)
+                        shared->restartSender();
+                }
+            });
         }
     }
 }
@@ -1273,6 +1364,8 @@ void
 VideoRtpSession::setupVideoBitrateInfo()
 {
     auto codecVideo = std::static_pointer_cast<jami::SystemVideoCodecInfo>(send_.codec);
+    const auto senderCount = conferenceSenderCount();
+    std::lock_guard lk(senderMutex_);
     if (codecVideo) {
         // Once seeded, the current bitrate belongs to RTCP adaptation and the
         // maximum to the output resolution; only the bounds coming from the
@@ -1296,7 +1389,7 @@ VideoRtpSession::setupVideoBitrateInfo()
     } else {
         videoBitrateInfo_ = {0, 0, 0, 0, 0, 0, 0, MAX_ADAPTATIVE_BITRATE_ITERATION, PACKET_LOSS_THRESHOLD};
     }
-    applyConferenceBitrateLimit();
+    applyConferenceBitrateLimitLocked(senderCount);
 }
 
 size_t
@@ -1308,12 +1401,11 @@ VideoRtpSession::conferenceSenderCount() const
 }
 
 void
-VideoRtpSession::applyConferenceBitrateLimit()
+VideoRtpSession::applyConferenceBitrateLimitLocked(size_t senderCount)
 {
     if (!conference_ || videoBitrateInfo_.videoBitrateMax == 0)
         return;
 
-    const auto senderCount = conferenceSenderCount();
     // The encoder clamps at this limit, so initial sizing must use the same budget.
     const auto availableMax = std::min(videoBitrateInfo_.videoBitrateMax, SystemCodecInfo::DEFAULT_MAX_BITRATE);
     const auto maxPerSender = std::max<unsigned>(videoBitrateInfo_.videoBitrateMin, availableMax / senderCount);
@@ -1408,6 +1500,7 @@ VideoRtpSession::deinitRecorder()
 void
 VideoRtpSession::setChangeOrientationCallback(std::function<void(int)> cb)
 {
+    std::lock_guard lk(senderMutex_);
     changeOrientationCallback_ = std::move(cb);
     if (sender_)
         sender_->setChangeOrientationCallback(changeOrientationCallback_);
