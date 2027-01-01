@@ -1,0 +1,55 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "d5e7801e_5e17eb5d",
+        "filename": "src/media/video/video_rtp_session.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 430,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2027-01-01T17:27:54Z",
+      "side": 1,
+      "message": "[warning] Line 430: 🟡 The callback is copied before the new sender is published. If `setChangeOrientationCallback()` runs between this copy and line 434, it observes a null `sender_`, so the new sender permanently retains the old callback. Its assignment to `changeOrientationCallback_` also occurs outside `senderMutex_`. Protect the callback state with the same mutex and copy it to the new sender atomically with publication.",
+      "revId": "e0b0badc8cf35aeb9a6bd15a9f1e610cfa345427",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "e572cdb9_cf51c982",
+        "filename": "src/media/video/video_rtp_session.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 1296,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2027-01-01T17:27:54Z",
+      "side": 1,
+      "message": "[error] Line 1296: 🔴 Posting the restart lets `rtcpCheckerThread_` continue adapting while `startSender()` concurrently reads and rewrites `videoBitrateInfo_`, `bitrateSeeded_`, and related state without a common lock. This is a C++ data race; in particular, feedback received after `send_.bitrate` is captured but while `sender_` is null updates the current bitrate without applying it to the new encoder. Serialize bitrate state and sender construction with the checker, without taking `mutex_` across its join.",
+      "revId": "e0b0badc8cf35aeb9a6bd15a9f1e610cfa345427",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "43d9e15c_4392f3b1",
+        "filename": "src/media/video/video_rtp_session.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 1298,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2027-01-01T17:27:54Z",
+      "side": 1,
+      "message": "[warning] Line 1298: 🟡 The queued restart is not tied to the sender that requested it. If that sender is restarted, muted/unmuted, or the session is stopped and started before the handler runs, this restarts the replacement unnecessarily; multiple feedback updates can also queue multiple consecutive restarts and interrupt video. Coalesce pending requests and validate a sender/session generation under `mutex_` before restarting.",
+      "revId": "e0b0badc8cf35aeb9a6bd15a9f1e610cfa345427",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
