@@ -102,7 +102,11 @@ public:
 
     bool isSecure() const { return PJSIP_TRANSPORT_IS_SECURE(transport_); }
 
-    const TlsInfos& getTlsInfos() const { return tlsInfos_; }
+    TlsInfos getTlsInfos() const
+    {
+        std::lock_guard lock(tlsInfosMutex_);
+        return tlsInfos_;
+    }
 
     static bool isAlive(pjsip_transport_state state);
 
@@ -138,6 +142,7 @@ private:
     std::atomic_bool connected_ {false};
     std::string deviceId_ {};
     std::string peerAccountId_ {};
+    mutable std::mutex tlsInfosMutex_;
     TlsInfos tlsInfos_;
 };
 

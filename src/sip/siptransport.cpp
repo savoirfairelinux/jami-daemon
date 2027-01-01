@@ -112,6 +112,7 @@ SipTransport::stateCallback(pjsip_transport_state state, const pjsip_transport_s
     const auto* extInfo = static_cast<const pjsip_tls_state_info*>(info->ext_info);
     if (isSecure() && extInfo && extInfo->ssl_sock_info && extInfo->ssl_sock_info->established) {
         auto* tlsInfo = extInfo->ssl_sock_info;
+        std::lock_guard lock(tlsInfosMutex_);
         tlsInfos_.proto = (pj_ssl_sock_proto) tlsInfo->proto;
         tlsInfos_.cipher = tlsInfo->cipher;
         tlsInfos_.verifyStatus = (pj_ssl_cert_verify_flag_t) tlsInfo->verify_status;
@@ -125,6 +126,7 @@ SipTransport::stateCallback(pjsip_transport_state state, const pjsip_transport_s
             tlsInfos_.peerCert = std::make_shared<dht::crypto::Certificate>(bits);
         }
     } else {
+        std::lock_guard lock(tlsInfosMutex_);
         tlsInfos_ = {};
     }
 
