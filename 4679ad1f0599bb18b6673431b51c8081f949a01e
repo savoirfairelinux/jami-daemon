@@ -1,0 +1,55 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "ca286ebe_9db59ad9",
+        "filename": "src/media/audio/aaudio/aaudiolayer.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 247,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2027-01-01T18:12:57Z",
+      "side": 1,
+      "message": "[error] Line 247: 🔴 A disconnection during `requestStart()` can now leave this stream permanently silent: clearing the pointer makes a delayed error callback discard the disconnection, and the early return also skips creating the restart loop if this is the first stream. AudioDeviceGuard keeps the stream in use, so it will not automatically call `startStream()` again. Schedule recovery for a disconnected start failure and ensure the restart worker is running; apply this to all three stream types.",
+      "revId": "4679ad1f0599bb18b6673431b51c8081f949a01e",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "28a21cbd_3f47c664",
+        "filename": "src/media/audio/aaudio/aaudiolayer.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 389,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2027-01-01T18:12:57Z",
+      "side": 1,
+      "message": "[warning] Line 389: 🟡 This drops underrun adaptation for ringtone streams entirely. Previously a ringtone-only stream grew its own buffer when it underrran; now a device that cannot sustain the initial 20 ms buffer will keep producing glitches. Track ringtone underruns separately and resize the corresponding stream on the worker too.",
+      "revId": "4679ad1f0599bb18b6673431b51c8081f949a01e",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "29183a90_9d6e8b2e",
+        "filename": "src/media/audio/aaudio/aaudiolayer.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 397,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2027-01-01T18:12:57Z",
+      "side": 1,
+      "message": "[warning] Line 397: 🟡 `condition_variable::notify_one()` is a synchronization operation on the real-time audio callback and can enter the kernel or contend internally, introducing the callback stalls this change is intended to avoid. Have the worker poll the atomic flag on a bounded timer instead, without notifying from the data callback.",
+      "revId": "4679ad1f0599bb18b6673431b51c8081f949a01e",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
