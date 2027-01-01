@@ -72,7 +72,13 @@ private:
     AAudioStreamPtr playStream_ {nullptr};
     AAudioStreamPtr ringStream_ {nullptr};
     AAudioStreamPtr recStream_ {nullptr};
-    int previousUnderrunCount_ {0};
+    std::atomic<AAudioStream*> playStreamPtr_ {nullptr};
+    std::atomic<AAudioStream*> ringStreamPtr_ {nullptr};
+    std::atomic<AAudioStream*> recStreamPtr_ {nullptr};
+    std::atomic<int32_t> previousPlayUnderrunCount_ {0};
+    std::atomic<int32_t> previousRingUnderrunCount_ {0};
+    std::atomic_bool playUnderrunResizePending_ {false};
+    std::atomic_bool ringUnderrunResizePending_ {false};
 
     static aaudio_data_callback_result_t dataCallback(AAudioStream* stream,
                                                       void* userData,
@@ -85,12 +91,15 @@ private:
     void stopCapture();
 
     void loop();
+    void scheduleRestartLocked(AudioDeviceType stream);
     void startStreamLocked(AudioDeviceType stream);
     void stopStreamLocked(AudioDeviceType stream);
 
     std::thread loopThread_;
     std::condition_variable loopCv_;
     std::set<AudioDeviceType> streamsToRestart_;
+    std::map<AudioDeviceType, int> restartAttempts_;
+    std::map<AudioDeviceType, std::chrono::steady_clock::time_point> restartDue_;
     bool isRunning_ {false};
 
     bool startJavaRingStream();
