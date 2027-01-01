@@ -107,25 +107,27 @@ SipTransport::stateToStr(pjsip_transport_state state)
 void
 SipTransport::stateCallback(pjsip_transport_state state, const pjsip_transport_state_info* info)
 {
-    connected_ = state == PJSIP_TP_STATE_CONNECTED;
-
     const auto* extInfo = static_cast<const pjsip_tls_state_info*>(info->ext_info);
-    if (isSecure() && extInfo && extInfo->ssl_sock_info && extInfo->ssl_sock_info->established) {
-        auto* tlsInfo = extInfo->ssl_sock_info;
-        tlsInfos_.proto = (pj_ssl_sock_proto) tlsInfo->proto;
-        tlsInfos_.cipher = tlsInfo->cipher;
-        tlsInfos_.verifyStatus = (pj_ssl_cert_verify_flag_t) tlsInfo->verify_status;
-        if (!tlsInfos_.peerCert) {
-            const auto& peers = tlsInfo->remote_cert_info->raw_chain;
-            std::vector<std::pair<const uint8_t*, const uint8_t*>> bits;
-            bits.resize(peers.cnt);
-            std::transform(peers.cert_raw, peers.cert_raw + peers.cnt, std::begin(bits), [](const pj_str_t& crt) {
-                return std::make_pair((uint8_t*) crt.ptr, (uint8_t*) (crt.ptr + crt.slen));
-            });
-            tlsInfos_.peerCert = std::make_shared<dht::crypto::Certificate>(bits);
+    {
+        std::lock_guard lock(tlsInfosMutex_);
+        connected_ = state == PJSIP_TP_STATE_CONNECTED;
+        if (isSecure() && extInfo && extInfo->ssl_sock_info && extInfo->ssl_sock_info->established) {
+            auto* tlsInfo = extInfo->ssl_sock_info;
+            tlsInfos_.proto = (pj_ssl_sock_proto) tlsInfo->proto;
+            tlsInfos_.cipher = tlsInfo->cipher;
+            tlsInfos_.verifyStatus = (pj_ssl_cert_verify_flag_t) tlsInfo->verify_status;
+            if (!tlsInfos_.peerCert) {
+                const auto& peers = tlsInfo->remote_cert_info->raw_chain;
+                std::vector<std::pair<const uint8_t*, const uint8_t*>> bits;
+                bits.resize(peers.cnt);
+                std::transform(peers.cert_raw, peers.cert_raw + peers.cnt, std::begin(bits), [](const pj_str_t& crt) {
+                    return std::make_pair((uint8_t*) crt.ptr, (uint8_t*) (crt.ptr + crt.slen));
+                });
+                tlsInfos_.peerCert = std::make_shared<dht::crypto::Certificate>(bits);
+            }
+        } else {
+            tlsInfos_ = {};
         }
-    } else {
-        tlsInfos_ = {};
     }
 
     std::vector<SipTransportStateCallback> cbs;

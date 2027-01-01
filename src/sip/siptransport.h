@@ -30,6 +30,7 @@
 #include <atomic>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <map>
 #include <string>
 #include <memory>
@@ -102,14 +103,30 @@ public:
 
     bool isSecure() const { return PJSIP_TRANSPORT_IS_SECURE(transport_); }
 
-    const TlsInfos& getTlsInfos() const { return tlsInfos_; }
+    TlsInfos getTlsInfos() const
+    {
+        std::lock_guard lock(tlsInfosMutex_);
+        return tlsInfos_;
+    }
+
+    std::optional<TlsInfos> getConnectedTlsInfos() const
+    {
+        std::lock_guard lock(tlsInfosMutex_);
+        if (!connected_)
+            return std::nullopt;
+        return tlsInfos_;
+    }
 
     static bool isAlive(pjsip_transport_state state);
 
     /** Only makes sense for connection-oriented transports */
     bool isConnected() const noexcept { return connected_; }
     // For transports whose pjsip side never reports PJSIP_TP_STATE_CONNECTED.
-    void setConnected() noexcept { connected_ = true; }
+    void setConnected() noexcept
+    {
+        std::lock_guard lock(tlsInfosMutex_);
+        connected_ = true;
+    }
 
     inline void setDeviceId(const std::string& deviceId) { deviceId_ = deviceId; }
     inline std::string_view deviceId() const { return deviceId_; }
@@ -138,6 +155,7 @@ private:
     std::atomic_bool connected_ {false};
     std::string deviceId_ {};
     std::string peerAccountId_ {};
+    mutable std::mutex tlsInfosMutex_;
     TlsInfos tlsInfos_;
 };
 
