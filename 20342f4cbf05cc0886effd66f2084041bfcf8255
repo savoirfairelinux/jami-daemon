@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "a93c6444_a42d2150",
+        "filename": "src/sip/siptransport.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 115,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2027-01-01T17:24:15Z",
+      "side": 1,
+      "message": "[warning] Line 115: 🟡 `connected_` is set before this mutex is acquired, so a concurrent `getVolatileAccountDetails()` can observe a connected transport and still copy the previous empty TLS info; the inverse can occur during disconnect. This can return an empty cipher and omit the peer certificate for a live connection. Publish connection state and TLS info together under the same lock, and let readers obtain both in one snapshot.",
+      "revId": "20342f4cbf05cc0886effd66f2084041bfcf8255",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
