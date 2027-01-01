@@ -163,6 +163,7 @@ private:
     DeviceParams localVideoParams_;
 
     std::unique_ptr<VideoSender> sender_;
+    mutable std::mutex senderMutex_;
     std::shared_ptr<VideoReceiveThread> receiveThread_;
     std::shared_ptr<Conference> conferenceOwner_;
     Conference* conference_ {nullptr};

@@ -331,7 +331,11 @@ VideoRtpSession::startSender()
         }
 
         if (not conference_) {
-            videoLocal_ = getVideoInput(input_);
+            auto newVideoLocal = getVideoInput(input_);
+            {
+                std::lock_guard lk(senderMutex_);
+                videoLocal_ = std::move(newVideoLocal);
+            }
             screenSharing_ = input_.starts_with(libjami::Media::VideoProtocolPrefix::DISPLAY)
                              or input_.ends_with(DEVICE_DESKTOP);
             if (videoLocal_) {
@@ -391,7 +395,10 @@ VideoRtpSession::startSender()
             initSeqVal_ = socketPair_->lastSeqValOut();
 
         try {
-            sender_.reset();
+            {
+                std::lock_guard lk(senderMutex_);
+                sender_.reset();
+            }
             socketPair_->stopSendOp(false);
             MediaStream ms = !videoMixer_
                                  ? MediaStream("video sender",
@@ -418,10 +425,14 @@ VideoRtpSession::startSender()
                 ms.bitrate = static_cast<int>(send_.bitrate);
             }
             socketPair_->setRtpPacingBitrate(uint64_t(send_.bitrate * PACING_RATE_MULTIPLIER) * BITS_PER_KILOBIT);
-            sender_.reset(
-                new VideoSender(getRemoteRtpUri(), ms, send_, *socketPair_, initSeqVal_ + 1, mtu_, allowHwAccel));
+            auto newSender = std::make_unique<VideoSender>(
+                getRemoteRtpUri(), ms, send_, *socketPair_, initSeqVal_ + 1, mtu_, allowHwAccel);
             if (changeOrientationCallback_)
-                sender_->setChangeOrientationCallback(changeOrientationCallback_);
+                newSender->setChangeOrientationCallback(changeOrientationCallback_);
+            {
+                std::lock_guard lk(senderMutex_);
+                sender_ = std::move(newSender);
+            }
             if (socketPair_) {
                 socketPair_->setPacketLossCallback([this]() { requestPeerKeyframe(); });
                 socketPair_->setKeyframeRequestCallback([this]() { onKeyframeRequestReceived(); });
@@ -479,6 +490,7 @@ VideoRtpSession::stopSender(bool forceStopSocket)
             videoLocal_->detach(sender_.get());
         if (videoMixer_)
             videoMixer_->detach(sender_.get());
+        std::lock_guard lk(senderMutex_);
         sender_.reset();
     }
 
@@ -740,7 +752,10 @@ VideoRtpSession::stop()
     uncappedVideoBitrateMax_ = 0;
 
     socketPair_.reset();
-    videoLocal_.reset();
+    {
+        std::lock_guard lk(senderMutex_);
+        videoLocal_.reset();
+    }
 }
 
 void
@@ -804,6 +819,7 @@ VideoRtpSession::forceKeyFrame()
         return;
     }
 #endif
+    std::lock_guard lk(senderMutex_);
     if (sender_)
         sender_->forceKeyFrame();
 }
@@ -825,6 +841,7 @@ VideoRtpSession::setupVideoPipeline()
             videoLocal_->attach(sender_.get());
         }
     } else {
+        std::lock_guard lk(senderMutex_);
         videoLocal_.reset();
     }
 }
@@ -1253,18 +1270,33 @@ VideoRtpSession::setNewBitrate(unsigned int newBR)
         videoBitrateInfo_.videoBitrateCurrent = newBR;
 
 #if __ANDROID__
-        if (auto input_device = std::dynamic_pointer_cast<VideoInput>(videoLocal_))
-            emitSignal<libjami::VideoSignal::SetBitrate>(input_device->getConfig().name, (int) newBR);
+        std::shared_ptr<VideoInput> inputDevice;
+        {
+            std::lock_guard lk(senderMutex_);
+            inputDevice = std::dynamic_pointer_cast<VideoInput>(videoLocal_);
+        }
+        if (inputDevice)
+            emitSignal<libjami::VideoSignal::SetBitrate>(inputDevice->getConfig().name, (int) newBR);
 #endif
 
-        if (sender_) {
-            auto ret = sender_->setBitrate(newBR);
-            if (ret == -1)
-                JAMI_ERROR("Fail to access the encoder");
-            else if (ret == 0)
-                restartSender();
-        } else {
+        bool hasSender = false;
+        int ret = -1;
+        {
+            std::lock_guard lk(senderMutex_);
+            if (sender_) {
+                hasSender = true;
+                ret = sender_->setBitrate(newBR);
+            }
+        }
+        if (!hasSender) {
             JAMI_ERROR("Fail to access the sender");
+        } else if (ret == -1) {
+            JAMI_ERROR("Fail to access the encoder");
+        } else if (ret == 0) {
+            asio::post(*Manager::instance().ioContext(), [w = weak_from_this()]() {
+                if (auto shared = w.lock())
+                    shared->restartSender();
+            });
         }
     }
 }
@@ -1409,6 +1441,7 @@ void
 VideoRtpSession::setChangeOrientationCallback(std::function<void(int)> cb)
 {
     changeOrientationCallback_ = std::move(cb);
+    std::lock_guard lk(senderMutex_);
     if (sender_)
         sender_->setChangeOrientationCallback(changeOrientationCallback_);
 }
