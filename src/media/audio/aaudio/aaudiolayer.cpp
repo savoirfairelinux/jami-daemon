@@ -302,6 +302,8 @@ AAudioLayer::dataCallback(AAudioStream* stream, void* userData, void* audioData,
     AAudioLayer* layer = static_cast<AAudioLayer*>(userData);
     if (!layer)
         return AAUDIO_CALLBACK_RESULT_STOP;
+    if (numFrames <= 0)
+        return AAUDIO_CALLBACK_RESULT_CONTINUE;
 
     auto direction = AAudioStream_getDirection(stream);
     auto format = getStreamFormat(stream);
