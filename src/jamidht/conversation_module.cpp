@@ -1726,7 +1726,14 @@ ConversationModule::Impl::editMessage(const std::string& conversationId,
     if (type == CommitType::DATA_TRANSFER) {
         // Remove file!
         auto path = fileutils::get_data_dir() / accountId_ / "conversation_data" / conversationId / fileId;
-        dhtnet::fileutils::remove(path, true);
+        std::error_code ec;
+        if (std::filesystem::exists(path, ec)) {
+            try {
+                dhtnet::fileutils::remove(path, true);
+            } catch (const std::filesystem::filesystem_error& e) {
+                JAMI_WARNING("Unable to remove file {:s}: {:s}", path.string(), e.what());
+            }
+        }
         message = CommitMessage::fileDeleted(editedId);
     } else if (type == CommitType::COLLAB_DOC) {
         // A document is retired by editing its announcement, like a file. What it
