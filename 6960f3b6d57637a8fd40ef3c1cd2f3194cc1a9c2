@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "92d627b0_6c966b5a",
+        "filename": "src/media/video/video_rtp_session.cpp",
+        "patchSetId": 4
+      },
+      "lineNbr": 1284,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2027-01-01T17:57:22Z",
+      "side": 1,
+      "message": "[error] Line 1284: 🔴 The existing `sendBitrateIsLimitedBySourceSize` test updates `localVideoParams_.framerate` directly, so the new snapshot remains at its constructor value and the 60-fps assertion returns 1700 instead of 3400. The same test also sets `screenSharing_` and `videoMixer_` without updating their snapshots, breaking the exemption assertions. Update the test to exercise the synchronized state transitions (including all three cases), or otherwise keep these values synchronized.",
+      "revId": "6960f3b6d57637a8fd40ef3c1cd2f3194cc1a9c2",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
