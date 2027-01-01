@@ -329,7 +329,8 @@ AudioLayer::getToPlay(AudioFormat format, size_t writableSamples)
             if (audioProcessor) {
                 audioProcessor->putPlayback(resampled);
             }
-            playbackQueue_->enqueue(std::move(resampled));
+            if (playbackQueue_->enqueue(std::move(resampled)) < 0)
+                break;
         } else
             break;
     }
