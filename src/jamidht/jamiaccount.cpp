@@ -4255,8 +4255,16 @@ JamiAccount::updateProfile(const std::string& displayName,
                            int32_t flag)
 {
     // if the fileType is empty then only the display name will be upated
-
-    const auto& accountUri = accountManager_->getInfo()->accountId;
+    if (!accountManager_) {
+        JAMI_ERROR("Cannot update profile: account manager is not initialized");
+        return;
+    }
+    const auto* info = accountManager_->getInfo();
+    if (!info) {
+        JAMI_ERROR("Cannot update profile: account info is not available");
+        return;
+    }
+    const auto& accountUri = info->accountId;
     const auto& path = profilePath();
     const auto& profiles = idPath_ / "profiles";
 
