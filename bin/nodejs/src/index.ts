@@ -135,6 +135,11 @@ export enum JamiSignal {
   NewBuddyNotification = 'NewBuddyNotification',
   NewServerSubscriptionRequest = 'NewServerSubscriptionRequest',
   ServerError = 'ServerError',
+
+  // libjami::ServiceSignal
+  PeerServicesReceived = 'PeerServicesReceived',
+  ServiceTunnelOpened = 'ServiceTunnelOpened',
+  ServiceTunnelClosed = 'ServiceTunnelClosed',
 }
 
 export interface ExternalMediaConferenceSignals {
@@ -234,6 +239,7 @@ export interface JamiSwig {
   fini(): void
 
   monitor(continuous: boolean): void
+  connectivityChanged(): void
 
   clearCache(accountId: string, conversationId: string): void
 
@@ -282,6 +288,7 @@ export interface JamiSwig {
   sendTrustRequest(accountId: string, to: string, payload: Blob): void
   acceptTrustRequest(accountId: string, from: string): boolean
   discardTrustRequest(accountId: string, from: string): boolean
+  getTrustRequests(accountId: string): VectMap
 
   // Default moderators
   getDefaultModerators(accountId: string): StringVect
@@ -396,6 +403,22 @@ export interface JamiSwig {
   subscribeBuddy(accountId: string, uri: string, flag: boolean): void
   getSubscriptions(accountId: string): VectMap
   setSubscriptions(accountId: string, uris: string[]): void
+
+  // Shared services
+  addSharedService(accountId: string, details: StringMap): string
+  updateSharedService(accountId: string, details: StringMap): boolean
+  removeSharedService(accountId: string, serviceId: string): boolean
+  getSharedServices(accountId: string): VectMap
+  queryPeerServices(accountId: string, peerUri: string): number
+  openServiceTunnel(
+    accountId: string,
+    peerUri: string,
+    deviceId: string,
+    serviceId: string,
+    serviceName: string,
+    localPort: number,
+  ): string
+  closeServiceTunnel(accountId: string, tunnelId: string): boolean
 
   // Constructors for SWIG types
   StringMap: Constructable<StringMap>

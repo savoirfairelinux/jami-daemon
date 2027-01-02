@@ -13,6 +13,9 @@
       "types": "./dist/index.d.ts"
     }
   },
+  "bin": {
+    "jami-agent": "dist/agent/cli.js"
+  },
   "files": [
     "dist",
     "README.md",
@@ -24,9 +27,14 @@
     "lint": "eslint src --max-warnings 0",
     "format": "prettier --write src",
     "format:check": "prettier --check src",
+    "test": "npm run build && node --test test/agent/*.test.js",
+    "test:e2e": "npm run build && node test/agent/e2e.js && node test/agent/e2e-group.js && node test/agent/e2e-wake.js",
     "prepublishOnly": "npm run clean && npm run build",
     "pack-native": "node scripts/pack-native.mjs",
     "publish-platform": "node scripts/pack-native.mjs && npm publish --workspace npm/$(node -e \"process.stdout.write(process.platform+'-'+process.arch)\")"
+  },
+  "dependencies": {
+    "yjs": "^13.6.33"
   },
   "optionalDependencies": {
     "@savoirfairelinux/jami-core-darwin-arm64": "0.8.0",
