@@ -3284,6 +3284,7 @@ ConversationRepository::Impl::validCommits(const std::vector<ConversationCommit>
             || git_commit_lookup(&commit_ptr, repo.get(), &oid) < 0) {
             JAMI_WARNING("Failed to look up commit {}", validUserAtCommit.c_str());
         }
+        GitCommit commitGuard {commit_ptr};
         GitBuf sig(new git_buf {});
         GitBuf sig_data(new git_buf {});
 

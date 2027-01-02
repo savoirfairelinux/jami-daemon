@@ -113,7 +113,11 @@ using GitIndexConflictIterator = std::unique_ptr<git_index_conflict_iterator, Gi
 
 struct GitBufDeleter
 {
-    inline void operator()(git_buf* b) const { git_buf_dispose(b); }
+    inline void operator()(git_buf* b) const
+    {
+        git_buf_dispose(b);
+        delete b;
+    }
 };
 using GitBuf = std::unique_ptr<git_buf, GitBufDeleter>;
 

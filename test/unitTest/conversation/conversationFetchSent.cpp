@@ -98,12 +98,14 @@ private:
     void testDisplayedOnLoad();
     void testSwarmLoadedPermissions();
     void testCallHistoryQueuedDuringFetch();
+    void testFailedFetchIsRetried();
 
     CPPUNIT_TEST_SUITE(ConversationFetchSentTest);
     CPPUNIT_TEST(testSyncFetch);
     CPPUNIT_TEST(testSyncAfterDisconnection);
     CPPUNIT_TEST(testDisplayedOnLoad);
     CPPUNIT_TEST(testCallHistoryQueuedDuringFetch);
+    CPPUNIT_TEST(testFailedFetchIsRetried);
     CPPUNIT_TEST(testSwarmLoadedPermissions);
     CPPUNIT_TEST_SUITE_END();
 };
@@ -724,6 +726,81 @@ ConversationFetchSentTest::testCallHistoryQueuedDuringFetch()
     CPPUNIT_ASSERT(waitFor(10s, [&]() {
         return getMsgStatus(bobData, secondCommitId, aliceUri) == libjami::Account::MessageStates::SENT;
     }));
+}
+
+void
+ConversationFetchSentTest::testFailedFetchIsRetried()
+{
+    std::cout << "\nRunning test: " << __func__ << std::endl;
+    connectSignals();
+
+    auto aliceAccount = Manager::instance().getAccount<JamiAccount>(aliceId);
+    auto bobAccount = Manager::instance().getAccount<JamiAccount>(bobId);
+    auto aliceUri = aliceAccount->getUsername();
+    auto bobUri = bobAccount->getUsername();
+    auto bobDevice = std::string(bobAccount->currentDeviceId());
+
+    aliceAccount->addContact(bobUri);
+    aliceAccount->sendTrustRequest(bobUri, {});
+    CPPUNIT_ASSERT(waitFor(30s, [&]() { return bobData.requestReceived; }));
+    CPPUNIT_ASSERT(bobAccount->acceptTrustRequest(aliceUri));
+    CPPUNIT_ASSERT(waitFor(30s, [&]() { return !aliceData.conversationId.empty() && !bobData.conversationId.empty(); }));
+    std::this_thread::sleep_for(5s);
+
+    // Bob writes a message without announcing it, so that the only fetch is the one below.
+    const auto conversationId = bobData.conversationId;
+    auto commitPromise = std::make_shared<std::promise<std::string>>();
+    auto commit = commitPromise->get_future();
+    bobAccount->convModule()->createCommit(conversationId,
+                                           CommitMessage::outgoingCallEnd(aliceUri, 1000),
+                                           false,
+                                           {},
+                                           [commitPromise](bool ok, const std::string& commitId) {
+                                               commitPromise->set_value(ok ? commitId : std::string {});
+                                           });
+    CPPUNIT_ASSERT(commit.wait_for(30s) == std::future_status::ready);
+    const auto commitId = commit.get();
+    CPPUNIT_ASSERT(!commitId.empty());
+
+    // Make Bob unable to serve the repository until the first fetch has failed.
+    const auto repo = fileutils::get_data_dir() / bobId / "conversations" / conversationId;
+    auto hidden = repo;
+    hidden += ".hidden";
+    std::filesystem::rename(repo, hidden);
+    auto restored = std::make_shared<std::atomic_bool>(false);
+    auto firstResultPromise = std::make_shared<std::promise<bool>>();
+    auto firstResult = firstResultPromise->get_future();
+    auto retriedPromise = std::make_shared<std::promise<void>>();
+    auto retried = retriedPromise->get_future();
+    auto succeeded = std::make_shared<std::atomic_bool>(false);
+    aliceAccount->convModule()->onFetchCompleted(
+        [=](const std::string& fetchedConversationId, const std::string& fetchedCommitId, bool ok) {
+            if (fetchedConversationId != conversationId || fetchedCommitId != commitId)
+                return;
+            if (restored->exchange(true)) {
+                if (ok && !succeeded->exchange(true))
+                    retriedPromise->set_value();
+                return;
+            }
+            std::filesystem::rename(hidden, repo);
+            firstResultPromise->set_value(ok);
+        });
+
+    aliceAccount->convModule()->fetchNewCommits(bobUri, bobDevice, conversationId, commitId);
+    const auto failed = firstResult.wait_for(30s) == std::future_status::ready;
+    if (!failed && !restored->exchange(true))
+        std::filesystem::rename(hidden, repo);
+    CPPUNIT_ASSERT(failed);
+    CPPUNIT_ASSERT(!firstResult.get());
+
+    // Nothing else announces the commit: only a retry can bring it.
+    CPPUNIT_ASSERT(waitFor(20s, [&]() {
+        return std::any_of(aliceData.messages.begin(), aliceData.messages.end(), [&](const auto& message) {
+            return message.id == commitId;
+        });
+    }));
+    CPPUNIT_ASSERT(retried.wait_for(30s) == std::future_status::ready);
+    aliceAccount->convModule()->onFetchCompleted({});
 }
 
 void
