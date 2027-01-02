@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "eae061e7_f89b32f4",
+        "filename": "bin/nodejs/src/agent/state.ts",
+        "patchSetId": 3
+      },
+      "lineNbr": 211,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2027-01-02T17:15:34Z",
+      "side": 1,
+      "message": "[warning] Line 211: 🟡 If `save()` throws here (for example, because the disk is full), `saving` remains set to this expired timer handle. Later `saveSoon()` calls then never schedule another save, so state changes can remain unpersisted even after the write error is resolved. Clear `saving` when the scheduled attempt finishes or fails, and allow a later call to retry.",
+      "revId": "9afc1992dd089a2b1d89a033a2d8b99497f25cef",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
