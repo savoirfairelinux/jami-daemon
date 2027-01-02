@@ -24,3 +24,4 @@ Open only the records relevant to your task. Authoring rules:
 | [ADR-013](ADR-013-retain-feed-invitations-after-leaving.md) | Retain Feed Invitations after Leaving | Accepted | Contemporary | 2026-11-11 |
 | [ADR-014](ADR-014-client-metadata.md) | Support Private Client Metadata | Accepted | Contemporary | 2026-11 |
 | [ADR-015](ADR-015-support-silent-conversation-invitations.md) | Support Silent Conversation Invitations | Proposed | Contemporary | Unknown |
+| [ADR-016](ADR-016-command-line-for-agents.md) | Link Agents with a Command Line in the Node.js Package | Proposed | Contemporary | Unknown |

@@ -72,6 +72,11 @@ constexpr std::chrono::seconds MAX_FALLBACK {12 * 3600s};
 // immutable), so retrying is wasted work; the counter is kept in-memory only,
 // so a restart allows a new bounded round of attempts.
 constexpr unsigned MAX_VALIDATION_FAILURES {3};
+// A fetch can fail because it used a connection that died without notice, while
+// the peer is reachable through another one. Retry it a few times: nothing else
+// does before the next message of the conversation.
+constexpr unsigned MAX_FETCH_RETRIES {3};
+constexpr std::chrono::seconds FETCH_RETRY_DELAY {1};
 
 struct SyncedConversation
 {
@@ -103,6 +108,8 @@ struct SyncedConversation
     ConvInfo info;
     std::unique_ptr<PendingConversationFetch> pending;
     std::map<std::string, DeferredFetch> deferredFetches;
+    // Number of retries since the last successful fetch, by device.
+    std::map<std::string, unsigned> fetchRetries;
     std::shared_ptr<Conversation> conversation;
 
     // Requires mtx. Shared by clone registration and clone installation.
@@ -208,6 +215,18 @@ struct SyncedConversation
         deferredFetches[deviceId] = {peer, deviceId, commitId};
     }
 
+    // Returns the delay before the next try, or nothing if it is time to give up.
+    std::optional<std::chrono::seconds> nextFetchRetry(const std::string& deviceId)
+    {
+        // conversation mtx must be locked
+        auto& retries = fetchRetries[deviceId];
+        if (retries >= MAX_FETCH_RETRIES) {
+            fetchRetries.erase(deviceId);
+            return std::nullopt;
+        }
+        return FETCH_RETRY_DELAY * (1 << retries++);
+    }
+
     std::optional<DeferredFetch> finishFetch(const std::string& deviceId)
     {
         // conversation mtx must be locked
@@ -225,6 +244,7 @@ struct SyncedConversation
         // conversation mtx must be locked
         pending.reset();
         deferredFetches.clear();
+        fetchRetries.clear();
     }
 
     std::vector<std::map<std::string, std::string>> getMembers(bool includeLeft, bool includeBanned) const
@@ -294,11 +314,18 @@ public:
      * @param deviceId          Contact's device
      * @param conversationId
      * @param commitId (optional)
+     * @param isRetry           True if this repeats a failed fetch
      */
     void fetchNewCommits(const std::string& peer,
                          const std::string& deviceId,
                          const std::string& conversationId,
-                         const std::string& commitId = "");
+                         const std::string& commitId = "",
+                         bool isRetry = false);
+    void retryFetch(std::chrono::seconds delay,
+                    const std::string& peer,
+                    const std::string& deviceId,
+                    const std::string& conversationId,
+                    const std::string& commitId);
     /**
      * Handle events to receive new commits
      */
@@ -775,7 +802,8 @@ void
 ConversationModule::Impl::fetchNewCommits(const std::string& peer,
                                           const std::string& deviceId,
                                           const std::string& conversationId,
-                                          const std::string& commitId)
+                                          const std::string& commitId,
+                                          bool isRetry)
 {
     auto conv = getConversation(conversationId);
     {
@@ -865,6 +893,7 @@ ConversationModule::Impl::fetchNewCommits(const std::string& peer,
     if (conv->conversation) {
         // Check if we already have the commit
         if (not commitId.empty() && conv->conversation->hasCommit(commitId)) {
+            conv->fetchRetries.erase(deviceId);
             return;
         }
         if (conv->conversation->isRemoving()) {
@@ -888,6 +917,10 @@ ConversationModule::Impl::fetchNewCommits(const std::string& peer,
         }
 
         if (!conv->startFetch(deviceId)) {
+            // The fetch in progress brings what this retry was after: it must not replace
+            // a newer commit already waiting for its turn.
+            if (isRetry)
+                return;
             conv->deferFetch(peer, deviceId, commitId);
             JAMI_WARNING("[Account {}] [Conversation {}] Already fetching from {}, deferring commit {}",
                          accountId_,
@@ -909,7 +942,14 @@ ConversationModule::Impl::fetchNewCommits(const std::string& peer,
                 auto conversation = conv->conversation;
                 if (!channel || !acc || !conversation) {
                     auto deferred = conv->finishFetch(deviceId);
+                    // The request may have been sent on a connection that was already dead. Without a
+                    // commit it is a routine sync with a device that is often just offline: no retry.
+                    std::optional<std::chrono::seconds> retryDelay;
+                    if (acc && conversation && !deferred && !commitId.empty())
+                        retryDelay = conv->nextFetchRetry(deviceId);
                     lk.unlock();
+                    if (retryDelay)
+                        sthis->retryFetch(*retryDelay, peer, deviceId, conversationId, commitId);
                     if (sthis && deferred)
                         sthis->fetchNewCommits(deferred->peer, deferred->deviceId, conversationId, deferred->commitId);
                     if (sthis && sthis->syncCnt.fetch_sub(1) == 1)
@@ -935,16 +975,17 @@ ConversationModule::Impl::fetchNewCommits(const std::string& peer,
                                          shared->accountId_,
                                          conversationId,
                                          deviceId);
-                            JAMI_LOG("[Account {}] [Conversation {}] Relaunch sync with {}",
-                                     shared->accountId_,
-                                     conversationId,
-                                     deviceId);
                         }
 
                         std::optional<SyncedConversation::DeferredFetch> deferred;
+                        std::optional<std::chrono::seconds> retryDelay;
                         {
                             std::lock_guard lk(conv->mtx);
                             deferred = conv->finishFetch(deviceId);
+                            if (ok)
+                                conv->fetchRetries.erase(deviceId);
+                            else if (!deferred)
+                                retryDelay = conv->nextFetchRetry(deviceId);
                             // Notify peers that a new commit is there (DRT)
                             if (not commitId.empty() && ok && conv->conversation && !conv->info.isRemoved()) {
                                 shared->sendMessageNotification(*conv->conversation, false, commitId, deviceId);
@@ -955,6 +996,8 @@ ConversationModule::Impl::fetchNewCommits(const std::string& peer,
                                                     deferred->deviceId,
                                                     conversationId,
                                                     deferred->commitId);
+                        else if (retryDelay)
+                            shared->retryFetch(*retryDelay, peer, deviceId, conversationId, commitId);
                         if (shared->syncCnt.fetch_sub(1) == 1) {
                             emitSignal<libjami::ConversationSignal::ConversationSyncFinished>(shared->accountId_);
                         }
@@ -1003,6 +1046,29 @@ ConversationModule::Impl::onBuddyOnline(const std::string& uri)
         for (const auto& conv : *toUpdate)
             conv->addKnownDevices(devices, uri);
     }
+}
+
+void
+ConversationModule::Impl::retryFetch(std::chrono::seconds delay,
+                                     const std::string& peer,
+                                     const std::string& deviceId,
+                                     const std::string& conversationId,
+                                     const std::string& commitId)
+{
+    JAMI_LOG("[Account {}] [Conversation {}] Relaunch sync with {} in {}s",
+             accountId_,
+             conversationId,
+             deviceId,
+             delay.count());
+    auto timer = std::make_shared<asio::steady_timer>(*Manager::instance().ioContext(), delay);
+    timer->async_wait([w = weak(), timer, peer, deviceId, conversationId, commitId](const asio::error_code& ec) {
+        if (ec)
+            return;
+        dht::ThreadPool::io().run([w, peer, deviceId, conversationId, commitId] {
+            if (auto sthis = w.lock())
+                sthis->fetchNewCommits(peer, deviceId, conversationId, commitId, true);
+        });
+    });
 }
 
 // Clone and store conversation
