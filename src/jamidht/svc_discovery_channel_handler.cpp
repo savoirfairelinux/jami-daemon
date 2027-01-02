@@ -257,6 +257,8 @@ SvcDiscoveryChannelHandler::installReader(const std::shared_ptr<dhtnet::ChannelS
             auto sock = wsock.lock();
             if (!sock)
                 return static_cast<ssize_t>(size);
+            // The device declared in the messages below is not verified: use the one that
+            // authenticated the channel, so that a peer can't replace the services of another.
 
             if (type == svc_protocol::MsgType::Query) {
                 auto acc = wacc.lock();
@@ -288,7 +290,7 @@ SvcDiscoveryChannelHandler::installReader(const std::shared_ptr<dhtnet::ChannelS
                     cb = state->responseCb;
                 }
                 if (cb)
-                    cb(peerAccountUri, resp.device, resp.services);
+                    cb(peerAccountUri, sock->deviceId().toString(), resp.services);
                 else
                     JAMI_WARNING("[SvcDiscovery] no responseCb set; dropping {} services from {}",
                                  resp.services.size(),
@@ -307,7 +309,7 @@ SvcDiscoveryChannelHandler::installReader(const std::shared_ptr<dhtnet::ChannelS
                     cb = state->responseCb;
                 }
                 if (cb)
-                    cb(peerAccountUri, update.device, update.services);
+                    cb(peerAccountUri, sock->deviceId().toString(), update.services);
             } else if (type == svc_protocol::MsgType::VersionMismatch || type == svc_protocol::MsgType::Error) {
                 ResponseCb cb;
                 {

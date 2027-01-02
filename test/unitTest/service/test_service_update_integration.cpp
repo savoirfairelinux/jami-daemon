@@ -34,6 +34,7 @@
 #include "jami/networkservice_interface.h"
 #include "jamidht/jamiaccount.h"
 #include "jamidht/service_manager.h"
+#include "jamidht/svc_protocol.h"
 #include "manager.h"
 
 using namespace std::literals::chrono_literals;
@@ -68,11 +69,13 @@ private:
     void testPushOnAdd();
     void testPushOnUpdate();
     void testPushOnRemove();
+    void testDeclaredDeviceIsIgnored();
 
     CPPUNIT_TEST_SUITE(ServiceUpdateIntegrationTest);
     CPPUNIT_TEST(testPushOnAdd);
     CPPUNIT_TEST(testPushOnUpdate);
     CPPUNIT_TEST(testPushOnRemove);
+    CPPUNIT_TEST(testDeclaredDeviceIsIgnored);
     CPPUNIT_TEST_SUITE_END();
 
     // Wait until Bob receives a PeerServicesReceived signal (requestId==0)
@@ -322,6 +325,45 @@ ServiceUpdateIntegrationTest::testPushOnRemove()
     auto json = waitForPush([&](const std::string& j) -> bool { return j.find(serviceId) == std::string::npos; });
     // The service ID must not appear in the received list.
     CPPUNIT_ASSERT(json.find(serviceId) == std::string::npos);
+}
+
+void
+ServiceUpdateIntegrationTest::testDeclaredDeviceIsIgnored()
+{
+    auto alice = Manager::instance().getAccount<JamiAccount>(aliceId);
+    auto bob = Manager::instance().getAccount<JamiAccount>(bobId);
+    CPPUNIT_ASSERT(alice && bob);
+    const auto aliceDevice = std::string(alice->currentDeviceId());
+    const std::string otherDevice(64, 'a');
+
+    // Alice pretends that her service runs on a device that is not hers.
+    svc_protocol::SvcDiscServiceUpdate update;
+    update.device = otherDevice;
+    update.services.push_back({"forged-id", "forged-svc", "", "tcp", ""});
+    auto packed = std::make_shared<msgpack::sbuffer>();
+    msgpack::pack(*packed, update);
+
+    std::shared_ptr<dhtnet::ChannelSocket> channel;
+    alice->connectionManager().connectDevice(DeviceId(std::string(bob->currentDeviceId())),
+                                             std::string(svc_protocol::DiscoveryChannelName),
+                                             [&](std::shared_ptr<dhtnet::ChannelSocket> socket, const DeviceId&) {
+                                                 std::lock_guard lk(mtx_);
+                                                 channel = std::move(socket);
+                                                 cv_.notify_all();
+                                             });
+    {
+        std::unique_lock lk(mtx_);
+        CPPUNIT_ASSERT(cv_.wait_for(lk, 30s, [&] { return channel != nullptr; }));
+    }
+    std::error_code ec;
+    channel->write(reinterpret_cast<const uint8_t*>(packed->data()), packed->size(), ec);
+    CPPUNIT_ASSERT(!ec);
+
+    // Bob must attribute the service to the device that authenticated the channel.
+    auto json = waitForPush([&](const std::string& j) -> bool { return j.find("forged-id") != std::string::npos; });
+    CPPUNIT_ASSERT(json.find(otherDevice) == std::string::npos);
+    CPPUNIT_ASSERT(json.find(aliceDevice) != std::string::npos);
+    channel->shutdown();
 }
 
 } // namespace test
