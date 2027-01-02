@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "6cf9faf7_961cfba8",
+        "filename": "bin/nodejs/src/agent/commands.ts",
+        "patchSetId": 1
+      },
+      "lineNbr": 513,
+      "author": {
+        "id": 1196
+      },
+      "writtenOn": "2027-01-02T16:04:03Z",
+      "side": 1,
+      "message": "[warning] Line 513: 🟡 `Number(wait)` can be `NaN` for an invalid `--wait` value, making `end` `NaN`; then the timeout check at line 514 is always false and `get-file` can wait forever when the file is unavailable. Validate `wait` as a finite, non-negative bounded number before entering this loop and return a clear error for invalid values.",
+      "revId": "6abb0d7da71d9d9369ce6510f26ecf5f8de9ce4c",
+      "serverId": "1e26b4c1-6b8c-47ff-9df7-501b633d3b5a"
+    }
+  ]
+}
